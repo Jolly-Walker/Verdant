@@ -5,3 +5,6 @@
 
 # review.sh output
 /review_comments.txt
+
+# Claude Code worktrees (.claude/settings.json is shared)
+/.claude/worktrees/
