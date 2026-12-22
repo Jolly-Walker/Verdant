@@ -11,8 +11,10 @@ import {
   isActionType,
   isPaletteOpen,
   isStepConfigured,
+  MIN_FIT_ZOOM,
   NODE_SPACING_X,
   NODE_WIDTH,
+  nodesToFrame,
   PALETTE_METADATA,
   type PaletteItem,
   removeStepAt,
@@ -181,6 +183,38 @@ describe('Sequence Builder Canvas', () => {
         { x: NODE_SPACING_X, y: 0 },
         { x: 2 * NODE_SPACING_X, y: 0 },
       ]);
+    });
+  });
+
+  describe('nodesToFrame', () => {
+    const DESKTOP = 776;
+    const PHONE = 335;
+    const five = [source, withdraw, bridge, swap, deposit];
+    const frame = (steps: BuilderStep[], active: number, width: number) =>
+      nodesToFrame(stepsToGraph(steps, active).nodes, width).map((n) => n.index);
+
+    it('shows the whole row while it is legible', () => {
+      expect(frame([source, deposit], 1, DESKTOP)).toEqual([0, 1]);
+      expect(frame(five, 4, 4000)).toEqual([0, 1, 2, 3, 4]);
+    });
+
+    it('always includes the active step, with its predecessor when there is room', () => {
+      expect(frame(five, 4, DESKTOP)).toEqual([3, 4]);
+      expect(frame(five, 2, DESKTOP)).toEqual([1, 2]);
+      expect(frame(five, 0, DESKTOP)).toEqual([0, 1]);
+      expect(frame(five, 2, PHONE)).toEqual([2]);
+    });
+
+    it('frames the last card while the palette is open', () => {
+      expect(frame([source, withdraw, bridge, actionSelect], 3, DESKTOP)).toEqual([1, 2]);
+    });
+
+    it('never needs less than the minimum zoom on a desktop-sized canvas', () => {
+      for (const width of [600, DESKTOP, 1100, 1600]) {
+        const shown = frame(five, 4, width).length;
+        const rowWidth = shown * NODE_SPACING_X - (NODE_SPACING_X - NODE_WIDTH);
+        expect(width / 1.3 / rowWidth).toBeGreaterThanOrEqual(MIN_FIT_ZOOM);
+      }
     });
   });
 

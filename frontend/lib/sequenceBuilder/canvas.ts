@@ -304,7 +304,7 @@ export function removeStepAt(steps: BuilderStep[], idx: number): BuilderStep[] {
 // Graph
 // ---------------------------------------------------------------------------
 
-type GraphNode = {
+export type GraphNode = {
   id: string;
   index: number;
   step: BuilderStep;
@@ -320,6 +320,10 @@ export const NODE_WIDTH = 256;
 /** Room between two cards for the edge's token-amount pill. */
 const NODE_GAP = 104;
 export const NODE_SPACING_X = NODE_WIDTH + NODE_GAP;
+/** Below this zoom the cards' 11px metric text drops under ~9px. */
+export const MIN_FIT_ZOOM = 0.8;
+/** React Flow's ratio padding: fitted cards get `canvasWidth / (1 + FIT_PADDING)`. */
+export const FIT_PADDING = 0.3;
 
 function formatTokenAmount(token: TokenState | undefined): string {
   if (!token?.token) return '';
@@ -364,6 +368,21 @@ export function stepsToGraph(
   }
 
   return { nodes, edges };
+}
+
+/**
+ * The nodes a fit should show: the whole row when it stays legible, otherwise
+ * the selected node plus as many of its neighbours, predecessors first, as fit
+ * at `MIN_FIT_ZOOM`. With the palette open no node is selected and the last one
+ * stands in, since that is where the next step lands.
+ */
+export function nodesToFrame(nodes: GraphNode[], canvasWidth: number): GraphNode[] {
+  const legibleWidth = canvasWidth / (1 + FIT_PADDING) / MIN_FIT_ZOOM;
+  const capacity = Math.max(1, Math.floor((legibleWidth + NODE_GAP) / NODE_SPACING_X));
+  const selected = nodes.findIndex((n) => n.selected);
+  const active = selected === -1 ? nodes.length - 1 : selected;
+  const start = Math.max(0, active - capacity + 1);
+  return nodes.slice(start, start + capacity);
 }
 
 // ---------------------------------------------------------------------------
