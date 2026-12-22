@@ -3,24 +3,9 @@
 import { useCallback, useState } from 'react';
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
 import { computeOptimalCycles } from '@/lib/sequencer/templates/deleverageAave';
+import type { TemplateParamValues } from '@/lib/validation/templateParams';
 import type { TemplateId, TemplateParams } from '@/types/sequencer';
 import type { ChainId, ProtocolId } from '@/types/shared';
-
-/** Every field the shared template-parameter form can edit. */
-export interface TemplateParamValues {
-  asset: string;
-  borrowAsset: string;
-  collateralAsset: string;
-  amount: string;
-  collateralAmount: string;
-  healthFactor: number;
-  cycles: number;
-  fromChain: ChainId;
-  toChain: ChainId;
-  fromProtocol: ProtocolId;
-  toProtocol: ProtocolId;
-  ptAddress: string;
-}
 
 /** Typed single-field setter handed to `TemplateParamsForm`. */
 export type SetTemplateParam = <K extends keyof TemplateParamValues>(

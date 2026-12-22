@@ -1,6 +1,15 @@
 'use client';
 
-import type { SetTemplateParam, TemplateParamValues } from '@/hooks/useTemplateParams';
+import type { SetTemplateParam } from '@/hooks/useTemplateParams';
+import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
+import { getChainDisplayName } from '@/lib/utils/chains';
+import {
+  FORM_CHAINS,
+  FORM_PROTOCOLS,
+  MAX_CYCLES,
+  type TemplateParamErrors,
+  type TemplateParamValues,
+} from '@/lib/validation/templateParams';
 import type { TemplateId } from '@/types/sequencer';
 import type { ChainId, ProtocolId } from '@/types/shared';
 
@@ -8,27 +17,33 @@ interface TemplateParamsFormProps {
   /** Which template's fields to show — drives every conditional below. */
   templateId: TemplateId;
   values: TemplateParamValues;
+  /** Problems to show under their fields, from `validateTemplateParams`. */
+  errors: TemplateParamErrors;
   setValue: SetTemplateParam;
 }
-
-const CHAIN_OPTIONS: { value: ChainId; label: string }[] = [
-  { value: 'ethereum', label: 'Ethereum' },
-  { value: 'arbitrum', label: 'Arbitrum' },
-  { value: 'base', label: 'Base' },
-];
-
-const PROTOCOL_OPTIONS: { value: ProtocolId; label: string }[] = [
-  { value: 'aave', label: 'Aave V3' },
-  { value: 'morpho', label: 'Morpho' },
-  { value: 'euler', label: 'Euler' },
-];
 
 /**
  * The template parameter fields, shared verbatim by the sequence modal and the
  * standalone /sequence page. Purely presentational: state lives in
  * `useTemplateParams`, which also owns the state -> `TemplateParams` mapping.
  */
-export function TemplateParamsForm({ templateId, values, setValue }: TemplateParamsFormProps) {
+export function TemplateParamsForm({
+  templateId,
+  values,
+  errors,
+  setValue,
+}: TemplateParamsFormProps) {
+  const errorProps = (field: keyof TemplateParamValues) => ({
+    'aria-invalid': field in errors,
+    'aria-describedby': field in errors ? `seq-${field}-error` : undefined,
+  });
+  const errorText = (field: keyof TemplateParamValues) =>
+    errors[field] && (
+      <p id={`seq-${field}-error`} role="alert" className="mt-1 text-xs text-verdant-loss">
+        {errors[field]}
+      </p>
+    );
+
   // Debt-unwind templates swap the single asset picker for a borrow/collateral pair.
   const isDebtTemplate = templateId === 'repayAndWithdraw' || templateId === 'deleverageAave';
   const isDeleverage = templateId === 'deleverageAave';
@@ -52,11 +67,13 @@ export function TemplateParamsForm({ templateId, values, setValue }: TemplatePar
               className="field-input"
               value={values.borrowAsset}
               onChange={(e) => setValue('borrowAsset', e.target.value)}
+              {...errorProps('borrowAsset')}
             >
               <option value="USDC">USDC</option>
               <option value="USDT">USDT</option>
               <option value="DAI">DAI</option>
             </select>
+            {errorText('borrowAsset')}
           </div>
           <div>
             <label htmlFor="seq-collateral-asset" className="field-label">
@@ -67,11 +84,13 @@ export function TemplateParamsForm({ templateId, values, setValue }: TemplatePar
               className="field-input"
               value={values.collateralAsset}
               onChange={(e) => setValue('collateralAsset', e.target.value)}
+              {...errorProps('collateralAsset')}
             >
               <option value="ETH">ETH</option>
               <option value="wstETH">wstETH</option>
               <option value="WBTC">WBTC</option>
             </select>
+            {errorText('collateralAsset')}
           </div>
         </>
       ) : (
@@ -84,10 +103,12 @@ export function TemplateParamsForm({ templateId, values, setValue }: TemplatePar
             className="field-input"
             value={values.asset}
             onChange={(e) => setValue('asset', e.target.value)}
+            {...errorProps('asset')}
           >
             <option value="USDC">USDC</option>
             <option value="ETH">ETH</option>
           </select>
+          {errorText('asset')}
         </div>
       )}
 
@@ -98,10 +119,14 @@ export function TemplateParamsForm({ templateId, values, setValue }: TemplatePar
         <input
           id="seq-amount"
           type="number"
+          min="0"
+          step="any"
           className="field-input font-mono"
           value={values.amount}
           onChange={(e) => setValue('amount', e.target.value)}
+          {...errorProps('amount')}
         />
+        {errorText('amount')}
       </div>
 
       {isDeleverage && (
@@ -113,11 +138,13 @@ export function TemplateParamsForm({ templateId, values, setValue }: TemplatePar
             id="seq-cycles"
             type="number"
             min="1"
-            max="10"
+            max={MAX_CYCLES}
             className="field-input font-mono"
             value={values.cycles}
             onChange={(e) => setValue('cycles', parseInt(e.target.value, 10) || 1)}
+            {...errorProps('cycles')}
           />
+          {errorText('cycles')}
           <p className="mt-1 text-xs text-verdant-text-muted">
             Higher cycles are safer but cost more gas.
           </p>
@@ -133,10 +160,14 @@ export function TemplateParamsForm({ templateId, values, setValue }: TemplatePar
             <input
               id="seq-collateral-amount"
               type="number"
+              min="0"
+              step="any"
               className="field-input font-mono"
               value={values.collateralAmount}
               onChange={(e) => setValue('collateralAmount', e.target.value)}
+              {...errorProps('collateralAmount')}
             />
+            {errorText('collateralAmount')}
           </div>
           <div>
             <label htmlFor="seq-health-factor" className="field-label">
@@ -145,11 +176,14 @@ export function TemplateParamsForm({ templateId, values, setValue }: TemplatePar
             <input
               id="seq-health-factor"
               type="number"
+              min="0"
               step="0.1"
               className="field-input font-mono"
               value={values.healthFactor}
               onChange={(e) => setValue('healthFactor', parseFloat(e.target.value) || 2.5)}
+              {...errorProps('healthFactor')}
             />
+            {errorText('healthFactor')}
           </div>
         </>
       )}
@@ -163,13 +197,15 @@ export function TemplateParamsForm({ templateId, values, setValue }: TemplatePar
           className="field-input"
           value={values.fromChain}
           onChange={(e) => setValue('fromChain', e.target.value as ChainId)}
+          {...errorProps('fromChain')}
         >
-          {CHAIN_OPTIONS.map((c) => (
-            <option key={c.value} value={c.value}>
-              {c.label}
+          {FORM_CHAINS.map((c) => (
+            <option key={c} value={c}>
+              {getChainDisplayName(c)}
             </option>
           ))}
         </select>
+        {errorText('fromChain')}
       </div>
 
       {showFromProtocol && (
@@ -182,13 +218,15 @@ export function TemplateParamsForm({ templateId, values, setValue }: TemplatePar
             className="field-input"
             value={values.fromProtocol}
             onChange={(e) => setValue('fromProtocol', e.target.value as ProtocolId)}
+            {...errorProps('fromProtocol')}
           >
-            {PROTOCOL_OPTIONS.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
+            {FORM_PROTOCOLS.map((p) => (
+              <option key={p} value={p}>
+                {getProtocolDisplayName(p)}
               </option>
             ))}
           </select>
+          {errorText('fromProtocol')}
         </div>
       )}
 
@@ -202,13 +240,15 @@ export function TemplateParamsForm({ templateId, values, setValue }: TemplatePar
             className="field-input"
             value={values.toChain}
             onChange={(e) => setValue('toChain', e.target.value as ChainId)}
+            {...errorProps('toChain')}
           >
-            {CHAIN_OPTIONS.map((c) => (
-              <option key={c.value} value={c.value}>
-                {c.label}
+            {FORM_CHAINS.map((c) => (
+              <option key={c} value={c}>
+                {getChainDisplayName(c)}
               </option>
             ))}
           </select>
+          {errorText('toChain')}
         </div>
       )}
 
@@ -222,13 +262,15 @@ export function TemplateParamsForm({ templateId, values, setValue }: TemplatePar
             className="field-input"
             value={values.toProtocol}
             onChange={(e) => setValue('toProtocol', e.target.value as ProtocolId)}
+            {...errorProps('toProtocol')}
           >
-            {PROTOCOL_OPTIONS.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
+            {FORM_PROTOCOLS.map((p) => (
+              <option key={p} value={p}>
+                {getProtocolDisplayName(p)}
               </option>
             ))}
           </select>
+          {errorText('toProtocol')}
         </div>
       )}
     </div>

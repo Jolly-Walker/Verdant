@@ -8,6 +8,7 @@ import { Modal } from '@/components/ui/Modal';
 import { WarningBanner } from '@/components/ui/WarningBanner';
 import { useSequencer } from '@/hooks/useSequencer';
 import { useTemplateParams } from '@/hooks/useTemplateParams';
+import { validateTemplateParams } from '@/lib/validation/templateParams';
 import type { TemplateId } from '@/types/sequencer';
 
 interface SequenceModalProps {
@@ -31,6 +32,7 @@ export function SequenceModal({
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateId | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const fieldErrors = selectedTemplate ? validateTemplateParams(selectedTemplate, values) : {};
 
   // Reset/hydrate parameters on open/change
   useEffect(() => {
@@ -80,7 +82,7 @@ export function SequenceModal({
             <button
               type="button"
               onClick={handleSubmit}
-              disabled={isSubmitting}
+              disabled={isSubmitting || Object.keys(fieldErrors).length > 0}
               className="btn btn-primary w-full"
             >
               {isSubmitting ? 'Creating Plan…' : 'Create Sequence Plan'}
@@ -112,6 +114,7 @@ export function SequenceModal({
               <TemplateParamsForm
                 templateId={selectedTemplate}
                 values={values}
+                errors={fieldErrors}
                 setValue={setValue}
               />
             </div>
