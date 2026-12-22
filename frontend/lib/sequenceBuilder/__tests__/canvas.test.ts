@@ -1,19 +1,25 @@
 import { describe, expect, it } from 'vitest';
+import type { Position } from '@/types/position';
 import type { BridgeId, ChainId } from '@/types/shared';
 import {
   activeStep,
   appendStepOfKind,
+  canSubmit,
   commitStep,
   getPaletteItems,
+  initialSteps,
   isActionType,
   isPaletteOpen,
   isStepConfigured,
+  MIN_FIT_ZOOM,
   NODE_SPACING_X,
   NODE_WIDTH,
+  nodesToFrame,
   PALETTE_METADATA,
   type PaletteItem,
   removeStepAt,
   replaceStepAt,
+  resetStepAt,
   stepOutputToken,
   stepsToGraph,
   summarizeStep,
@@ -181,6 +187,38 @@ describe('Sequence Builder Canvas', () => {
     });
   });
 
+  describe('nodesToFrame', () => {
+    const DESKTOP = 776;
+    const PHONE = 335;
+    const five = [source, withdraw, bridge, swap, deposit];
+    const frame = (steps: BuilderStep[], active: number, width: number) =>
+      nodesToFrame(stepsToGraph(steps, active).nodes, width).map((n) => n.index);
+
+    it('shows the whole row while it is legible', () => {
+      expect(frame([source, deposit], 1, DESKTOP)).toEqual([0, 1]);
+      expect(frame(five, 4, 4000)).toEqual([0, 1, 2, 3, 4]);
+    });
+
+    it('always includes the active step, with its predecessor when there is room', () => {
+      expect(frame(five, 4, DESKTOP)).toEqual([3, 4]);
+      expect(frame(five, 2, DESKTOP)).toEqual([1, 2]);
+      expect(frame(five, 0, DESKTOP)).toEqual([0, 1]);
+      expect(frame(five, 2, PHONE)).toEqual([2]);
+    });
+
+    it('frames the last card while the palette is open', () => {
+      expect(frame([source, withdraw, bridge, actionSelect], 3, DESKTOP)).toEqual([1, 2]);
+    });
+
+    it('never needs less than the minimum zoom on a desktop-sized canvas', () => {
+      for (const width of [600, DESKTOP, 1100, 1600]) {
+        const shown = frame(five, 4, width).length;
+        const rowWidth = shown * NODE_SPACING_X - (NODE_SPACING_X - NODE_WIDTH);
+        expect(width / 1.3 / rowWidth).toBeGreaterThanOrEqual(MIN_FIT_ZOOM);
+      }
+    });
+  });
+
   describe('isActionType', () => {
     it('accepts every ActionType', () => {
       expect(ALL_ACTION_TYPES.every(isActionType)).toBe(true);
@@ -312,6 +350,106 @@ describe('Sequence Builder Canvas', () => {
       expect(isStepConfigured({ ...bridge, tokenOut: {} as TokenState })).toBe(false);
       expect(isStepConfigured({ ...swap, tokenOut: {} as TokenState })).toBe(false);
       expect(isStepConfigured({ ...swap, toToken: '' })).toBe(false);
+    });
+  });
+
+  describe('canSubmit', () => {
+    const usdcBaseSource: BuilderStep = { kind: 'source', tokenOut: usdcBase };
+
+    it('accepts a funded source followed by configured steps ending in deposit or repay', () => {
+      expect(canSubmit([usdcBaseSource, deposit])).toBe(true);
+      expect(canSubmit([source, repay])).toBe(true);
+      expect(canSubmit([source, bridge, deposit])).toBe(true);
+    });
+
+    it('rejects a sequence that never reaches a deposit or repay', () => {
+      expect(canSubmit([])).toBe(false);
+      expect(canSubmit([source])).toBe(false);
+      expect(canSubmit([source, bridge])).toBe(false);
+      expect(canSubmit([source, bridge, { kind: 'action-select', tokenIn: usdcBase }])).toBe(false);
+    });
+
+    it('rejects a final step that is still being configured', () => {
+      expect(canSubmit([usdcBaseSource, depositPlaceholder])).toBe(false);
+      expect(canSubmit([source, { ...repay, targetPositionId: '' }])).toBe(false);
+    });
+
+    it('rejects an unconfigured step in the middle', () => {
+      expect(canSubmit([source, withdrawPlaceholder, deposit])).toBe(false);
+    });
+
+    it('rejects a sequence whose step was edited but not confirmed', () => {
+      const edited = resetStepAt([source, bridge, deposit], 1);
+      expect(edited).toHaveLength(2);
+      expect(edited[1]).toMatchObject({ kind: 'bridge', tokenIn: bridge.tokenIn });
+      expect(isStepConfigured(edited[1] as ActionStep)).toBe(false);
+      expect(canSubmit(edited)).toBe(false);
+    });
+
+    it('rejects a source with no token or no amount', () => {
+      expect(canSubmit([emptySource, deposit])).toBe(false);
+      expect(canSubmit([{ kind: 'source', tokenOut: { ...usdcBase, amount: 0 } }, deposit])).toBe(
+        false,
+      );
+    });
+
+    it('rejects a step whose fee consumed the whole amount', () => {
+      const drained: ActionStep = { ...bridge, tokenOut: { ...usdcBase, amount: 0 } };
+      expect(canSubmit([source, drained, deposit])).toBe(false);
+    });
+  });
+
+  describe('initialSteps', () => {
+    const [supply, loan] = mockPositions;
+    const walletUsdc: Position = {
+      ...supply,
+      id: 'wallet-usdc-arb',
+      protocol: 'wallet',
+      positionType: 'wallet',
+      amount: 200,
+      amountUsd: 200,
+    };
+
+    it('opens blank without a position', () => {
+      expect(initialSteps(mockPositions)).toEqual([emptySource]);
+    });
+
+    it('opens on the palette with a held position as the source', () => {
+      const steps = initialSteps(mockPositions, supply.id);
+      expect(steps.map((s) => s.kind)).toEqual(['source', 'action-select']);
+      expect(stepOutputToken(steps[0])).toMatchObject({
+        token: 'USDC',
+        amount: 1000,
+        sourcePositionId: supply.id,
+      });
+    });
+
+    it('repays a loan directly from a wallet balance on the same chain', () => {
+      const steps = initialSteps([supply, loan, walletUsdc], loan.id);
+      expect(stepOutputToken(steps[0])).toMatchObject({ amount: 200, positionType: 'wallet' });
+      expect(steps[1]).toMatchObject({ kind: 'repay', targetPositionId: loan.id });
+      expect(canSubmit(steps)).toBe(true);
+    });
+
+    it('funds a loan from a supply position, capped at the debt', () => {
+      const steps = initialSteps(mockPositions, loan.id);
+      expect(stepOutputToken(steps[0])).toMatchObject({
+        amount: 500,
+        amountUsd: 500,
+        sourcePositionId: supply.id,
+      });
+      expect(steps[1].kind).toBe('action-select');
+    });
+
+    it('prefers a holding on the same chain as the loan over a larger one elsewhere', () => {
+      const elsewhere: Position = { ...walletUsdc, id: 'w-base', chain: 'base', amountUsd: 9000 };
+      const steps = initialSteps([elsewhere, supply, loan], loan.id);
+      expect(stepOutputToken(steps[0])?.chain).toBe('arbitrum');
+    });
+
+    it('opens blank for a loan when no holding matches its asset', () => {
+      const weth: Position = { ...supply, id: 'weth', asset: 'WETH' };
+      expect(initialSteps([weth, loan], loan.id)).toEqual([emptySource]);
     });
   });
 
@@ -491,7 +629,7 @@ describe('Sequence Builder Canvas', () => {
     it('surfaces the fee and destination chain for a bridge', () => {
       const summary = summarizeStep(bridge);
       expect(`${summary.title} ${summary.metric}`).toContain('Base');
-      expect(summary.metric).toContain('$1.20');
+      expect(summary.metric).toContain('Sample quote $1.20');
       expect(summary.chipValue).toBe('998.8 USDC');
       expect(summary.configuring).toBe(false);
     });

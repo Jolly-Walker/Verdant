@@ -1,3 +1,4 @@
+import type { Position } from '@/types/position';
 import type { BridgeId } from '@/types/shared';
 
 export const DEMO_BRIDGE_QUOTES: Record<
@@ -20,4 +21,30 @@ export const DEMO_BRIDGE_QUOTES: Record<
 
 export function estimateDemoSwapFee(amountUsd: number): number {
   return Math.min(amountUsd * 0.0004, 20);
+}
+
+/** Sample prices for tokens the user holds no position in. */
+const SAMPLE_TOKEN_PRICES: Record<string, number> = {
+  USDC: 1.0,
+  USDT: 1.0,
+  WETH: 2500.0,
+  ETH: 2500.0,
+  WBTC: 65000.0,
+  SOL: 140.0,
+  LINK: 15.0,
+};
+
+const ETH_SYMBOLS = ['ETH', 'WETH'];
+
+/**
+ * USD price for a sample swap: the user's own position price, so the swap agrees
+ * with the dashboard, else the sample table. ETH and WETH price each other.
+ * `null` when neither knows the token, so a caller never invents an amount.
+ */
+export function estimateDemoTokenPrice(symbol: string, positions: Position[]): number | null {
+  const priced = positions.filter((p) => p.priceUsd > 0);
+  const held =
+    priced.find((p) => p.asset === symbol) ??
+    (ETH_SYMBOLS.includes(symbol) ? priced.find((p) => ETH_SYMBOLS.includes(p.asset)) : undefined);
+  return held?.priceUsd ?? SAMPLE_TOKEN_PRICES[symbol] ?? null;
 }

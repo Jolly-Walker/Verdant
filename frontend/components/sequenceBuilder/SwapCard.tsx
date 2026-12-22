@@ -1,43 +1,43 @@
 'use client';
 
 import type React from 'react';
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
-import { estimateDemoSwapFee } from '@/lib/sequenceBuilder/fixtures';
+import { estimateDemoSwapFee, estimateDemoTokenPrice } from '@/lib/sequenceBuilder/fixtures';
 import type { TokenState } from '@/lib/sequenceBuilder/types';
 import { formatToken, formatUsd } from '@/lib/utils/formatting';
+import type { Position } from '@/types/position';
 
 interface SwapCardProps {
   tokenIn: TokenState;
+  userPositions: Position[];
   selectedToToken?: string;
   selectedFeeUsd?: number;
   isActive: boolean;
   onSelect: (toToken: string, feeUsd: number, tokenOut: TokenState) => void;
+  /** The form no longer matches the committed step, until `onSelect` commits it again. */
+  onEdit: () => void;
   onFocus: () => void;
 }
 
-const TOKEN_PRICES: Record<string, number> = {
-  USDC: 1.0,
-  USDT: 1.0,
-  WETH: 2500.0,
-  ETH: 2500.0,
-  WBTC: 65000.0,
-  SOL: 140.0,
-  LINK: 15.0,
-};
-
 export function SwapCard({
   tokenIn,
+  userPositions,
   selectedToToken,
   selectedFeeUsd,
   isActive,
   onSelect,
+  onEdit,
   onFocus,
 }: SwapCardProps) {
-  // Filter tokens available on this chain and not equal to tokenIn
+  // Filter tokens available on this chain, priced, and not equal to tokenIn
   const availableTokens = Object.keys(SUPPORTED_TOKENS).filter((symbol) => {
     const config = SUPPORTED_TOKENS[symbol];
-    return config.addresses[tokenIn.chain] !== undefined && symbol !== tokenIn.token;
+    return (
+      config.addresses[tokenIn.chain] !== undefined &&
+      symbol !== tokenIn.token &&
+      estimateDemoTokenPrice(symbol, userPositions) !== null
+    );
   });
 
   const [toToken, setToToken] = useState<string>(selectedToToken || availableTokens[0] || 'WETH');
@@ -46,30 +46,24 @@ export function SwapCard({
   const feeUsd = estimateDemoSwapFee(tokenIn.amountUsd);
   const outputAmountUsd = Math.max(tokenIn.amountUsd - feeUsd, 0);
 
-  const toPrice = TOKEN_PRICES[toToken] || 1;
-  const outputAmount = outputAmountUsd / toPrice;
+  const toPrice = estimateDemoTokenPrice(toToken, userPositions) ?? 0;
+  const outputAmount = toPrice > 0 ? outputAmountUsd / toPrice : 0;
 
   const handleTokenChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const symbol = e.target.value;
     setToToken(symbol);
+    onEdit();
   };
 
-  // Effect to automatically emit selection if we change token
-  useEffect(() => {
-    if (toToken) {
-      const currentToPrice = TOKEN_PRICES[toToken] || 1;
-      const currentOutputAmount = outputAmountUsd / currentToPrice;
-
-      onSelect(toToken, feeUsd, {
-        token: toToken,
-        chain: tokenIn.chain,
-        amount: currentOutputAmount,
-        amountUsd: outputAmountUsd,
-        positionType: 'wallet',
-      });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [toToken, tokenIn.amountUsd]);
+  const handleConfirm = () => {
+    onSelect(toToken, feeUsd, {
+      token: toToken,
+      chain: tokenIn.chain,
+      amount: outputAmount,
+      amountUsd: outputAmountUsd,
+      positionType: 'wallet',
+    });
+  };
 
   // Complete (read-only) view
   if (!isActive && selectedToToken) {
@@ -100,10 +94,8 @@ export function SwapCard({
   }
 
   return (
-    <div className="w-56 min-h-48 bg-verdant-surface border-2 border-verdant-moss rounded-xl p-4 shadow-organic flex flex-col justify-between">
+    <div className="flex h-full w-full flex-col">
       <div>
-        <div className="fl-eyebrow mb-2">SWAP</div>
-
         <div className="text-xs text-verdant-text-muted mb-2">
           From: <span className="font-semibold text-verdant-text-primary">{tokenIn.token}</span>
         </div>
@@ -140,6 +132,10 @@ export function SwapCard({
             <span>Est. Fee:</span>
             <span className="font-mono text-verdant-text-primary">{formatUsd(feeUsd)} (0.04%)</span>
           </div>
+          <div className="flex justify-between">
+            <span>Est. Price:</span>
+            <span className="font-mono text-verdant-text-primary">{formatUsd(toPrice)}</span>
+          </div>
           <div className="flex justify-between mt-1 font-mono text-[9px] text-verdant-profit">
             <span>Receive:</span>
             <span>
@@ -148,6 +144,10 @@ export function SwapCard({
           </div>
         </div>
       </div>
+
+      <button type="button" onClick={handleConfirm} className="btn btn-primary btn-sm mt-3 w-full">
+        Confirm Swap
+      </button>
     </div>
   );
 }

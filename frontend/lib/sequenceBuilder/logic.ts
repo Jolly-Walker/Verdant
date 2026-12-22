@@ -37,13 +37,6 @@ export function getEligibleActions(
   return actions;
 }
 
-// Returns true if the sequence can be submitted at this point
-export function canSubmit(steps: BuilderStep[]): boolean {
-  if (steps.length < 2) return false; // need at least source + one action
-  const last = steps[steps.length - 1];
-  return last.kind === 'deposit' || last.kind === 'repay';
-}
-
 // Computes the net token delta for the summary bar
 export function computeTokenDelta(steps: BuilderStep[]): {
   input: { token: string; amount: number; chain: ChainId } | null;
@@ -72,7 +65,7 @@ export function computeTokenDelta(steps: BuilderStep[]): {
   for (const step of steps) {
     if (step.kind === 'bridge') {
       totalFeeUsd += step.feeUsd;
-      feeBreakdown.push({ label: 'Bridge fee', feeUsd: step.feeUsd });
+      feeBreakdown.push({ label: 'Bridge fee (sample quote)', feeUsd: step.feeUsd });
       outputChain = step.toChain;
       outputAmount = step.tokenOut.amount;
     } else if (step.kind === 'swap') {

@@ -107,10 +107,13 @@ export function visiblePaletteFilters(items: PaletteItem[], filter: PaletteFilte
 /**
  * The output token a successor would act on, or `null` for terminal kinds
  * (deposit/repay) and for anything still unconfigured. Placeholders carry
- * `{} as TokenState`, so "has a token symbol" is the configured test.
+ * `{} as TokenState`, and a zero amount leaves a successor nothing to act on,
+ * so both a token symbol and a positive amount are required.
  */
 export function stepOutputToken(step: BuilderStep): TokenState | null {
-  return 'tokenOut' in step && step.tokenOut.token ? step.tokenOut : null;
+  return 'tokenOut' in step && step.tokenOut.token && step.tokenOut.amount > 0
+    ? step.tokenOut
+    : null;
 }
 
 /** True once the per-kind config card has filled the placeholder in. */
@@ -129,6 +132,77 @@ export function isStepConfigured(step: ActionStep): boolean {
     case 'swap':
       return Boolean(step.toToken) && stepOutputToken(step) !== null;
   }
+}
+
+/** True when a funded source leads through fully configured steps to a deposit or repay. */
+export function canSubmit(steps: BuilderStep[]): boolean {
+  const [source, ...actions] = steps;
+  const last = actions[actions.length - 1];
+  return (
+    source?.kind === 'source' &&
+    stepOutputToken(source) !== null &&
+    (last?.kind === 'deposit' || last?.kind === 'repay') &&
+    actions.every((s) => s.kind !== 'source' && s.kind !== 'action-select' && isStepConfigured(s))
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Opening steps
+// ---------------------------------------------------------------------------
+
+/** `amount` of a held position, as the token a source step puts into the sequence. */
+export function positionToken(pos: Position, amount = pos.amount): TokenState {
+  return {
+    token: pos.asset,
+    chain: pos.chain,
+    amount,
+    amountUsd: pos.amount > 0 ? (pos.amountUsd * amount) / pos.amount : 0,
+    sourcePositionId: pos.positionType === 'wallet' ? undefined : pos.id,
+    positionType: pos.positionType === 'supply' ? 'supply' : 'wallet',
+  };
+}
+
+/**
+ * The holding to repay `loan` from: the same asset, preferring the loan's own
+ * chain (no bridge needed), then the wallet (no withdrawal needed), then size.
+ */
+function findRepaySource(loan: Position, positions: Position[]): Position | undefined {
+  const rank = (p: Position) =>
+    (p.chain === loan.chain ? 2 : 0) + (p.positionType === 'wallet' ? 1 : 0);
+  return positions
+    .filter(
+      (p) =>
+        p.asset === loan.asset &&
+        (p.positionType === 'wallet' || p.positionType === 'supply') &&
+        p.amount > 0,
+    )
+    .sort((a, b) => rank(b) - rank(a) || b.amountUsd - a.amountUsd)[0];
+}
+
+/**
+ * The steps the builder opens with. Blank without a position; a held position
+ * becomes the source; a loan is funded from a matching holding, up to the debt,
+ * and gets its repay step too when that holding can repay it directly.
+ */
+export function initialSteps(positions: Position[], positionId?: string): BuilderStep[] {
+  const opened = positions.find((p) => p.id === positionId);
+  const loan = opened?.positionType === 'borrow' ? opened : undefined;
+  const holding = loan ? findRepaySource(loan, positions) : opened;
+  if (!holding) {
+    return [
+      { kind: 'source', tokenOut: { token: '', chain: 'ethereum', amount: 0, amountUsd: 0 } },
+    ];
+  }
+
+  const tokenOut = positionToken(
+    holding,
+    loan ? Math.min(holding.amount, loan.amount) : holding.amount,
+  );
+  const source: BuilderStep = { kind: 'source', tokenOut };
+  if (loan && getEligibleActions(tokenOut, [loan]).includes('repay')) {
+    return [source, { kind: 'repay', tokenIn: tokenOut, targetPositionId: loan.id }];
+  }
+  return commitStep([], 0, source);
 }
 
 // ---------------------------------------------------------------------------
@@ -215,6 +289,19 @@ export function appendStepOfKind(steps: BuilderStep[], action: ActionType): Buil
 }
 
 /**
+ * Puts `steps[idx]` back to its unconfigured placeholder, as the new tail. Used
+ * when a form is edited but not confirmed, so the old choice cannot be executed.
+ */
+export function resetStepAt(steps: BuilderStep[], idx: number): BuilderStep[] {
+  const step = steps[idx];
+  if (step.kind === 'source' || step.kind === 'action-select') return steps;
+  return appendStepOfKind(
+    replaceStepAt(steps, idx, { kind: 'action-select', tokenIn: step.tokenIn }),
+    step.kind,
+  );
+}
+
+/**
  * Removes `steps[idx]` and everything after it by re-committing the exposed
  * predecessor: when it still has an output token the palette reopens on it,
  * otherwise (terminal or unconfigured) the pipeline is simply truncated.
@@ -230,7 +317,7 @@ export function removeStepAt(steps: BuilderStep[], idx: number): BuilderStep[] {
 // Graph
 // ---------------------------------------------------------------------------
 
-type GraphNode = {
+export type GraphNode = {
   id: string;
   index: number;
   step: BuilderStep;
@@ -246,6 +333,10 @@ export const NODE_WIDTH = 256;
 /** Room between two cards for the edge's token-amount pill. */
 const NODE_GAP = 104;
 export const NODE_SPACING_X = NODE_WIDTH + NODE_GAP;
+/** Below this zoom the cards' 11px metric text drops under ~9px. */
+export const MIN_FIT_ZOOM = 0.8;
+/** React Flow's ratio padding: fitted cards get `canvasWidth / (1 + FIT_PADDING)`. */
+export const FIT_PADDING = 0.3;
 
 function formatTokenAmount(token: TokenState | undefined): string {
   if (!token?.token) return '';
@@ -290,6 +381,21 @@ export function stepsToGraph(
   }
 
   return { nodes, edges };
+}
+
+/**
+ * The nodes a fit should show: the whole row when it stays legible, otherwise
+ * the selected node plus as many of its neighbours, predecessors first, as fit
+ * at `MIN_FIT_ZOOM`. With the palette open no node is selected and the last one
+ * stands in, since that is where the next step lands.
+ */
+export function nodesToFrame(nodes: GraphNode[], canvasWidth: number): GraphNode[] {
+  const legibleWidth = canvasWidth / (1 + FIT_PADDING) / MIN_FIT_ZOOM;
+  const capacity = Math.max(1, Math.floor((legibleWidth + NODE_GAP) / NODE_SPACING_X));
+  const selected = nodes.findIndex((n) => n.selected);
+  const active = selected === -1 ? nodes.length - 1 : selected;
+  const start = Math.max(0, active - capacity + 1);
+  return nodes.slice(start, start + capacity);
 }
 
 // ---------------------------------------------------------------------------
@@ -350,7 +456,7 @@ export function summarizeStep(step: ActionStep): StepSummary {
       return {
         ...base,
         title: `→ ${getChainDisplayName(step.toChain)}`,
-        metric: `Fee ${formatUsd(step.feeUsd)} · via ${step.bridgeId}`,
+        metric: `Sample quote ${formatUsd(step.feeUsd)} · ${step.bridgeId}`,
         chipValue: formatTokenAmount(step.tokenOut),
       };
     case 'swap':

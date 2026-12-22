@@ -45,6 +45,7 @@ export interface SidePanelProps {
     tokenOut: TokenState,
   ) => void;
   onSwapSelect: (toToken: string, feeUsd: number, tokenOut: TokenState) => void;
+  onStepEdit: () => void;
 }
 
 /**
@@ -67,6 +68,7 @@ export function SidePanel({
   onRepayAndWithdrawSelect,
   onBridgeSelect,
   onSwapSelect,
+  onStepEdit,
 }: SidePanelProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -110,7 +112,7 @@ export function SidePanel({
         ) : (
           // Re-key on index so switching between two steps of the same kind
           // remounts the card and re-seeds its internal state from the step.
-          <div key={activeStepIndex} className="flex justify-center px-4 py-4">
+          <div key={activeStepIndex} className="h-full px-4 py-4">
             {step.kind === 'source' && (
               <SourceCard
                 step={step}
@@ -157,16 +159,19 @@ export function SidePanel({
                 selectedFeeUsd={step.feeUsd || undefined}
                 isActive
                 onSelect={onBridgeSelect}
+                onEdit={onStepEdit}
                 onFocus={focusSelf}
               />
             )}
             {step.kind === 'swap' && (
               <SwapCard
                 tokenIn={step.tokenIn}
+                userPositions={userPositions}
                 selectedToToken={step.toToken || undefined}
                 selectedFeeUsd={step.feeUsd || undefined}
                 isActive
                 onSelect={onSwapSelect}
+                onEdit={onStepEdit}
                 onFocus={focusSelf}
               />
             )}
