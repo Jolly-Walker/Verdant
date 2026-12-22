@@ -102,6 +102,12 @@ export function Workspace({
     // useHarvest keeps the message; it renders under the buttons.
     harvest.harvest(p.protocol, p.chain).catch(() => {});
   };
+  /** From the totals, whose button goes once the position is shown, so focus moves to its row. */
+  const claimFromTotals = (p: Position) => {
+    if (kind && kindOf(p) !== kind) setKind(null);
+    claim(p);
+    if (sideBySide) requestAnimationFrame(() => focusRow(rowId(p), { preventScroll: true }));
+  };
   const isClaiming = harvest.isSimulating || harvest.isSigning;
 
   const refresh = (label: string, className: string) => (
@@ -131,7 +137,7 @@ export function Workspace({
               state={isLoading ? 'loading' : failed ? 'unknown' : 'known'}
               shown={sideBySide ? chosen : undefined}
               isClaiming={isClaiming}
-              onClaim={claim}
+              onClaim={claimFromTotals}
               onRepay={(debt) => onOpenBuilder(debt.id)}
               onShowDebts={() => setKind('borrow')}
             />
@@ -256,6 +262,10 @@ export function Workspace({
   );
 }
 
+function focusRow(id: string, options?: FocusOptions) {
+  document.getElementById(id)?.querySelector('button')?.focus(options);
+}
+
 function NothingHere({ failed, children }: { failed: boolean; children: React.ReactNode }) {
   const chains = Object.values(CHAIN_DISPLAY_MAP).map((c) => c.displayName);
   const list = new Intl.ListFormat('en', { type: 'disjunction' }).format(chains);
@@ -297,7 +307,7 @@ function useOpenedView(chosen: Position | undefined, hasChosen: boolean) {
       window.scrollTo(0, 0);
       back.current?.focus({ preventScroll: true });
     } else if (row) {
-      document.getElementById(row)?.querySelector('button')?.focus();
+      focusRow(row);
     }
   }, [opened, row]);
 
