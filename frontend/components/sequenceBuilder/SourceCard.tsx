@@ -2,6 +2,7 @@
 
 import type React from 'react';
 import { useEffect, useState } from 'react';
+import { positionToken } from '@/lib/sequenceBuilder/canvas';
 import type { BuilderStep, TokenState } from '@/lib/sequenceBuilder/types';
 import { formatToken, formatUsd } from '@/lib/utils/formatting';
 import type { Position } from '@/types/position';
@@ -60,62 +61,30 @@ export function SourceCard({ step, isActive, userPositions, onSelect, onFocus }:
   }, [amount, sourcePositionId, positionType, token, chain]);
 
   const handlePositionClick = (pos: Position) => {
-    const id = pos.positionType === 'wallet' ? `wallet-${pos.asset}-${pos.chain}` : pos.id;
-    setSelectedPositionId(id);
+    setSelectedPositionId(
+      pos.positionType === 'wallet' ? `wallet-${pos.asset}-${pos.chain}` : pos.id,
+    );
     // Default to max amount
     setAmountStr(pos.amount.toString());
-
-    // Auto emit if amount is already valid
-    const amt = pos.amount;
-    if (amt > 0) {
-      onSelect({
-        token: pos.asset,
-        chain: pos.chain,
-        amount: amt,
-        amountUsd: amt * (pos.priceUsd || 1),
-        sourcePositionId: pos.positionType === 'supply' ? pos.id : undefined,
-        positionType: pos.positionType === 'supply' ? 'supply' : 'wallet',
-      });
-    }
+    onSelect(positionToken(pos));
   };
 
   const handleAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
     // allow decimal string
-    if (val === '' || /^\d*\.?\d*$/.test(val)) {
-      setAmountStr(val);
-      if (selectedPosition) {
-        const numericVal = parseFloat(val);
-        if (!Number.isNaN(numericVal) && numericVal > 0 && numericVal <= selectedPosition.amount) {
-          onSelect({
-            token: selectedPosition.asset,
-            chain: selectedPosition.chain,
-            amount: numericVal,
-            amountUsd: numericVal * (selectedPosition.priceUsd || 1),
-            sourcePositionId:
-              selectedPosition.positionType === 'supply' ? selectedPosition.id : undefined,
-            positionType: selectedPosition.positionType === 'supply' ? 'supply' : 'wallet',
-          });
-        }
-      }
+    if (!/^\d*\.?\d*$/.test(val)) return;
+    setAmountStr(val);
+    if (selectedPosition) {
+      // An empty or over-balance box emits 0, which blocks the sequence: keeping
+      // the last valid amount would execute a number the user no longer sees.
+      const typed = Number.parseFloat(val);
+      const isValid = typed > 0 && typed <= selectedPosition.amount;
+      onSelect(positionToken(selectedPosition, isValid ? typed : 0));
     }
   };
 
-  const handleMaxClick = () => {
-    if (selectedPosition) {
-      const maxVal = selectedPosition.amount.toString();
-      setAmountStr(maxVal);
-      onSelect({
-        token: selectedPosition.asset,
-        chain: selectedPosition.chain,
-        amount: selectedPosition.amount,
-        amountUsd: selectedPosition.amount * (selectedPosition.priceUsd || 1),
-        sourcePositionId:
-          selectedPosition.positionType === 'supply' ? selectedPosition.id : undefined,
-        positionType: selectedPosition.positionType === 'supply' ? 'supply' : 'wallet',
-      });
-    }
-  };
+  const isOverBalance =
+    selectedPosition !== undefined && Number.parseFloat(amountStr) > selectedPosition.amount;
 
   // Check if we are complete (not active, and step has tokenOut filled)
   if (!isActive && step.tokenOut.amount > 0) {
@@ -257,12 +226,17 @@ export function SourceCard({ step, isActive, userPositions, onSelect, onFocus }:
             />
             <button
               type="button"
-              onClick={handleMaxClick}
+              onClick={() => handlePositionClick(selectedPosition)}
               className="absolute right-2 text-[10px] bg-verdant-moss/10 text-verdant-moss hover:bg-verdant-moss/20 font-bold px-1.5 py-0.5 rounded transition-colors"
             >
               MAX
             </button>
           </div>
+          {isOverBalance && (
+            <p role="alert" className="mt-1 text-xs text-verdant-loss">
+              More than you hold. Lower the amount to continue.
+            </p>
+          )}
         </div>
       )}
     </div>
