@@ -1,13 +1,12 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import { LoopModal } from '@/components/loop/LoopModal';
 import { PositionsProvider } from '@/components/positions/PositionsProvider';
 import { Workspace } from '@/components/positions/Workspace';
 import { SequenceModal } from '@/components/sequence/SequenceModal';
 import { SequenceBuilderModal } from '@/components/sequenceBuilder/SequenceBuilderModal';
-import { WarningBanner } from '@/components/ui/WarningBanner';
 import { useLoopModal } from '@/hooks/useLoopModal';
 import { usePositions } from '@/hooks/usePositions';
 import { useSequenceBuilderModal } from '@/hooks/useSequenceBuilderModal';
@@ -16,13 +15,16 @@ import { useWallet } from '@/hooks/useWallet';
 
 /**
  * Owns the single `/api/positions` fetch for the whole dashboard subtree.
- * Every `usePositions()` consumer below — the page body, each PositionCard, and
- * SequenceBuilderModal — reads that one result instead of fetching its own.
+ * Every `usePositions()` consumer below — the page body and SequenceBuilderModal —
+ * reads that one result instead of fetching its own.
  */
 export default function Dashboard() {
   return (
     <PositionsProvider>
-      <DashboardView />
+      {/* Workspace reads the URL, which a prerendered page does not have yet. */}
+      <Suspense>
+        <DashboardView />
+      </Suspense>
     </PositionsProvider>
   );
 }
@@ -52,7 +54,6 @@ function DashboardView() {
 
   return (
     <div className="min-h-screen">
-      {error && <WarningBanner message={error} />}
       <Workspace
         positions={positions}
         totals={totals}
