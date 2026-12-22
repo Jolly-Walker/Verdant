@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Chevron } from './Chevron';
 
 interface RowProps {
   /** Names the row for a `MossPath`. */
@@ -11,8 +12,11 @@ interface RowProps {
   owed?: boolean;
   /** One `btn btn-quiet btn-sm` at most. */
   action?: ReactNode;
-  /** Makes the whole row a toggle. `label` is its accessible name. */
-  select?: { label: string; pressed: boolean; onSelect: () => void };
+  /**
+   * Makes the whole row a toggle, or with `opens` the way to a view of its own,
+   * which a chevron says. `label` is its accessible name.
+   */
+  select?: { label: string; pressed: boolean; onSelect: () => void; opens?: boolean };
 }
 
 /**
@@ -29,7 +33,7 @@ export function Row({
   action,
   select,
 }: RowProps) {
-  const hover = select && !select.pressed ? 'hover:bg-floor-step/50' : '';
+  const hover = select && (select.opens || !select.pressed) ? 'hover:bg-floor-step/50' : '';
   return (
     <li
       id={id}
@@ -38,7 +42,7 @@ export function Row({
       {select && (
         <button
           type="button"
-          aria-pressed={select.pressed}
+          aria-pressed={select.opens ? undefined : select.pressed}
           aria-label={select.label}
           onClick={select.onSelect}
           className="absolute inset-0 rounded-2xl"
@@ -61,6 +65,7 @@ export function Row({
       {action !== undefined && (
         <div className="relative flex w-[108px] shrink-0 justify-end">{action}</div>
       )}
+      {select?.opens && <Chevron className="pointer-events-none relative text-foxglove-pale" />}
     </li>
   );
 }
