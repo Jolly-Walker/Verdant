@@ -117,7 +117,7 @@ React Flow is themed through its `--xy-*-default` properties in `canvas.module.c
 - `MossPath`: only where one thing leads to another. From a `Clearing` it opens out of it; from anything else, that element is trodden wet too.
 - `HealthMeter` is real moss on a ground, for one meter per page. `HealthFactor` is the small flat one.
 
-**Amount.** The dashboard carries 20 to 25 percent of a 1440x900 screen (measured: 22.8). Other pages may carry less, but every page shows some; a dense dialog has none. Grow it along one or two edges and beside a path, never as a frame. Figures are noticed first, moss second. Its light, colour and stalks are set in `scene.ts`; do not tune them per page.
+**Amount.** The dashboard carries 20 to 25 percent of a 1440x900 screen (measured: 22.7). Other pages may carry less, but every page shows some; a dense dialog has none. Grow it along one or two edges and beside a path, never as a frame. Figures are noticed first, moss second. Its light, colour and stalks are set in `scene.ts`; do not tune them per page.
 
 **Limits**
 - At most 8 clearings, 8 trails and 8 plantings per ground. More are ignored.
