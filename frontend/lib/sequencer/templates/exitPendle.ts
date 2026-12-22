@@ -1,3 +1,5 @@
+import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
+import { getChainDisplayName } from '@/lib/utils/chains';
 import { applySlippageFloor } from '@/lib/utils/slippage';
 import type { ExitPendleParams, SequencePlan } from '@/types/sequencer';
 
@@ -24,6 +26,9 @@ export function buildExitPendlePlan(
   redemptionOutput: string | null = null,
 ): SequencePlan {
   const isSameChain = params.fromChain === params.toChain;
+  const fromChain = getChainDisplayName(params.fromChain);
+  const toChain = getChainDisplayName(params.toChain);
+  const toProtocol = getProtocolDisplayName(params.toProtocol);
 
   const plan: SequencePlan = {
     id: crypto.randomUUID(),
@@ -32,14 +37,14 @@ export function buildExitPendlePlan(
     status: 'draft',
     totalCostUsd: 0,
     positionSizeUsd: params.amountUsd,
-    description: `Exit ${params.ptAsset} Pendle position and move to ${params.toProtocol} on ${params.toChain}`,
+    description: `Exit ${params.ptAsset} Pendle position and move to ${toProtocol} on ${toChain}`,
     steps: [],
   };
 
   // Step 1: Redeem PT for Underlying
   plan.steps.push({
     id: 'redeem',
-    label: `Redeem ${params.ptAsset} for ${params.underlyingAsset} on ${params.fromChain}`,
+    label: `Redeem ${params.ptAsset} for ${params.underlyingAsset} on ${fromChain}`,
     chain: params.fromChain,
     pluginId: 'pendle',
     dependsOn: [],
@@ -66,7 +71,7 @@ export function buildExitPendlePlan(
   if (redemptionOutput === null) {
     throw new Error(
       `Cannot size the Pendle exit for ${params.ptAsset}: redemption preview unavailable. ` +
-        `Retry once Pendle's Convert API can quote ${params.underlyingAsset} on ${params.fromChain}.`,
+        `Retry once Pendle's Convert API can quote ${params.underlyingAsset} on ${fromChain}.`,
     );
   }
   const downstreamAmount = applySlippageFloor(
@@ -78,7 +83,7 @@ export function buildExitPendlePlan(
     // Step 2: Deposit Underlying on same chain
     plan.steps.push({
       id: 'deposit',
-      label: `Deposit ${params.underlyingAsset} into ${params.toProtocol} on ${params.toChain}`,
+      label: `Deposit ${params.underlyingAsset} into ${toProtocol} on ${toChain}`,
       chain: params.toChain,
       pluginId: params.toProtocol,
       dependsOn: ['redeem'],
@@ -97,7 +102,7 @@ export function buildExitPendlePlan(
     // Step 2: Bridge Underlying
     plan.steps.push({
       id: 'bridge',
-      label: `Bridge ${params.underlyingAsset} from ${params.fromChain} to ${params.toChain}`,
+      label: `Bridge ${params.underlyingAsset} from ${fromChain} to ${toChain}`,
       chain: params.fromChain,
       pluginId: params.preferredBridgeId || 'across',
       dependsOn: ['redeem'],
@@ -115,7 +120,7 @@ export function buildExitPendlePlan(
     // Step 3: Deposit Underlying on destination chain
     plan.steps.push({
       id: 'deposit',
-      label: `Deposit ${params.underlyingAsset} into ${params.toProtocol} on ${params.toChain}`,
+      label: `Deposit ${params.underlyingAsset} into ${toProtocol} on ${toChain}`,
       chain: params.toChain,
       pluginId: params.toProtocol,
       dependsOn: ['bridge'],

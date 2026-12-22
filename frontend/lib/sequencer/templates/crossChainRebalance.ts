@@ -1,12 +1,18 @@
+import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
+import { getChainDisplayName } from '@/lib/utils/chains';
 import type { CrossChainRebalanceParams, SequencePlan, SequenceStep } from '@/types/sequencer';
 
 export function buildCrossChainRebalancePlan(params: CrossChainRebalanceParams): SequencePlan {
   const isSameChain = params.fromChain === params.toChain;
+  const fromChain = getChainDisplayName(params.fromChain);
+  const toChain = getChainDisplayName(params.toChain);
+  const fromProtocol = getProtocolDisplayName(params.fromProtocol);
+  const toProtocol = getProtocolDisplayName(params.toProtocol);
 
   const steps: SequenceStep[] = [
     {
       id: 'withdraw',
-      label: `Withdraw ${params.asset} from ${params.fromProtocol} on ${params.fromChain}`,
+      label: `Withdraw ${params.asset} from ${fromProtocol} on ${fromChain}`,
       chain: params.fromChain,
       pluginId: params.fromProtocol,
       dependsOn: [],
@@ -25,7 +31,7 @@ export function buildCrossChainRebalancePlan(params: CrossChainRebalanceParams):
   if (!isSameChain) {
     steps.push({
       id: 'bridge',
-      label: `Bridge ${params.asset} from ${params.fromChain} to ${params.toChain}`,
+      label: `Bridge ${params.asset} from ${fromChain} to ${toChain}`,
       chain: params.fromChain,
       pluginId: params.preferredBridgeId || 'across',
       dependsOn: ['withdraw'],
@@ -43,7 +49,7 @@ export function buildCrossChainRebalancePlan(params: CrossChainRebalanceParams):
 
   steps.push({
     id: 'deposit',
-    label: `Deposit ${params.asset} into ${params.toProtocol} on ${params.toChain}`,
+    label: `Deposit ${params.asset} into ${toProtocol} on ${toChain}`,
     chain: params.toChain,
     pluginId: params.toProtocol,
     dependsOn: [isSameChain ? 'withdraw' : 'bridge'],
@@ -66,8 +72,8 @@ export function buildCrossChainRebalancePlan(params: CrossChainRebalanceParams):
     totalCostUsd: 0,
     positionSizeUsd: params.amountUsd,
     description: isSameChain
-      ? `Rebalance ${params.asset} from ${params.fromProtocol} to ${params.toProtocol} on ${params.toChain}`
-      : `Rebalance ${params.asset} from ${params.fromProtocol} on ${params.fromChain} to ${params.toProtocol} on ${params.toChain}`,
+      ? `Rebalance ${params.asset} from ${fromProtocol} to ${toProtocol} on ${toChain}`
+      : `Rebalance ${params.asset} from ${fromProtocol} on ${fromChain} to ${toProtocol} on ${toChain}`,
     steps,
   };
 }

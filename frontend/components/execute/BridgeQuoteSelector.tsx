@@ -1,26 +1,8 @@
 'use client';
 
+import { BRIDGE_DISPLAY_MAP } from '@/lib/plugins/bridges/metadata';
 import { formatUsd } from '@/lib/utils/formatting';
 import type { BridgeId, BridgeQuote } from '@/types/shared';
-
-const BRIDGE_METADATA: Record<BridgeId, { name: string; description: string }> = {
-  across: {
-    name: 'Across',
-    description: 'Fast, optimistic bridge with low fees.',
-  },
-  nearIntents: {
-    name: 'NEAR Intents',
-    description: 'Intent-based bridging for cross-ecosystem routes.',
-  },
-  layerzero: {
-    name: 'LayerZero',
-    description: 'Omnichain messaging using Circle CCTP.',
-  },
-  chainlink: {
-    name: 'Chainlink CCIP',
-    description: 'Secure, reliable cross-chain protocol.',
-  },
-};
 
 interface BridgeQuoteSelectorProps {
   quotes: BridgeQuote[];
@@ -48,7 +30,7 @@ export function BridgeQuoteSelector({
     <div className="space-y-3">
       <h3 className="fl-eyebrow mb-2">Select Bridge Provider</h3>
       {quotes.map((quote) => {
-        const metadata = BRIDGE_METADATA[quote.bridgeId];
+        const metadata = BRIDGE_DISPLAY_MAP[quote.bridgeId];
         const isSelected = selectedId === quote.bridgeId;
         const feePercent = amountUsd ? (quote.feeUsd / amountUsd) * 100 : 0;
         const isHighFee = feePercent > 0.5;
@@ -68,7 +50,9 @@ export function BridgeQuoteSelector({
               }`}
             >
               <div className="flex justify-between items-start mb-1">
-                <span className="font-semibold text-verdant-text-primary">{metadata.name}</span>
+                <span className="font-semibold text-verdant-text-primary">
+                  {metadata.displayName}
+                </span>
                 <div className="text-right">
                   <div className="font-bold text-verdant-text-primary font-mono text-sm">
                     {formatUsd(quote.feeUsd)}

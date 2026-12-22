@@ -77,15 +77,15 @@ describe('buildDemoPlan', () => {
     [
       'bridgeAndDeposit',
       { ...REBALANCE, fromProtocol: 'wallet', toProtocol: 'euler' },
-      ['Bridge USDC from arbitrum to base', 'Deposit USDC into euler on base'],
+      ['Bridge USDC from Arbitrum One to Base', 'Deposit USDC into Euler on Base'],
     ],
     [
       'crossChainRebalance',
       { ...REBALANCE, amount: '5000', toChain: 'ethereum' },
       [
-        'Withdraw USDC from aave on arbitrum',
-        'Bridge USDC from arbitrum to ethereum',
-        'Deposit USDC into morpho on ethereum',
+        'Withdraw USDC from Aave V3 on Arbitrum One',
+        'Bridge USDC from Arbitrum One to Ethereum',
+        'Deposit USDC into Morpho on Ethereum',
       ],
     ],
     [
@@ -98,7 +98,7 @@ describe('buildDemoPlan', () => {
         protocol: 'aave',
         chain: 'ethereum',
       },
-      ['Repay 250 DAI on aave', 'Withdraw 0.5 WBTC'],
+      ['Repay 250 DAI on Aave V3', 'Withdraw 0.5 WBTC'],
     ],
     [
       'exitPendle',
@@ -111,7 +111,7 @@ describe('buildDemoPlan', () => {
         toChain: 'ethereum',
         toProtocol: 'aave',
       },
-      ['Redeem PT-USDC for USDC on ethereum', 'Deposit USDC into aave on ethereum'],
+      ['Redeem PT-USDC for USDC on Ethereum', 'Deposit USDC into Aave V3 on Ethereum'],
     ],
   ])('honours the parameters of %s', (templateId, params, expected) => {
     expect(labels(buildDemoPlan(templateId, params))).toEqual(expected);

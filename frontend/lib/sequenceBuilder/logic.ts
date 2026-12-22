@@ -1,3 +1,6 @@
+import { BRIDGE_DISPLAY_MAP } from '@/lib/plugins/bridges/metadata';
+import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
+import { getChainDisplayName } from '@/lib/utils/chains';
 import type { Position } from '@/types/position';
 import type { SequencePlan, SequenceStep } from '@/types/sequencer';
 import type { BridgeQuoteParams, ChainId, TxBuildParams } from '@/types/shared';
@@ -101,6 +104,29 @@ export function computeTokenDelta(steps: BuilderStep[]): {
   return { input, output, totalFeeUsd, feeBreakdown };
 }
 
+/** The transactions each builder step turns into, in order (see `builderStepsToSequencePlan`). */
+const STEP_TRANSACTIONS: Record<ActionType, string[]> = {
+  withdraw: ['withdraw'],
+  bridge: ['bridge'],
+  swap: ['swap'],
+  repay: ['repay'],
+  repayAndWithdraw: ['repay', 'withdraw'],
+  deposit: ['deposit'],
+};
+
+function plannedTransactions(steps: BuilderStep[]): string[] {
+  return steps.flatMap((s) =>
+    s.kind === 'source' || s.kind === 'action-select' ? [] : STEP_TRANSACTIONS[s.kind],
+  );
+}
+
+/** Names a custom plan after what it does, e.g. "Withdraw, bridge, and deposit USDC". */
+function describeSequence(steps: BuilderStep[]): string {
+  const list = new Intl.ListFormat('en').format(new Set(plannedTransactions(steps)));
+  const asset = steps[0]?.kind === 'source' ? steps[0].tokenOut.token : '';
+  return `${list.charAt(0).toUpperCase()}${list.slice(1)} ${asset}`.trim();
+}
+
 export function builderStepsToSequencePlan(
   steps: BuilderStep[],
   walletAddress: string,
@@ -143,7 +169,7 @@ export function builderStepsToSequencePlan(
       // Step 1: Repay
       sequenceSteps.push({
         id: repayStepId,
-        label: `Repay ${step.tokenIn.token} debt on ${step.tokenIn.chain}`,
+        label: `Repay ${step.tokenIn.token} debt to ${getProtocolDisplayName(protocol)} on ${getChainDisplayName(step.tokenIn.chain)}`,
         chain: step.tokenIn.chain,
         pluginId: protocol,
         dependsOn,
@@ -161,7 +187,7 @@ export function builderStepsToSequencePlan(
       // Step 2: Withdraw the planned collateral amount (depends on repay)
       sequenceSteps.push({
         id: withdrawStepId,
-        label: `Withdraw ${step.tokenOut.token} from ${withdrawProtocol} on ${step.tokenOut.chain}`,
+        label: `Withdraw ${step.tokenOut.token} from ${getProtocolDisplayName(withdrawProtocol)} on ${getChainDisplayName(step.tokenOut.chain)}`,
         chain: step.tokenOut.chain,
         pluginId: withdrawProtocol,
         dependsOn: [repayStepId],
@@ -188,7 +214,7 @@ export function builderStepsToSequencePlan(
       case 'withdraw': {
         const pos = positions.find((p) => p.id === step.sourcePositionId);
         const protocol = pos?.protocol || 'aave';
-        label = `Withdraw ${step.tokenIn.token} from ${protocol === 'aave' ? 'Aave V3' : protocol === 'morpho' ? 'Morpho' : protocol} on ${step.tokenIn.chain}`;
+        label = `Withdraw ${step.tokenIn.token} from ${getProtocolDisplayName(protocol)} on ${getChainDisplayName(step.tokenIn.chain)}`;
         pluginId = protocol;
         buildParams = {
           action: 'withdraw',
@@ -201,7 +227,7 @@ export function builderStepsToSequencePlan(
         break;
       }
       case 'bridge': {
-        label = `Bridge ${step.tokenIn.token} from ${step.tokenIn.chain} to ${step.toChain} via ${step.bridgeId}`;
+        label = `Bridge ${step.tokenIn.token} from ${getChainDisplayName(step.tokenIn.chain)} to ${getChainDisplayName(step.toChain)} via ${BRIDGE_DISPLAY_MAP[step.bridgeId].displayName}`;
         pluginId = step.bridgeId;
         buildParams = {
           fromChain: step.tokenIn.chain,
@@ -214,7 +240,7 @@ export function builderStepsToSequencePlan(
         break;
       }
       case 'swap': {
-        label = `Swap ${step.tokenIn.token} for ${step.toToken} on ${step.tokenIn.chain} via 1inch`;
+        label = `Swap ${step.tokenIn.token} for ${step.toToken} on ${getChainDisplayName(step.tokenIn.chain)} via 1inch`;
         pluginId = '1inch';
         buildParams = {
           action: 'swap',
@@ -246,7 +272,7 @@ export function builderStepsToSequencePlan(
       case 'repay': {
         const borrowPos = positions.find((p) => p.id === step.targetPositionId);
         const protocol = borrowPos?.protocol || 'aave';
-        label = `Repay ${step.tokenIn.token} debt on ${step.tokenIn.chain}`;
+        label = `Repay ${step.tokenIn.token} debt to ${getProtocolDisplayName(protocol)} on ${getChainDisplayName(step.tokenIn.chain)}`;
         pluginId = protocol;
         buildParams = {
           action: 'repay',
@@ -276,12 +302,6 @@ export function builderStepsToSequencePlan(
     previousStepId = stepId;
   });
 
-  const activeStepKinds = steps
-    .filter((s) => s.kind !== 'source' && s.kind !== 'action-select')
-    .map((s) => s.kind);
-
-  const desc = `Custom sequence: ${activeStepKinds.join(' → ')}`;
-
   return {
     id: crypto.randomUUID(),
     walletAddress,
@@ -289,7 +309,7 @@ export function builderStepsToSequencePlan(
     status: 'draft',
     totalCostUsd: 0,
     positionSizeUsd,
-    description: desc,
+    description: describeSequence(steps),
     steps: sequenceSteps,
     templateId: 'custom',
   };

@@ -1,17 +1,27 @@
 'use client';
 
+import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
 import type { TokenState } from '@/lib/sequenceBuilder/types';
 import { formatToken, formatUsd } from '@/lib/utils/formatting';
+import type { Position } from '@/types/position';
 
 interface WithdrawCardProps {
   tokenIn: TokenState;
+  /** The held position being exited, when the token comes from one. */
+  position?: Position;
   isActive: boolean;
   onConfirm: (tokenOut: TokenState) => void;
   onFocus: () => void;
 }
 
-export function WithdrawCard({ tokenIn, isActive, onConfirm, onFocus }: WithdrawCardProps) {
-  const protocolLabel = tokenIn.sourcePositionId ? 'Aave' : 'Protocol';
+export function WithdrawCard({
+  tokenIn,
+  position,
+  isActive,
+  onConfirm,
+  onFocus,
+}: WithdrawCardProps) {
+  const protocolLabel = position ? getProtocolDisplayName(position.protocol) : 'Protocol';
 
   const handleConfirm = () => {
     onConfirm({

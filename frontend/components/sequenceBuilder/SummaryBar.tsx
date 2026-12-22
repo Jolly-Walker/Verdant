@@ -3,6 +3,7 @@
 import { canSubmit } from '@/lib/sequenceBuilder/canvas';
 import { computeTokenDelta } from '@/lib/sequenceBuilder/logic';
 import type { BuilderStep } from '@/lib/sequenceBuilder/types';
+import { getChainDisplayName } from '@/lib/utils/chains';
 import { formatToken, formatUsd } from '@/lib/utils/formatting';
 
 interface SummaryBarProps {
@@ -39,11 +40,13 @@ export function SummaryBar({ steps, onCancel, onExecute, isExecuting = false }: 
           <div className="flex-1">
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="font-mono text-verdant-text-primary">
-                -{formatToken(delta.input.amount)} {delta.input.token} ({delta.input.chain})
+                -{formatToken(delta.input.amount)} {delta.input.token} (
+                {getChainDisplayName(delta.input.chain)})
               </span>
               <span className="text-verdant-text-muted">→</span>
               <span className="font-mono font-bold text-verdant-profit">
-                +{formatToken(delta.output.amount)} {delta.output.token} ({delta.output.chain})
+                +{formatToken(delta.output.amount)} {delta.output.token} (
+                {getChainDisplayName(delta.output.chain)})
               </span>
             </div>
 

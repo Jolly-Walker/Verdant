@@ -4,6 +4,7 @@
 // client-safety firewall between the builder's data model and the canvas
 // components, and it must stay importable under Vitest's `node` environment.
 
+import { BRIDGE_DISPLAY_MAP } from '@/lib/plugins/bridges/metadata';
 import { getChainDisplayName } from '@/lib/utils/chains';
 import { formatCompactUsd, formatPercent, formatToken, formatUsd } from '@/lib/utils/formatting';
 import type { Position } from '@/types/position';
@@ -443,7 +444,7 @@ export function summarizeStep(step: ActionStep): StepSummary {
       return {
         ...base,
         title: `→ ${getChainDisplayName(step.toChain)}`,
-        metric: `Sample quote ${formatUsd(step.feeUsd)} · ${step.bridgeId}`,
+        metric: `Sample quote ${formatUsd(step.feeUsd)} · ${BRIDGE_DISPLAY_MAP[step.bridgeId].displayName}`,
         chipValue: formatTokenAmount(step.tokenOut),
       };
     case 'swap':

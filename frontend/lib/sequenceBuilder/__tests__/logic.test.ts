@@ -148,12 +148,12 @@ describe('Sequence Builder Logic', () => {
       expect(plan.walletAddress).toBe('0xwallet');
       expect(plan.templateId).toBe('custom');
       expect(plan.positionSizeUsd).toBe(1000);
-      expect(plan.description).toBe('Custom sequence: bridge → swap → deposit');
+      expect(plan.description).toBe('Bridge, swap, and deposit USDC');
       expect(plan.steps).toHaveLength(3);
 
       expect(plan.steps[0]).toEqual({
         id: 'bridge-1',
-        label: 'Bridge USDC from arbitrum to base via across',
+        label: 'Bridge USDC from Arbitrum One to Base via Across',
         chain: 'arbitrum',
         pluginId: 'across',
         dependsOn: [],
@@ -170,7 +170,7 @@ describe('Sequence Builder Logic', () => {
 
       expect(plan.steps[1]).toEqual({
         id: 'swap-2',
-        label: 'Swap USDC for WETH on base via 1inch',
+        label: 'Swap USDC for WETH on Base via 1inch',
         chain: 'base',
         pluginId: '1inch',
         dependsOn: ['bridge-1'],
@@ -240,7 +240,7 @@ describe('Sequence Builder Logic', () => {
 
       expect(plan.steps[0]).toEqual({
         id: 'repay-1',
-        label: 'Repay USDC debt on arbitrum',
+        label: 'Repay USDC debt to Aave V3 on Arbitrum One',
         chain: 'arbitrum',
         pluginId: 'aave',
         dependsOn: [],
@@ -259,7 +259,7 @@ describe('Sequence Builder Logic', () => {
       // 1000 collateral position — over-withdrawing would breach the HF guard.
       expect(plan.steps[1]).toEqual({
         id: 'withdraw-1',
-        label: 'Withdraw USDC from aave on arbitrum',
+        label: 'Withdraw USDC from Aave V3 on Arbitrum One',
         chain: 'arbitrum',
         pluginId: 'aave',
         dependsOn: ['repay-1'],

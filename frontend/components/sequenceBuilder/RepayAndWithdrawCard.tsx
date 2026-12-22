@@ -1,7 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
 import type { TokenState } from '@/lib/sequenceBuilder/types';
+import { getChainDisplayName } from '@/lib/utils/chains';
 import { formatToken, formatUsd } from '@/lib/utils/formatting';
 import type { Position } from '@/types/position';
 
@@ -69,12 +71,6 @@ export function RepayAndWithdrawCard({
 
   // Complete (read-only) view
   if (!isActive && selectedPosition) {
-    const displayProtocol =
-      selectedPosition.protocol === 'aave'
-        ? 'Aave'
-        : selectedPosition.protocol === 'morpho'
-          ? 'Morpho'
-          : selectedPosition.protocol;
     return (
       <button
         type="button"
@@ -84,7 +80,7 @@ export function RepayAndWithdrawCard({
         <div>
           <div className="fl-eyebrow mb-2">REPAY & WITHDRAW</div>
           <div className="font-semibold text-verdant-text-primary text-sm leading-snug">
-            {displayProtocol} {selectedPosition.asset} debt ·{' '}
+            {getProtocolDisplayName(selectedPosition.protocol)} {selectedPosition.asset} debt ·{' '}
             <span className="font-mono">{formatUsd(selectedPosition.amountUsd)}</span>
           </div>
         </div>
@@ -115,12 +111,6 @@ export function RepayAndWithdrawCard({
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1 scrollbar-thin">
           {matchingBorrows.map((pos) => {
             const isSel = pos.id === selectedId;
-            const displayProtocol =
-              pos.protocol === 'aave'
-                ? 'Aave V3'
-                : pos.protocol === 'morpho'
-                  ? 'Morpho'
-                  : pos.protocol;
             const col = getCollateralPosition(pos);
             return (
               <button
@@ -134,7 +124,7 @@ export function RepayAndWithdrawCard({
                 }`}
               >
                 <div className="font-medium text-verdant-text-primary leading-snug">
-                  {displayProtocol} — {pos.asset} Debt
+                  {getProtocolDisplayName(pos.protocol)} — {pos.asset} Debt
                 </div>
                 <div className="flex items-center justify-between mt-1 text-[10px]">
                   <span className="text-verdant-text-muted capitalize">{pos.chain}</span>
@@ -153,7 +143,7 @@ export function RepayAndWithdrawCard({
 
           {matchingBorrows.length === 0 && (
             <div className="text-xs text-verdant-text-muted text-center py-6">
-              No matching debt positions on {tokenIn.chain}.
+              No matching debt positions on {getChainDisplayName(tokenIn.chain)}.
             </div>
           )}
         </div>

@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { Spinner } from '@/components/ui/Spinner';
 import { useQuote } from '@/hooks/useQuote';
+import { getChainDisplayName } from '@/lib/utils/chains';
 import { formatPercent, formatUsd } from '@/lib/utils/formatting';
 import type { CostPreviewInput, CostPreviewResult } from '@/types/quote';
 
@@ -182,7 +183,7 @@ export function CostPreview({
                     </div>
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-verdant-text-muted">
                       <span className="bg-verdant-paper-deep/60 border border-verdant-rule px-1.5 rounded uppercase tracking-wide">
-                        {step.chain}
+                        {getChainDisplayName(step.chain)}
                       </span>
                       <span className="font-mono tabular-nums">
                         Gas: {formatUsd(step.gasCostUsd)}

@@ -2,8 +2,10 @@
 
 import type React from 'react';
 import { useEffect, useState } from 'react';
+import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
 import { positionToken } from '@/lib/sequenceBuilder/canvas';
 import type { BuilderStep, TokenState } from '@/lib/sequenceBuilder/types';
+import { getChainDisplayName } from '@/lib/utils/chains';
 import { formatToken, formatUsd } from '@/lib/utils/formatting';
 import type { Position } from '@/types/position';
 import { TokenIcon } from '../positions/TokenIcon';
@@ -149,8 +151,8 @@ export function SourceCard({ step, isActive, userPositions, onSelect, onFocus }:
                         <div className="font-medium text-verdant-text-primary truncate">
                           {pos.asset}
                         </div>
-                        <div className="text-[11px] text-verdant-text-muted truncate capitalize">
-                          {pos.protocol} · {pos.chain}
+                        <div className="text-[11px] text-verdant-text-muted truncate">
+                          {getProtocolDisplayName(pos.protocol)} · {getChainDisplayName(pos.chain)}
                         </div>
                       </div>
                     </div>

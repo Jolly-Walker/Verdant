@@ -85,6 +85,10 @@ export const TEMPLATE_REGISTRY: Record<
   },
 };
 
+export function getTemplateDisplayName(templateId: TemplateId): string {
+  return templateId === 'custom' ? 'Custom' : TEMPLATE_REGISTRY[templateId].displayName;
+}
+
 export * from './bridgeAndDeposit';
 export * from './crossChainRebalance';
 export * from './deleverageAave';
