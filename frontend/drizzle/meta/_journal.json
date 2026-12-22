@@ -8,6 +8,13 @@
       "when": 1780747320690,
       "tag": "0000_baseline_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797849270199,
+      "tag": "0001_bridge_quote_cache_slippage",
+      "breakpoints": true
     }
   ]
 }
