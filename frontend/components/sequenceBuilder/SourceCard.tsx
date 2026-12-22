@@ -124,7 +124,8 @@ export function SourceCard({ step, userPositions, onSelect }: SourceCardProps) {
       </div>
 
       {selectedPosition && (
-        <div className="sticky bottom-0 bg-floor-wet pt-2">
+        // Down over the panel's own bottom padding, or the list shows through under it.
+        <div className="sticky -bottom-1 bg-floor-wet pt-2 pb-1">
           <div className="flex items-baseline justify-between gap-3">
             <label htmlFor={amountId} className="field-label">
               Amount in {selectedPosition.asset}

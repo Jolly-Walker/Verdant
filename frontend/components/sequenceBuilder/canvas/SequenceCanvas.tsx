@@ -71,7 +71,8 @@ function FrameActiveStep({
       hash = (hash * 31 + (node.measured.width ?? 0)) % 1_000_003;
       hash = (hash * 31 + (node.measured.height ?? 0)) % 1_000_003;
     });
-    return hash;
+    // The canvas size counts too: on a phone the summary takes height from it.
+    return hash && ((hash * 31 + state.width) * 31 + state.height) % 1_000_003;
   });
 
   useEffect(() => {

@@ -281,7 +281,7 @@ function OpenSequenceBuilder({
       {/* The subtracted height is the dialog's header, footer and padding, so from `sm` up
           the row ends above the footer, which stacks below `lg`. On a phone the dialog is
           the screen, so the row fills it. */}
-      <div className="relative flex h-full min-h-[320px] flex-col gap-3 sm:h-[clamp(320px,calc(88dvh-370px),540px)] lg:h-[clamp(320px,calc(88dvh-268px),540px)] lg:flex-row lg:gap-7">
+      <div className="relative flex h-full min-h-[320px] flex-col gap-3 sm:h-[clamp(320px,calc(88dvh-398px),540px)] lg:h-[clamp(320px,calc(88dvh-268px),540px)] lg:flex-row lg:gap-7">
         <SequenceCanvas
           // Behind the sheet it must not hold tab stops. React Flow sets `visibility`
           // inline on its nodes, so they need telling separately.
