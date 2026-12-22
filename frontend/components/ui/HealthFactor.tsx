@@ -1,113 +1,92 @@
-interface HealthFactorProps {
-  /** Aave-style health factor. e.g. 1.05 = near liquidation, 2.5 = safe, Infinity = no debt. */
-  value: number;
-  /** Optional override for the upper bound of the meter scale (defaults to 3.0). */
-  maxScale?: number;
-  /** Hide the small "Health Factor" caption (e.g. when used inline). */
-  showLabel?: boolean;
-}
+'use client';
 
-type Zone = 'danger' | 'caution' | 'healthy';
+import { useContext, useId, useLayoutEffect, useRef } from 'react';
+import { GroundContext } from '@/components/moss/ground';
+import { AlertIcon } from './AlertIcon';
+
+/** A position at 1 is liquidated, so that is where the meter starts. */
+const BARE = 1;
+const FULL = 3;
 
 // Risk thresholds (Aave-style): < 1.2 danger, 1.2–2.0 caution, >= 2.0 healthy.
 const DANGER_MAX = 1.2;
 const CAUTION_MAX = 2.0;
 
-function classifyZone(value: number): Zone {
+function classifyZone(value: number) {
   if (value >= CAUTION_MAX) return 'healthy';
-  if (value >= DANGER_MAX) return 'caution';
-  return 'danger';
+  return value >= DANGER_MAX ? 'caution' : 'danger';
 }
 
-const ZONE_TEXT: Record<Zone, string> = {
-  danger: 'text-verdant-loss',
-  caution: 'text-verdant-caution',
-  healthy: 'text-verdant-profit',
-};
+/** What to print, and the number to place on a scale. Infinity and NaN mean there is no debt. */
+function read(value: number, maxScale: number) {
+  const finite = Number.isFinite(value);
+  const at = finite ? Math.max(value, 0) : maxScale;
+  return { text: finite ? at.toFixed(2) : '∞', at, zone: classifyZone(at) };
+}
 
-// Meter fills are decorative — use the vivid `bright` variants so the bands
-// stay legible at low opacity (text uses the darker contrast-safe DEFAULTs).
-const ZONE_BG: Record<Zone, string> = {
-  danger: 'bg-verdant-loss-bright',
-  caution: 'bg-verdant-caution-bright',
-  healthy: 'bg-verdant-profit-bright',
-};
+interface HealthMeterProps {
+  value: number;
+  maxScale?: number;
+  /** Sets the size. The dashboard's is `h-12`, an inline one `h-3`. */
+  className?: string;
+}
 
-export function HealthFactor({ value, maxScale = 3.0, showLabel = true }: HealthFactorProps) {
-  // Guard against NaN / Infinity / non-finite input.
-  const isFiniteValue = Number.isFinite(value);
-  // A non-finite or very large value means "no debt" -> fully healthy, meter pinned to the end.
-  const safeValue = isFiniteValue ? Math.max(value, 0) : maxScale;
+/** Moss that thickens the further a position is from liquidation. Real moss inside a `MossGround`. */
+export function HealthMeter({ value, maxScale = FULL, className = 'h-12' }: HealthMeterProps) {
+  const place = useContext(GroundContext);
+  const el = useRef<HTMLDivElement>(null);
+  const key = useId();
+  const { text, at, zone } = read(value, maxScale);
+  const to = Math.min(1, Math.max(0, (at - BARE) / (maxScale - BARE)));
 
-  const zone = classifyZone(safeValue);
-  const textClass = ZONE_TEXT[zone];
-  const barClass = ZONE_BG[zone];
-
-  // Position the indicator across the meter [0, maxScale], clamped so huge HFs don't overflow.
-  const fraction = Math.min(safeValue / maxScale, 1);
-  const indicatorPct = Math.max(0, Math.min(fraction * 100, 100));
-
-  // Zone widths as % of the scale, so the colored backdrop matches the thresholds.
-  const dangerWidthPct = Math.min((DANGER_MAX / maxScale) * 100, 100);
-  const cautionWidthPct = Math.max(
-    Math.min((CAUTION_MAX / maxScale) * 100, 100) - dangerWidthPct,
-    0,
-  );
-  const healthyWidthPct = Math.max(100 - dangerWidthPct - cautionWidthPct, 0);
-
-  const displayValue = isFiniteValue ? safeValue.toFixed(2) : '∞';
-  const ariaLabel = `Health factor ${displayValue}, ${zone}`;
+  useLayoutEffect(() => {
+    if (place && el.current) return place(key, { kind: 'meter', el: el.current, to });
+  }, [place, key, to]);
 
   return (
-    <div className="flex flex-col items-end gap-1">
-      {showLabel && (
-        <p className="text-xs text-verdant-text-muted uppercase tracking-wider font-semibold">
-          Health Factor
-        </p>
-      )}
-
-      <div className="flex items-center gap-2">
-        {/* Segmented risk meter */}
-        {/* biome-ignore lint/a11y/useSemanticElements: custom segmented risk meter; the native <meter> element cannot render the zone bands and marker, so swapping it in would visibly change the UI */}
+    // biome-ignore lint/a11y/useSemanticElements: the moss is the fill, which a native <meter> cannot show
+    <div
+      ref={el}
+      role="meter"
+      aria-label={`Health factor ${text}, ${zone}`}
+      aria-valuemin={0}
+      aria-valuemax={maxScale}
+      aria-valuenow={Number(Math.min(at, maxScale).toFixed(2))}
+      className={`min-w-0 overflow-hidden rounded-full ${place ? '' : 'bg-floor-bank'} ${className}`}
+    >
+      {!place && (
         <div
-          className="relative h-1.5 w-20 rounded-full overflow-hidden"
-          role="meter"
-          aria-valuenow={isFiniteValue ? Number(safeValue.toFixed(2)) : maxScale}
-          aria-valuemin={0}
-          aria-valuemax={maxScale}
-          aria-label={ariaLabel}
-          title={`Health factor: ${displayValue}`}
+          className="h-full rounded-full bg-moss transition-[width] duration-300 ease-out"
+          style={{ width: `${to * 100}%` }}
+        />
+      )}
+    </div>
+  );
+}
+
+interface HealthFactorProps {
+  /** Aave-style health factor. e.g. 1.05 = near liquidation, 2.5 = safe, Infinity = no debt. */
+  value: number;
+  /** Optional override for the upper bound of the meter scale (defaults to 3.0). */
+  maxScale?: number;
+  /** Hide the "Health factor" caption (e.g. when used inline). */
+  showLabel?: boolean;
+}
+
+/** The compact reading for lists and forms: number and short meter on one line. */
+export function HealthFactor({ value, maxScale = FULL, showLabel = true }: HealthFactorProps) {
+  const { text, zone } = read(value, maxScale);
+  return (
+    <div className="flex flex-col items-end gap-1">
+      {showLabel && <p className="text-sm text-lichen-soft">Health factor</p>}
+      <div className="flex items-center gap-2.5">
+        <HealthMeter value={value} maxScale={maxScale} className="h-3 w-24" />
+        <p
+          className={`flex items-center gap-1 text-base font-bold ${zone === 'healthy' ? '' : 'text-primrose'}`}
         >
-          {/* Muted zone backdrop: danger / caution / healthy bands */}
-          <div className="absolute inset-0 flex">
-            <span
-              className="h-full bg-verdant-loss-bright/25"
-              style={{ width: `${dangerWidthPct}%` }}
-            />
-            <span
-              className="h-full bg-verdant-caution-bright/25"
-              style={{ width: `${cautionWidthPct}%` }}
-            />
-            <span
-              className="h-full bg-verdant-profit-bright/25"
-              style={{ width: `${healthyWidthPct}%` }}
-            />
-          </div>
-
-          {/* Filled portion up to the current value, tinted by the active zone */}
-          <div
-            className={`absolute inset-y-0 left-0 ${barClass} opacity-80 transition-[width] duration-300 ease-out`}
-            style={{ width: `${indicatorPct}%` }}
-          />
-
-          {/* Moving indicator marker */}
-          <div
-            className="absolute top-1/2 h-2.5 w-[3px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-verdant-text-primary shadow-organic transition-[left] duration-300 ease-out"
-            style={{ left: `${indicatorPct}%` }}
-          />
-        </div>
-
-        <p className={`font-mono text-sm font-medium tabular-nums ${textClass}`}>{displayValue}</p>
+          {zone === 'danger' && <AlertIcon kind="warning" className="h-4 w-4" />}
+          {text}
+        </p>
       </div>
     </div>
   );

@@ -45,12 +45,9 @@ export function Tooltip({ children, content, className = '' }: TooltipProps) {
           <div
             id={tooltipId}
             role="tooltip"
-            className="bg-verdant-black text-verdant-canvas text-xs rounded-lg px-3 py-1.5 whitespace-nowrap border border-verdant-black shadow-lg"
+            className="w-max max-w-[min(18rem,80vw)] rounded-xl bg-floor-bank px-3.5 py-2 text-sm font-medium text-lichen shadow-over"
           >
             {content}
-          </div>
-          <div className="absolute top-full left-1/2 -translate-x-1/2 -mt-1">
-            <div className="border-4 border-transparent border-t-verdant-black" />
           </div>
         </div>
       )}

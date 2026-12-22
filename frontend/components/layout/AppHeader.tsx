@@ -15,9 +15,9 @@ const NAV_LINKS = [
 ];
 
 /**
- * Shared sticky app header. Desktop: wordmark + inline nav + actions.
- * Mobile: condensed bar with a disclosure panel (three nav items don't
- * warrant a drawer). Pass `onSequence` to show the primary CTA.
+ * The top of every page: it stands on the open floor with no bar behind it, so
+ * keep moss out of the top 80px. Below `md` the links fold into a panel. Pass
+ * `onSequence` to show the primary action.
  */
 export function AppHeader({ onSequence }: { onSequence?: () => void }) {
   const { isConnected, disconnect } = useWallet();
@@ -25,19 +25,16 @@ export function AppHeader({ onSequence }: { onSequence?: () => void }) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
 
-  const navLink = (href: string, label: string, mobile = false) => {
+  const navLink = (href: string, label: string, className: string) => {
     const isCurrent = pathname === href || pathname.startsWith(`${href}/`);
-    const base = mobile ? 'flex min-h-[44px] items-center px-1 text-base' : 'text-sm px-1 py-2';
     return (
       <Link
         key={href}
         href={href}
         aria-current={isCurrent ? (pathname === href ? 'page' : 'true') : undefined}
         onClick={() => setMenuOpen(false)}
-        className={`${base} font-medium transition-colors ${
-          isCurrent
-            ? 'text-verdant-pine underline decoration-verdant-teak decoration-2 underline-offset-8'
-            : 'text-verdant-text-muted hover:text-verdant-text-primary'
+        className={`${className} ${
+          isCurrent ? 'font-bold' : 'font-medium text-lichen-soft hover:text-lichen'
         }`}
       >
         {label}
@@ -45,56 +42,56 @@ export function AppHeader({ onSequence }: { onSequence?: () => void }) {
     );
   };
 
+  const sequence = onSequence && (
+    <button type="button" onClick={onSequence} className="btn btn-primary whitespace-nowrap">
+      New sequence
+    </button>
+  );
+
   return (
-    <header className="sticky top-0 z-40 border-b border-verdant-rule bg-verdant-paper/85 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
-        <div className="flex items-center gap-8">
-          <Link href="/dashboard" className="fl-serif text-xl text-verdant-pine">
+    <header className="relative z-40">
+      <div className="flex min-h-[80px] items-center justify-between gap-4 px-5 sm:px-10">
+        <div className="flex items-baseline gap-8">
+          <Link
+            href="/dashboard"
+            className="font-display text-[26px] font-black leading-none tracking-tight"
+          >
             Verdant
           </Link>
-          <nav aria-label="Primary" className="hidden items-center gap-6 md:flex">
-            {NAV_LINKS.map((l) => navLink(l.href, l.label))}
+          <nav aria-label="Primary" className="hidden gap-6 text-[15px] md:flex">
+            {NAV_LINKS.map((l) => navLink(l.href, l.label, 'py-2 transition-colors'))}
           </nav>
         </div>
 
-        {/* Desktop actions */}
-        <div className="hidden items-center gap-3 md:flex">
-          {onSequence && (
-            <button type="button" onClick={onSequence} className="btn btn-primary btn-sm">
-              Sequence
-            </button>
-          )}
+        <div className="hidden items-center gap-4 md:flex">
           <ConnectButton />
           {canDisconnect && (
-            <button type="button" onClick={() => disconnect()} className="btn btn-ghost btn-sm">
+            <button type="button" onClick={() => disconnect()} className="btn btn-quiet btn-sm">
               Disconnect
             </button>
           )}
+          {sequence}
         </div>
 
-        {/* Mobile actions: primary CTA stays visible; the rest folds away */}
-        <div className="flex items-center gap-2 md:hidden">
-          {onSequence && (
-            <button type="button" onClick={onSequence} className="btn btn-primary btn-sm">
-              Sequence
-            </button>
-          )}
+        {/* On a phone the primary action stays visible and the rest folds away. */}
+        <div className="flex items-center gap-1 md:hidden">
+          {sequence}
           <button
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
             aria-expanded={menuOpen}
             aria-controls="mobile-menu"
             aria-label={menuOpen ? 'Close menu' : 'Open menu'}
-            className="grid h-11 w-11 place-items-center rounded-lg text-verdant-text-primary transition-colors hover:bg-verdant-paper-deep/60"
+            className="-mr-2.5 grid h-11 w-11 place-items-center rounded-xl"
           >
             {menuOpen ? (
-              <XIcon size={20} />
+              <XIcon size={22} />
             ) : (
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path
-                  d="M4 7h16M4 12h16M4 17h16"
+                  d="M4 8h16M4 16h16"
                   stroke="currentColor"
-                  strokeWidth={2}
+                  strokeWidth={2.4}
                   strokeLinecap="round"
                 />
               </svg>
@@ -104,11 +101,13 @@ export function AppHeader({ onSequence }: { onSequence?: () => void }) {
       </div>
 
       {menuOpen && (
-        <div id="mobile-menu" className="border-t border-verdant-rule px-4 pb-4 md:hidden">
-          <nav aria-label="Primary" className="flex flex-col divide-y divide-verdant-rule/70">
-            {NAV_LINKS.map((l) => navLink(l.href, l.label, true))}
+        <div id="mobile-menu" className="bg-floor-wet px-5 pb-6 pt-3 shadow-hollow md:hidden">
+          <nav aria-label="Primary" className="flex flex-col">
+            {NAV_LINKS.map((l) =>
+              navLink(l.href, l.label, 'flex min-h-[48px] items-center text-lg'),
+            )}
           </nav>
-          <div className="mt-3 flex flex-col gap-3 border-t border-verdant-rule/70 pt-4">
+          <div className="mt-4 flex flex-col items-start gap-3">
             <ConnectButton />
             {canDisconnect && (
               <button
@@ -117,7 +116,7 @@ export function AppHeader({ onSequence }: { onSequence?: () => void }) {
                   setMenuOpen(false);
                   disconnect();
                 }}
-                className="btn btn-ghost min-h-[44px] justify-start px-1"
+                className="btn btn-quiet -ml-5"
               >
                 Disconnect
               </button>

@@ -1,7 +1,7 @@
 'use client';
 
 import '@rainbow-me/rainbowkit/styles.css';
-import { lightTheme, RainbowKitProvider } from '@rainbow-me/rainbowkit';
+import { RainbowKitProvider } from '@rainbow-me/rainbowkit';
 import { WalletAdapterNetwork } from '@solana/wallet-adapter-base';
 import {
   ConnectionProvider,
@@ -20,6 +20,7 @@ import { WagmiProvider } from 'wagmi';
 import { isDemoMode } from '@/lib/demo/wallet';
 import { wagmiConfig } from '@/lib/wagmi';
 import styles from './solanaWallet.module.css';
+import { walletTheme } from './walletTheme';
 
 // The demo must never reach a wallet, not even one this browser connected before.
 const RECONNECT = !isDemoMode();
@@ -37,7 +38,7 @@ function WalletProviderInner({ children }: { children: React.ReactNode }) {
   return (
     <WagmiProvider config={wagmiConfig} reconnectOnMount={RECONNECT}>
       <QueryClientProvider client={queryClient}>
-        <RainbowKitProvider theme={lightTheme({ accentColor: '#2D6A4F', borderRadius: 'medium' })}>
+        <RainbowKitProvider theme={walletTheme}>
           <ConnectionProvider endpoint={endpoint}>
             <SolanaWalletProvider wallets={wallets} autoConnect={RECONNECT}>
               <WalletModalProvider className={styles.modal}>{children}</WalletModalProvider>

@@ -2,14 +2,15 @@
 
 import type React from 'react';
 import { useEffect, useId, useRef } from 'react';
+import { GroundContext } from '@/components/moss/ground';
 import { CloseButton } from './CloseButton';
 
 interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
   title: string;
-  /** Optional mono eyebrow line above the title (e.g. "Transaction sequence"). */
-  eyebrow?: string;
+  /** What the dialog is about, in a plain phrase under the title. */
+  subtitle?: string;
   size?: 'md' | 'lg' | 'xl' | '2xl';
   /** Sticky footer slot — keeps the primary CTA reachable inside the mobile sheet. */
   footer?: React.ReactNode;
@@ -46,7 +47,8 @@ const FOCUSABLE_SELECTOR = [
   .join(',');
 
 /**
- * Shared dialog shell: full-screen sheet below `sm`, centered panel above.
+ * Shared dialog shell: a clearing over the dimmed forest floor. Below `sm` it is
+ * the whole screen. Content sits straight on the wet ground, so no boxes in it.
  * Owns backdrop, Escape-to-close, body scroll-lock, and focus management
  * (focus-in on open, Tab trap while open, focus restore on close) so feature
  * modals only provide content and an optional footer.
@@ -55,7 +57,7 @@ export function Modal({
   isOpen,
   onClose,
   title,
-  eyebrow,
+  subtitle,
   size = 'md',
   footer,
   children,
@@ -130,7 +132,7 @@ export function Modal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex sm:items-center sm:justify-center sm:p-4">
+    <div className="fixed inset-0 z-50 flex sm:items-center sm:justify-center sm:p-6">
       {/* Click-outside-to-close only. Deliberately not a focusable control: as a
           <button> it was a silent, unlabelled-in-context stop inside the focus trap.
           It is hidden from assistive tech; the labelled header close button and
@@ -138,7 +140,7 @@ export function Modal({
       <div
         aria-hidden="true"
         onClick={onClose}
-        className="absolute inset-0 cursor-default bg-verdant-black/50 backdrop-blur-sm"
+        className="absolute inset-0 animate-[fade_0.18s_ease-out] cursor-default bg-floor-bank/80"
       />
       <div
         ref={dialogRef}
@@ -146,34 +148,35 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`relative flex h-dvh w-full flex-col bg-verdant-surface focus:outline-none sm:h-auto sm:max-h-[85dvh] sm:rounded-2xl sm:border sm:border-verdant-rule sm:shadow-organic-xl ${sizeMap[size]}`}
+        className={`hollow flex h-dvh w-full animate-[settle_0.22s_ease-out] flex-col bg-floor-wet focus:outline-none sm:h-auto sm:max-h-[88dvh] sm:bg-transparent ${sizeMap[size]}`}
       >
-        <header className="flex items-center justify-between gap-4 border-b border-verdant-rule px-5 py-3.5">
-          <div className="min-w-0">
-            {eyebrow && <p className="fl-eyebrow">{eyebrow}</p>}
-            <h2
-              id={titleId}
-              className={`fl-serif truncate text-xl text-verdant-pine ${eyebrow ? 'mt-1' : ''}`}
-            >
-              {title}
-            </h2>
+        {/* A dialog opened from a MossGround has no moss of its own to shape. */}
+        <GroundContext.Provider value={null}>
+          <header className="flex items-start justify-between gap-4 px-5 pt-5 sm:px-8 sm:pt-7">
+            <div className="min-w-0 pt-1.5">
+              <h2 id={titleId} className="font-display text-2xl font-black leading-tight">
+                {title}
+              </h2>
+              {subtitle && <p className="mt-1 text-[15px] text-lichen-soft">{subtitle}</p>}
+            </div>
+            <CloseButton label="Close" onClick={onClose} className="-mr-2" />
+          </header>
+
+          {/* Content fades out as it scrolls under the header and footer; no rules needed. */}
+          <div
+            className={`flex-1 overflow-y-auto overscroll-contain px-5 py-5 [mask-image:linear-gradient(transparent,black_1rem,black_calc(100%-1rem),transparent)] sm:px-8 ${
+              footer ? '' : 'pb-[max(1.75rem,env(safe-area-inset-bottom))]'
+            }`}
+          >
+            {children}
           </div>
-          <CloseButton label="Close" onClick={onClose} />
-        </header>
 
-        <div
-          className={`flex-1 overflow-y-auto overscroll-contain px-5 py-5 ${
-            footer ? '' : 'pb-[max(1.25rem,env(safe-area-inset-bottom))]'
-          }`}
-        >
-          {children}
-        </div>
-
-        {footer && (
-          <footer className="sm:rounded-b-2xl border-t border-verdant-rule bg-verdant-surface px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-            {footer}
-          </footer>
-        )}
+          {footer && (
+            <footer className="px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-2 sm:px-8 sm:pb-7">
+              {footer}
+            </footer>
+          )}
+        </GroundContext.Provider>
       </div>
     </div>
   );

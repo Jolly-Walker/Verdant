@@ -1,60 +1,73 @@
-/* Field Ledger theme for the Solana wallet adapter. The package ignores the
-   `className` passed to its button, so it is restyled through a parent class,
-   which also outranks the package stylesheet whatever order the two load in. */
+/* Understory for the Solana wallet adapter. The package ignores the `className`
+   passed to its button, so it is restyled through a parent class, which also
+   outranks the package stylesheet whatever order the two load in. */
 
 .button :global(.wallet-adapter-button) {
   height: 40px;
-  padding: 0 14px;
-  border: 1px solid theme("colors.verdant.rule.DEFAULT");
-  border-radius: 0.5rem;
-  background-color: theme("colors.verdant.surface.DEFAULT");
-  color: theme("colors.verdant.text.primary");
+  padding: 0 16px;
+  border-radius: 0.75rem;
+  background-color: theme("colors.floor.step");
+  color: theme("colors.lichen.DEFAULT");
   font-family: inherit;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
   line-height: 1.25rem;
   white-space: nowrap;
 }
 .button :global(.wallet-adapter-button):not([disabled]):hover {
-  border-color: theme("colors.verdant.moss.DEFAULT");
-  background-color: theme("colors.verdant.surface.DEFAULT");
+  background-color: theme("colors.floor.lift");
 }
 .button :global(.wallet-adapter-button):not([disabled]):focus-visible,
 .modal :global(.wallet-adapter-button):not([disabled]):focus-visible {
-  outline-color: theme("colors.verdant.moss.DEFAULT");
+  outline-color: theme("colors.lichen.DEFAULT");
 }
 
 .button :global(.wallet-adapter-dropdown-list) {
-  border: 1px solid theme("colors.verdant.rule.DEFAULT");
-  background: theme("colors.verdant.surface.DEFAULT");
-  box-shadow: theme("boxShadow.organic-lg");
+  border-radius: 0.75rem;
+  background: theme("colors.floor.bank");
+  box-shadow: theme("boxShadow.over");
   font-family: inherit;
 }
 .button :global(.wallet-adapter-dropdown-list-item) {
-  color: theme("colors.verdant.text.primary");
+  color: theme("colors.lichen.DEFAULT");
 }
 .button :global(.wallet-adapter-dropdown-list-item):not([disabled]):hover {
-  background-color: theme("colors.verdant.paper.DEFAULT");
+  background-color: theme("colors.floor.step");
 }
 
+.modal {
+  background: theme("colors.floor.bank / 80%");
+}
+.modal :global(.wallet-adapter-modal-overlay) {
+  background: none;
+}
 .modal :global(.wallet-adapter-modal-wrapper) {
-  border: 1px solid theme("colors.verdant.rule.DEFAULT");
-  background: theme("colors.verdant.surface.DEFAULT");
-  box-shadow: theme("boxShadow.organic-xl");
+  border-radius: 1.5rem;
+  background: theme("colors.floor.wet");
+  box-shadow: theme("boxShadow.hollow");
   font-family: inherit;
 }
 .modal :global(.wallet-adapter-modal-title) {
-  color: theme("colors.verdant.pine.DEFAULT");
+  color: theme("colors.lichen.DEFAULT");
+  font-family: theme("fontFamily.display");
+  font-weight: 900;
 }
 .modal :global(.wallet-adapter-button),
 .modal :global(.wallet-adapter-modal-list-more) {
-  color: theme("colors.verdant.text.primary");
+  color: theme("colors.lichen.DEFAULT");
   font-family: inherit;
 }
 .modal :global(.wallet-adapter-button):not([disabled]):hover,
 .modal :global(.wallet-adapter-modal-button-close) {
-  background-color: theme("colors.verdant.paper.DEFAULT");
+  background-color: theme("colors.floor.step");
 }
 .modal :global(.wallet-adapter-modal-list-more) svg,
+.modal :global(.wallet-adapter-modal-button-close) svg,
 .modal :global(.wallet-adapter-modal-button-close):hover svg {
-  fill: theme("colors.verdant.text.primary");
+  fill: theme("colors.lichen.DEFAULT");
+}
+@media (pointer: coarse) {
+  .button :global(.wallet-adapter-button) {
+    height: 44px;
+  }
 }
