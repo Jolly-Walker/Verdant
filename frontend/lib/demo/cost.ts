@@ -77,15 +77,34 @@ function demoStepApy(step: SequenceStep): number | undefined {
   return chosen?.apy ?? held?.currentApy ?? markets[0]?.apy;
 }
 
-/** Yield before and after the plan, or `null` when it does not end in a priced deposit. */
+/**
+ * What the funds earned before a plan that has no withdraw step. A position held
+ * as a token, such as a Pendle PT, earns until it is swapped or bridged away;
+ * anything else starts as an idle wallet balance.
+ */
+function demoHeldTokenApy(plan: SequencePlan): number {
+  const first = plan.steps[0];
+  const asset =
+    'fromChain' in first.buildParams ? first.buildParams.token : first.buildParams.asset;
+  const held = DEMO_POSITIONS.find(
+    (p) => p.positionType === 'pendle-pt' && p.chain === first.chain && p.asset === asset,
+  );
+  return held?.currentApy ?? 0;
+}
+
+/**
+ * Yield before and after the plan, or `null` when the two cannot be compared: it
+ * does not end in a priced deposit, or it repays debt, whose saved interest a
+ * deposit APY does not show.
+ */
 function demoYield(plan: SequencePlan): { current: number; target: number } | null {
   const byAction = (action: string) =>
     plan.steps.find((s) => 'action' in s.buildParams && s.buildParams.action === action);
+  if (byAction('repay')) return null;
   const deposit = byAction('supply');
   const withdraw = byAction('withdraw');
   const target = deposit && demoStepApy(deposit);
-  // Funds that start in the wallet earn nothing.
-  const current = withdraw ? demoStepApy(withdraw) : 0;
+  const current = withdraw ? demoStepApy(withdraw) : demoHeldTokenApy(plan);
   return target === undefined || current === undefined ? null : { current, target };
 }
 
