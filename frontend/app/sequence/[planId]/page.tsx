@@ -38,7 +38,11 @@ export default function SequenceExecutionPage({ params }: { params: { planId: st
   const { plan, currentStep, simulateStep, executeStep, signStep, setPlan } = useSequencer();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  /** Why the last attempt to simulate or sign failed. It outlives the step, which may have moved on. */
+  /**
+   * Why the last attempt to simulate or sign failed. Only the next attempt you
+   * make clears it: a transaction can land and still fail to be recorded, and
+   * the plan has moved on to the next step by the time that is known.
+   */
   const [problem, setProblem] = useState<string | null>(null);
 
   const simulatingStepId = useRef<string | null>(null);
@@ -58,7 +62,6 @@ export default function SequenceExecutionPage({ params }: { params: { planId: st
   // reason; this only rejects when the request itself fails.
   const runSimulation = useCallback(
     async (stepId: string) => {
-      setProblem(null);
       try {
         return await simulateStep(stepId);
       } catch (err: unknown) {
@@ -125,6 +128,7 @@ export default function SequenceExecutionPage({ params }: { params: { planId: st
   const focusedStepId = useMemo(() => (plan ? (getFocusedStep(plan)?.id ?? null) : null), [plan]);
 
   const retrySimulation = (stepId: string) => {
+    setProblem(null);
     simulatingStepId.current = stepId;
     runSimulation(stepId).catch(() => {
       simulatingStepId.current = null;
