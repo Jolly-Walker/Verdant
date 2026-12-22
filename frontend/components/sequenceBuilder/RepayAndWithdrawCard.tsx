@@ -110,11 +110,9 @@ export function RepayAndWithdrawCard({
   }
 
   return (
-    <div className="w-56 min-h-48 bg-verdant-surface border-2 border-verdant-moss rounded-xl p-4 shadow-organic flex flex-col justify-between">
-      <div>
-        <div className="fl-eyebrow mb-2">REPAY & WITHDRAW</div>
-
-        <div className="space-y-2 max-h-36 overflow-y-auto pr-1 scrollbar-thin">
+    <div className="flex h-full w-full flex-col">
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1 scrollbar-thin">
           {matchingBorrows.map((pos) => {
             const isSel = pos.id === selectedId;
             const displayProtocol =

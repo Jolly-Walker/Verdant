@@ -119,10 +119,8 @@ export function BridgeCard({
   }
 
   return (
-    <div className="w-56 min-h-48 bg-verdant-surface border-2 border-verdant-moss rounded-xl p-4 shadow-organic flex flex-col justify-between">
+    <div className="flex h-full w-full flex-col">
       <div>
-        <div className="fl-eyebrow mb-2">BRIDGE</div>
-
         {/* Chain selector */}
         <div className="mb-2">
           <label
@@ -148,7 +146,7 @@ export function BridgeCard({
         {/* Bridge options */}
         <div>
           <span className="field-label text-[9px] uppercase tracking-wider">Route Quotes</span>
-          <div className="space-y-1.5 max-h-24 overflow-y-auto pr-1 scrollbar-thin">
+          <div className="space-y-1.5">
             {quotes.map((q) => {
               const isSel = q.bridgeId === bridgeId;
               return (

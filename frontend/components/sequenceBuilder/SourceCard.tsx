@@ -121,12 +121,10 @@ export function SourceCard({ step, isActive, userPositions, onSelect, onFocus }:
   }
 
   return (
-    <div className="w-56 min-h-48 bg-verdant-surface border-2 border-verdant-moss rounded-xl p-4 shadow-organic flex flex-col justify-between">
-      <div>
-        <div className="fl-eyebrow mb-2">SOURCE</div>
-
+    <div className="flex h-full w-full flex-col">
+      <div className="flex min-h-0 flex-1 flex-col">
         {/* List of positions */}
-        <div className="space-y-2 max-h-36 overflow-y-auto pr-1 mb-3 scrollbar-thin">
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1 mb-3 scrollbar-thin">
           {supplyPositions.length > 0 && (
             <div>
               <div className="field-label text-[9px] uppercase tracking-wider">
@@ -151,13 +149,13 @@ export function SourceCard({ step, isActive, userPositions, onSelect, onFocus }:
                         <div className="font-medium text-verdant-text-primary truncate">
                           {pos.asset}
                         </div>
-                        <div className="text-[9px] text-verdant-text-muted truncate capitalize">
-                          {pos.chain}
+                        <div className="text-[11px] text-verdant-text-muted truncate capitalize">
+                          {pos.protocol} · {pos.chain}
                         </div>
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                      <div className="font-mono text-[10px] text-verdant-text-primary font-bold">
+                      <div className="font-mono text-[11px] text-verdant-text-primary font-bold">
                         {formatUsd(pos.amountUsd)}
                       </div>
                     </div>
@@ -190,13 +188,13 @@ export function SourceCard({ step, isActive, userPositions, onSelect, onFocus }:
                         <div className="font-medium text-verdant-text-primary truncate">
                           {pos.asset}
                         </div>
-                        <div className="text-[9px] text-verdant-text-muted truncate capitalize">
+                        <div className="text-[11px] text-verdant-text-muted truncate capitalize">
                           {pos.chain}
                         </div>
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                      <div className="font-mono text-[10px] text-verdant-text-primary font-bold">
+                      <div className="font-mono text-[11px] text-verdant-text-primary font-bold">
                         {formatUsd(pos.amountUsd)}
                       </div>
                     </div>

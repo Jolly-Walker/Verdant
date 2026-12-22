@@ -293,7 +293,9 @@ function OpenSequenceBuilder({
         </div>
       }
     >
-      <div className="relative flex h-[clamp(420px,60dvh,640px)] gap-4">
+      {/* 282px is the dialog's header, footer and padding: from `sm` up the row then
+          ends above the footer instead of hiding the panel's controls behind it. */}
+      <div className="relative flex h-[clamp(420px,60dvh,640px)] gap-4 sm:h-[clamp(320px,calc(85dvh-282px),640px)]">
         <SequenceCanvas
           className={CANVAS_LAYOUT}
           steps={steps}

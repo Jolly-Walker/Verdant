@@ -100,10 +100,8 @@ export function SwapCard({
   }
 
   return (
-    <div className="w-56 min-h-48 bg-verdant-surface border-2 border-verdant-moss rounded-xl p-4 shadow-organic flex flex-col justify-between">
+    <div className="flex h-full w-full flex-col">
       <div>
-        <div className="fl-eyebrow mb-2">SWAP</div>
-
         <div className="text-xs text-verdant-text-muted mb-2">
           From: <span className="font-semibold text-verdant-text-primary">{tokenIn.token}</span>
         </div>
