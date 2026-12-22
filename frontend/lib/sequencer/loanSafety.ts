@@ -12,6 +12,8 @@ export interface HeldLoan {
   healthFactor?: number;
   /** Health factor once `repay` and `withdraw` (token units) are done; Infinity with no debt left. */
   healthFactorAfter(repay: number, withdraw: number): number | undefined;
+  /** Most collateral (token units) that can leave after `repay` without breaching the safety floor. */
+  maxSafeWithdraw(repay: number): number;
   /** Health factor of the `repay`/`withdraw` slice alone, which is what the unwind template sizes from. */
   sliceHealthFactor(repay: number, withdraw: number): number | undefined;
 }
@@ -57,6 +59,16 @@ export function readHeldLoan(
       if (debtLeft <= DUST_USD) return Infinity;
       if (!hasRiskData) return undefined;
       return (securedUsd - usd(collateral, withdraw) * threshold) / debtLeft;
+    },
+    maxSafeWithdraw(repay) {
+      if (!collateral) return 0;
+      const debtLeft = debtUsd - usd(debt, repay);
+      if (debtLeft <= DUST_USD) return collateral.amount;
+      if (!hasRiskData) return 0;
+      const spareUsd = (securedUsd - SAFE_TARGET_HF * debtLeft) / threshold;
+      const spare = Math.min(1, Math.max(0, spareUsd / collateral.amountUsd)) * collateral.amount;
+      // Rounded down, so the amount shown never lands a hair under the floor.
+      return Math.floor(spare * 1e6) / 1e6;
     },
     sliceHealthFactor(repay, withdraw) {
       if (!hasRiskData || !(repay > 0)) return undefined;

@@ -2,10 +2,13 @@
 
 import { useState } from 'react';
 import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
+import { positionToken } from '@/lib/sequenceBuilder/canvas';
 import type { TokenState } from '@/lib/sequenceBuilder/types';
+import { readHeldLoan } from '@/lib/sequencer/loanSafety';
 import { getChainDisplayName } from '@/lib/utils/chains';
 import { formatToken, formatUsd } from '@/lib/utils/formatting';
 import type { Position } from '@/types/position';
+import type { ProtocolId } from '@/types/shared';
 
 interface RepayAndWithdrawCardProps {
   tokenIn: TokenState;
@@ -42,32 +45,29 @@ export function RepayAndWithdrawCard({
       : undefined;
   };
 
-  const handleRowClick = (pos: Position) => {
+  /** The collateral this repayment frees: all of it once the loan is cleared, else what is safe. */
+  const getFreed = (borrowPos: Position): TokenState | undefined => {
+    const collateral = getCollateralPosition(borrowPos);
+    if (!collateral) return undefined;
+    const loan = readHeldLoan(userPositions, {
+      protocol: borrowPos.protocol as ProtocolId,
+      chain: borrowPos.chain,
+      borrowAsset: borrowPos.asset,
+      collateralAsset: collateral.asset,
+    });
+    return {
+      ...positionToken(collateral, loan.maxSafeWithdraw(tokenIn.amount)),
+      positionType: 'wallet', // this step already withdraws it
+    };
+  };
+
+  const handleRowClick = (pos: Position, freed: TokenState) => {
     setSelectedId(pos.id);
-    const collateral = getCollateralPosition(pos);
-    if (collateral) {
-      onSelect(pos.id, {
-        token: collateral.asset,
-        chain: collateral.chain,
-        amount: collateral.amount,
-        amountUsd: collateral.amountUsd,
-        sourcePositionId: collateral.id,
-        positionType: 'wallet',
-      });
-    } else {
-      // Emit fallback empty state if no collateral found
-      onSelect(pos.id, {
-        token: 'WETH', // default fallback
-        chain: pos.chain,
-        amount: 0,
-        amountUsd: 0,
-        positionType: 'wallet',
-      });
-    }
+    onSelect(pos.id, freed);
   };
 
   const selectedPosition = userPositions.find((p) => p.id === selectedPositionId);
-  const collateralPosition = selectedPosition ? getCollateralPosition(selectedPosition) : undefined;
+  const selectedFreed = selectedPosition && getFreed(selectedPosition);
 
   // Complete (read-only) view
   if (!isActive && selectedPosition) {
@@ -85,14 +85,14 @@ export function RepayAndWithdrawCard({
           </div>
         </div>
         <div className="mt-4 pt-2 border-t border-verdant-rule">
-          {collateralPosition ? (
+          {selectedFreed ? (
             <div className="text-xs text-verdant-text-primary">
               → Frees:{' '}
               <span className="font-mono font-semibold">
-                {formatToken(collateralPosition.amount)} {collateralPosition.asset}
+                {formatToken(selectedFreed.amount)} {selectedFreed.token}
               </span>{' '}
               <span className="text-verdant-text-muted">
-                ({formatUsd(collateralPosition.amountUsd)})
+                ({formatUsd(selectedFreed.amountUsd)})
               </span>
             </div>
           ) : (
@@ -111,13 +111,15 @@ export function RepayAndWithdrawCard({
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1 scrollbar-thin">
           {matchingBorrows.map((pos) => {
             const isSel = pos.id === selectedId;
-            const col = getCollateralPosition(pos);
+            const freed = getFreed(pos);
+            const canWithdraw = freed !== undefined && freed.amount > 0;
             return (
               <button
                 type="button"
                 key={pos.id}
-                onClick={() => handleRowClick(pos)}
-                className={`w-full text-left p-2 rounded text-xs cursor-pointer border transition-colors ${
+                disabled={!canWithdraw}
+                onClick={() => freed && handleRowClick(pos, freed)}
+                className={`w-full text-left p-2 rounded text-xs cursor-pointer border transition-colors disabled:cursor-not-allowed ${
                   isSel
                     ? 'bg-verdant-moss/10 border-verdant-moss border-l-2'
                     : 'border-verdant-rule hover:bg-verdant-paper'
@@ -132,11 +134,15 @@ export function RepayAndWithdrawCard({
                     {formatUsd(pos.amountUsd)}
                   </span>
                 </div>
-                {col && (
-                  <div className="text-[9px] text-verdant-profit mt-1">
-                    Frees {formatToken(col.amount)} {col.asset}
-                  </div>
-                )}
+                <div
+                  className={`mt-1 text-[11px] ${canWithdraw ? 'text-verdant-profit' : 'text-verdant-text-muted'}`}
+                >
+                  {canWithdraw
+                    ? `Frees ${formatToken(freed.amount)} ${freed.token}`
+                    : freed
+                      ? 'Repay more to free any collateral safely.'
+                      : 'No collateral found for this loan.'}
+                </div>
               </button>
             );
           })}
