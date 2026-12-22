@@ -66,6 +66,13 @@ describe('buildExitPendlePlan', () => {
     expect(deposit.chain).toBe('arbitrum');
   });
 
+  it('marks the deposit amount as atomic, so protocol builders do not scale it again', () => {
+    for (const toChain of ['arbitrum', 'ethereum'] as const) {
+      const plan = buildExitPendlePlan({ ...baseParams, toChain }, PREVIEW);
+      expect(txParams(getStep(plan, 'deposit')).extraParams).toMatchObject({ isWei: true });
+    }
+  });
+
   it('passes the preview through untouched at zero slippage', () => {
     const plan = buildExitPendlePlan({ ...baseParams, slippagePercent: 0 }, PREVIEW);
     expect(bridgeParams(getStep(plan, 'bridge')).amount).toBe(PREVIEW);

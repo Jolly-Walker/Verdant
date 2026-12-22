@@ -1,36 +1,20 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { HarvestButton } from '@/components/harvest/HarvestButton';
 import { RewardsList } from '@/components/harvest/RewardsList';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { Spinner } from '@/components/ui/Spinner';
+import { TxLink } from '@/components/ui/TxLink';
 import { WarningBanner } from '@/components/ui/WarningBanner';
+import { useAutoCompoundSettings } from '@/hooks/useAutoCompoundSettings';
+import { useHarvestHistory } from '@/hooks/useHarvestHistory';
 import { type AggregatedReward, useRewards } from '@/hooks/useRewards';
 import { useWallet } from '@/hooks/useWallet';
-import type { ChainId } from '@/types/shared';
-
-// ─── Types ──────────────────────────────────────────────────────────────────
-
-interface HarvestRecord {
-  id: string;
-  protocol: string;
-  chain: string;
-  reward_token: string | null;
-  reward_amount_usd: number | null;
-  tx_hash: string | null;
-  created_at: string;
-}
-
-interface AutoCompoundSetting {
-  protocol: string;
-  chain: string;
-  asset: string;
-  enabled: boolean;
-  min_threshold_usd: number;
-}
+import type { AutoCompoundSetting } from '@/lib/data/autoCompoundSettings';
+import { ALL_CHAINS, type ChainId } from '@/types/shared';
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
@@ -124,19 +108,13 @@ function ProtocolRewardGroup({
   );
 }
 
-function HarvestHistory({ address }: { address: string }) {
-  const [history, setHistory] = useState<HarvestRecord[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+/** `harvest_history.chain` is an unconstrained text column. */
+function isChainId(chain: string): chain is ChainId {
+  return ALL_CHAINS.some((c) => c === chain);
+}
 
-  useEffect(() => {
-    if (!address) return;
-    setIsLoading(true);
-    fetch(`/api/harvest/history?address=${address}`)
-      .then((r) => r.json())
-      .then((d) => setHistory(d.records ?? []))
-      .catch(() => {})
-      .finally(() => setIsLoading(false));
-  }, [address]);
+function HarvestHistory({ address }: { address: string }) {
+  const { history, isLoading, error } = useHarvestHistory(address);
 
   if (isLoading) {
     return (
@@ -145,6 +123,8 @@ function HarvestHistory({ address }: { address: string }) {
       </div>
     );
   }
+
+  if (error) return <WarningBanner message={error} variant="error" />;
 
   if (history.length === 0) {
     return (
@@ -179,21 +159,20 @@ function HarvestHistory({ address }: { address: string }) {
                 {rec.reward_amount_usd != null ? `$${rec.reward_amount_usd.toFixed(2)}` : '—'}
               </td>
               <td className="py-3 pr-4">
-                {rec.tx_hash ? (
-                  <a
-                    href={`https://etherscan.io/tx/${rec.tx_hash}`}
-                    target="_blank"
-                    rel="noreferrer"
+                {rec.tx_hash && isChainId(rec.chain) ? (
+                  <TxLink
+                    chain={rec.chain}
+                    txHash={rec.tx_hash}
                     className="text-verdant-moss hover:underline font-mono text-xs"
                   >
                     {rec.tx_hash.slice(0, 10)}…
-                  </a>
+                  </TxLink>
                 ) : (
                   '—'
                 )}
               </td>
               <td className="py-3 text-verdant-text-muted text-xs font-mono">
-                {new Date(rec.created_at).toLocaleDateString()}
+                {rec.created_at ? new Date(rec.created_at).toLocaleDateString() : '—'}
               </td>
             </tr>
           ))}
@@ -268,19 +247,12 @@ export default function HarvestPage() {
   const { evmAddress, isConnected, isMounted } = useWallet();
   const { rewards, totalRewardsUsd, byProtocol, isLoading, error, refetch } = useRewards();
   const [activeTab, setActiveTab] = useState<'rewards' | 'history' | 'settings'>('rewards');
-  const [autoCompoundSettings, setAutoCompoundSettings] = useState<AutoCompoundSetting[]>([]);
-  const [isLoadingSettings, setIsLoadingSettings] = useState(false);
-
-  // Load auto-compound settings when address is available
-  useEffect(() => {
-    if (!evmAddress) return;
-    setIsLoadingSettings(true);
-    fetch(`/api/harvest/settings?address=${evmAddress}`)
-      .then((r) => r.json())
-      .then((d) => setAutoCompoundSettings(d.settings ?? []))
-      .catch(() => {})
-      .finally(() => setIsLoadingSettings(false));
-  }, [evmAddress]);
+  const {
+    settings: autoCompoundSettings,
+    isLoading: isLoadingSettings,
+    error: settingsError,
+    setEnabled: setAutoCompoundEnabled,
+  } = useAutoCompoundSettings(evmAddress);
 
   // Kick off rewards fetch when mounted
   useEffect(() => {
@@ -289,33 +261,10 @@ export default function HarvestPage() {
     }
   }, [isMounted, isConnected, evmAddress, refetch]);
 
-  const handleAutoCompoundToggle = useCallback(
-    async (setting: AutoCompoundSetting, enabled: boolean) => {
-      await fetch('/api/harvest/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          address: evmAddress,
-          protocol: setting.protocol,
-          chain: setting.chain,
-          asset: setting.asset,
-          enabled,
-        }),
-      });
-      // Optimistically update local state
-      setAutoCompoundSettings((prev) =>
-        prev.map((s) =>
-          s.protocol === setting.protocol && s.chain === setting.chain && s.asset === setting.asset
-            ? { ...s, enabled }
-            : s,
-        ),
-      );
-    },
-    [evmAddress],
-  );
-
   const protocols = Object.keys(byProtocol);
   const rewardCount = rewards.length;
+  // A failed load is unknown, not zero.
+  const rewardsUnknown = error !== null && rewardCount === 0;
 
   // ── Not connected state ──────────────────────────────────────────────────
   if (!isMounted || !isConnected) {
@@ -384,22 +333,30 @@ export default function HarvestPage() {
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
           <StatCard
             label="Total Claimable"
-            value={`$${totalRewardsUsd.toFixed(2)}`}
+            value={rewardsUnknown ? '—' : `$${totalRewardsUsd.toFixed(2)}`}
             sub={
               isLoading
                 ? 'Fetching…'
-                : `across ${protocols.length} protocol${protocols.length !== 1 ? 's' : ''}`
+                : rewardsUnknown
+                  ? 'could not load'
+                  : `across ${protocols.length} protocol${protocols.length !== 1 ? 's' : ''}`
             }
           />
           <StatCard
             label="Reward Entries"
-            value={String(rewardCount)}
-            sub={isLoading ? 'Fetching…' : 'distinct reward tokens'}
+            value={rewardsUnknown ? '—' : String(rewardCount)}
+            sub={
+              isLoading ? 'Fetching…' : rewardsUnknown ? 'could not load' : 'distinct reward tokens'
+            }
           />
           <StatCard
             label="Auto-compound"
-            value={`${autoCompoundSettings.filter((s) => s.enabled).length} / ${autoCompoundSettings.length}`}
-            sub="positions enabled"
+            value={
+              settingsError
+                ? '—'
+                : `${autoCompoundSettings.filter((s) => s.enabled).length} / ${autoCompoundSettings.length}`
+            }
+            sub={settingsError ? 'could not load' : 'positions enabled'}
           />
         </div>
 
@@ -440,7 +397,7 @@ export default function HarvestPage() {
                   />
                 ))}
               </div>
-            ) : protocols.length === 0 ? (
+            ) : rewardsUnknown ? null : protocols.length === 0 ? (
               <div className="text-center py-16">
                 <div className="text-5xl mb-4">🌱</div>
                 <p className="text-verdant-text-primary font-medium">No claimable rewards</p>
@@ -480,6 +437,8 @@ export default function HarvestPage() {
               <div className="flex justify-center py-6">
                 <Spinner size="md" />
               </div>
+            ) : settingsError ? (
+              <WarningBanner message={settingsError} variant="error" />
             ) : autoCompoundSettings.length === 0 ? (
               <p className="text-verdant-text-muted text-sm text-center py-6">
                 No positions available for auto-compounding
@@ -490,7 +449,7 @@ export default function HarvestPage() {
                   <AutoCompoundToggle
                     key={`${setting.protocol}-${setting.chain}-${setting.asset}`}
                     setting={setting}
-                    onToggle={(enabled) => handleAutoCompoundToggle(setting, enabled)}
+                    onToggle={(enabled) => setAutoCompoundEnabled(setting, enabled)}
                   />
                 ))}
               </div>

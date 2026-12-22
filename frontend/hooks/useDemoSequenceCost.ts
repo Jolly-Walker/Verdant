@@ -1,24 +1,14 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { DEMO_COST_RESULT } from '@/lib/demo/sequencer';
+import { useEffect, useMemo, useState } from 'react';
+import { demoPlanCost } from '@/lib/demo/cost';
 import type { SequencePlan } from '@/types/sequencer';
-
-interface UseDemoSequenceCostInput {
-  plan: SequencePlan | null;
-  walletAddress?: string;
-  currentApy?: number;
-  targetApy?: number;
-  borrowApy?: number;
-  supplyApy?: number;
-}
 
 /**
  * Demo version of useSequenceCost.
- * Returns the fixture cost breakdown after a 700ms simulated load.
- * No API calls, no bridge quotes fetched.
+ * Itemizes the plan's own steps after a 700ms simulated load; no API calls.
  */
-export function useDemoSequenceCost(_input: UseDemoSequenceCostInput) {
+export function useDemoSequenceCost({ plan }: { plan: SequencePlan | null }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
@@ -26,8 +16,10 @@ export function useDemoSequenceCost(_input: UseDemoSequenceCostInput) {
     return () => clearTimeout(t);
   }, []);
 
+  const result = useMemo(() => (plan ? demoPlanCost(plan) : null), [plan]);
+
   return {
-    result: isLoading ? null : DEMO_COST_RESULT,
+    result: isLoading ? null : result,
     isLoading,
     error: null,
     staleStepIds: new Set<string>(),

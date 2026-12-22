@@ -28,6 +28,7 @@ export interface StepCost {
   chain: ChainId;
   gasCostUsd: number;
   bridgeFeeUsd?: number;
+  swapFeeUsd?: number;
   slippageUsd?: number;
   /** ISO string of when the bridge quote expires — for staleness tracking */
   quoteExpiresAt?: string;
@@ -50,6 +51,7 @@ export interface CostPreviewResult {
   /** Subtotals */
   totalGasUsd: number;
   totalBridgeFeeUsd: number;
+  totalSwapFeeUsd?: number;
   totalSlippageUsd: number;
   currentApyDecimal: number;
   targetApyDecimal: number;

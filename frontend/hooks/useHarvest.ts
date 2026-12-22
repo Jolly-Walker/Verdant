@@ -2,9 +2,15 @@
 
 import { useCallback, useState } from 'react';
 import { useSendTransaction } from 'wagmi';
+import { useDemoHarvest } from '@/hooks/useDemoHarvest';
 import { useWallet } from '@/hooks/useWallet';
 import { fetchWithTimeout } from '@/lib/utils/fetch';
 import type { ChainId, UnsignedTx } from '@/types/shared';
+
+// process.env.NEXT_PUBLIC_DEMO_MODE is a build-time constant — it never
+// changes between renders, so branching on it is safe and the eslint
+// rules-of-hooks suppression below is intentional and documented.
+const IS_DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
 
 const CHAIN_ID_MAP: Partial<Record<ChainId, number>> = {
   ethereum: 1,
@@ -19,12 +25,21 @@ interface HarvestState {
   lastTxHash: string | null;
 }
 
-interface UseHarvestReturn extends HarvestState {
+export interface UseHarvestReturn extends HarvestState {
   /** Calls /api/rewards/claim to build UnsignedTx[], simulates, then signs. */
   harvest: (protocol: string, chain: ChainId) => Promise<void>;
 }
 
 export function useHarvest(): UseHarvestReturn {
+  if (IS_DEMO) {
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    return useDemoHarvest();
+  }
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  return useRealHarvest();
+}
+
+function useRealHarvest(): UseHarvestReturn {
   const { evmAddress } = useWallet();
 
   // NOTE: This uses sendTransactionAsync directly outside of useSequencer.ts.
@@ -42,7 +57,11 @@ export function useHarvest(): UseHarvestReturn {
 
   const harvest = useCallback(
     async (protocol: string, chain: ChainId) => {
-      if (!evmAddress) throw new Error('Wallet not connected');
+      if (!evmAddress) {
+        const message = 'Wallet not connected';
+        setState((s) => ({ ...s, error: message }));
+        throw new Error(message);
+      }
 
       setState((s) => ({ ...s, isSimulating: true, error: null, lastTxHash: null }));
 

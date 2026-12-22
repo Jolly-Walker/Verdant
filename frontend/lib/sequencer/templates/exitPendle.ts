@@ -90,6 +90,7 @@ export function buildExitPendlePlan(
         asset: params.underlyingAsset,
         amount: downstreamAmount,
         userAddress: params.walletAddress,
+        extraParams: { isWei: true },
       },
     });
   } else {
@@ -126,6 +127,7 @@ export function buildExitPendlePlan(
         asset: params.underlyingAsset,
         amount: downstreamAmount,
         userAddress: params.walletAddress,
+        extraParams: { isWei: true },
       },
     });
   }

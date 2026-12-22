@@ -67,6 +67,8 @@ export interface BridgeQuoteParams {
   amount: string;
   recipientAddress: string;
   slippagePercent: number;
+  /** Fee the user accepted when choosing this route, if one was already quoted. */
+  feeUsd?: number;
 }
 
 export interface BridgeQuote {

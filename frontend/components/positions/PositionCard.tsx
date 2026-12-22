@@ -1,6 +1,5 @@
 import { useRouter } from 'next/navigation';
 import type React from 'react';
-import { useState } from 'react';
 import { HealthFactor } from '@/components/ui/HealthFactor';
 import { DEFAULT_MIN_USD_THRESHOLD } from '@/constants/settings';
 import { useHarvest } from '@/hooks/useHarvest';
@@ -28,12 +27,16 @@ export function PositionCard({
   layout = 'row',
 }: PositionCardProps) {
   const router = useRouter();
-  const [isHarvesting, setIsHarvesting] = useState(false);
 
   // Sibling positions, to find collateral for borrow actions. Served from the
   // shared PositionsProvider context — this does not issue its own request.
   const { positions } = usePositions();
-  const { harvest, isSimulating: isHarvestSimulating, isSigning } = useHarvest();
+  const {
+    harvest,
+    isSimulating: isHarvestSimulating,
+    isSigning,
+    error: harvestError,
+  } = useHarvest();
 
   const isWallet = position.positionType === 'wallet';
   const isBorrow = position.positionType === 'borrow';
@@ -93,14 +96,11 @@ export function PositionCard({
     e.stopPropagation();
     if (!canHarvest) return;
 
-    setIsHarvesting(true);
     try {
       await harvest(position.protocol as string, position.chain);
-    } catch (e) {
-      console.error(e);
-      alert('An error occurred during harvest');
-    } finally {
-      setIsHarvesting(false);
+    } catch (err) {
+      // useHarvest keeps the message; it renders under the action buttons.
+      console.error(err);
     }
   };
 
@@ -328,6 +328,12 @@ export function PositionCard({
     </div>
   );
 
+  const harvestErrorNote = harvestError && (
+    <p role="alert" className="mt-2 text-xs text-verdant-loss">
+      {harvestError}
+    </p>
+  );
+
   // compact = table row; otherwise full-width ≥44px mobile buttons
   const renderActions = (compact: boolean) => {
     const primary = compact
@@ -381,7 +387,7 @@ export function PositionCard({
                 <button
                   type="button"
                   onClick={handleHarvest}
-                  disabled={!canHarvest || isHarvesting || isHarvestSimulating}
+                  disabled={!canHarvest || isHarvestSimulating || isSigning}
                   className={compact ? primary : `${primary} w-full`}
                 >
                   {isHarvestSimulating ? 'Simulating...' : isSigning ? 'Signing...' : 'Harvest'}
@@ -420,6 +426,7 @@ export function PositionCard({
         </div>
 
         <div className="mt-4 flex flex-wrap gap-2">{renderActions(false)}</div>
+        {harvestErrorNote}
       </div>
     );
   }
@@ -439,6 +446,7 @@ export function PositionCard({
 
       <td className="px-5 py-4 text-right">
         <div className="flex justify-end gap-2 items-center">{renderActions(true)}</div>
+        {harvestErrorNote}
       </td>
     </tr>
   );
