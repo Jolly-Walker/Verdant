@@ -238,7 +238,6 @@ function OpenSequenceBuilder({
       activeStepIndex={activeStepIndex}
       userPositions={positions}
       focusNonce={panelFocusNonce}
-      onFocusStep={handleStepFocus}
       onFocusPalette={handleFocusPalette}
       onAddAction={handleActionSelect}
       onSourceSelect={handleSourceSelect}

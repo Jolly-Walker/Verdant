@@ -1,7 +1,7 @@
 'use client';
 
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { FieldError } from '@/components/ui/FieldError';
 import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
 import { positionToken } from '@/lib/sequenceBuilder/canvas';
@@ -9,17 +9,15 @@ import type { BuilderStep, TokenState } from '@/lib/sequenceBuilder/types';
 import { getChainDisplayName } from '@/lib/utils/chains';
 import { formatToken, formatUsd } from '@/lib/utils/formatting';
 import type { Position } from '@/types/position';
-import { TokenIcon } from '../positions/TokenIcon';
+import { Option, Options } from './Option';
 
 interface SourceCardProps {
   step: BuilderStep & { kind: 'source' };
-  isActive: boolean;
   userPositions: Position[];
   onSelect: (tokenOut: TokenState) => void;
-  onFocus: () => void;
 }
 
-export function SourceCard({ step, isActive, userPositions, onSelect, onFocus }: SourceCardProps) {
+export function SourceCard({ step, userPositions, onSelect }: SourceCardProps) {
   const [selectedPositionId, setSelectedPositionId] = useState<string | null>(
     step.tokenOut.sourcePositionId ||
       (step.tokenOut.positionType === 'wallet'
@@ -89,136 +87,75 @@ export function SourceCard({ step, isActive, userPositions, onSelect, onFocus }:
   const isOverBalance =
     selectedPosition !== undefined && Number.parseFloat(amountStr) > selectedPosition.amount;
 
-  // Check if we are complete (not active, and step has tokenOut filled)
-  if (!isActive && step.tokenOut.amount > 0) {
-    const isWallet = step.tokenOut.positionType === 'wallet';
-    return (
-      <button
-        type="button"
-        onClick={onFocus}
-        className="w-56 min-h-48 text-left bg-floor-bank/40 border border-floor-step rounded-xl p-4 cursor-pointer hover:border-lichen transition-all flex flex-col justify-between"
-      >
-        <div>
-          <div className="text-sm text-lichen-soft mb-2">Source</div>
-          <div className="flex items-center gap-2 mb-2">
-            <TokenIcon symbol={step.tokenOut.token} className="w-5 h-5" />
-            <span className="font-semibold text-lichen text-sm">{step.tokenOut.token}</span>
-          </div>
-          <div className="text-sm text-lichen-soft">{getChainDisplayName(step.tokenOut.chain)}</div>
-          <div className="text-sm text-lichen-soft mt-1">{isWallet ? 'Wallet' : 'Aave supply'}</div>
-        </div>
-        <div className="mt-4 pt-2 border-t border-floor-step">
-          <div className="text-sm font-bold text-lichen">
-            {formatToken(step.tokenOut.amount)} {step.tokenOut.token}
-          </div>
-          <div className="text-sm text-lichen-soft">{formatUsd(step.tokenOut.amountUsd)}</div>
-        </div>
-      </button>
-    );
-  }
+  const amountId = useId();
+  const errorId = useId();
 
   return (
-    <div className="flex h-full w-full flex-col">
-      <div className="flex min-h-0 flex-1 flex-col">
-        {/* List of positions */}
-        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1 mb-3 scrollbar-thin">
-          {supplyPositions.length > 0 && (
-            <div>
-              <div className="field-label text-sm">Protocol Positions</div>
-              {supplyPositions.map((pos) => {
-                const isSel = pos.id === selectedPositionId;
-                return (
-                  <button
-                    type="button"
-                    key={pos.id}
-                    onClick={() => handlePositionClick(pos)}
-                    className={`w-full text-left flex items-center justify-between p-1.5 rounded text-sm cursor-pointer transition-colors ${
-                      isSel ? 'bg-floor-step/50 border border-lichen/40' : 'hover:bg-floor-step/50'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <TokenIcon symbol={pos.asset} className="w-4 h-4 shrink-0" />
-                      <div className="truncate">
-                        <div className="font-medium text-lichen truncate">{pos.asset}</div>
-                        <div className="text-sm text-lichen-soft truncate">
-                          {getProtocolDisplayName(pos.protocol)} · {getChainDisplayName(pos.chain)}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <div className="text-sm text-lichen font-bold">
-                        {formatUsd(pos.amountUsd)}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {walletPositions.length > 0 && (
-            <div className="mt-2">
-              <div className="field-label text-sm">Wallet</div>
-              {walletPositions.map((pos) => {
-                const id = `wallet-${pos.asset}-${pos.chain}`;
-                const isSel = id === selectedPositionId;
-                return (
-                  <button
-                    type="button"
-                    key={pos.id}
-                    onClick={() => handlePositionClick(pos)}
-                    className={`w-full text-left flex items-center justify-between p-1.5 rounded text-sm cursor-pointer transition-colors ${
-                      isSel ? 'bg-floor-step/50 border border-lichen/40' : 'hover:bg-floor-step/50'
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <TokenIcon symbol={pos.asset} className="w-4 h-4 shrink-0" />
-                      <div className="truncate">
-                        <div className="font-medium text-lichen truncate">{pos.asset}</div>
-                        <div className="text-sm text-lichen-soft truncate">
-                          {getChainDisplayName(pos.chain)}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="text-right shrink-0">
-                      <div className="text-sm text-lichen font-bold">
-                        {formatUsd(pos.amountUsd)}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
+    <div className="flex min-h-full flex-col justify-between gap-3">
+      <div className="space-y-3">
+        {supplyPositions.length > 0 && (
+          <Options label="Supplied">
+            {supplyPositions.map((pos) => (
+              <Option
+                key={pos.id}
+                chosen={pos.id === selectedPositionId}
+                onChoose={() => handlePositionClick(pos)}
+                name={pos.asset}
+                detail={`${getProtocolDisplayName(pos.protocol)}, ${getChainDisplayName(pos.chain)}`}
+                value={formatUsd(pos.amountUsd)}
+              />
+            ))}
+          </Options>
+        )}
+        {walletPositions.length > 0 && (
+          <Options label="In your wallet">
+            {walletPositions.map((pos) => (
+              <Option
+                key={pos.id}
+                chosen={`wallet-${pos.asset}-${pos.chain}` === selectedPositionId}
+                onChoose={() => handlePositionClick(pos)}
+                name={pos.asset}
+                detail={getChainDisplayName(pos.chain)}
+                value={formatUsd(pos.amountUsd)}
+              />
+            ))}
+          </Options>
+        )}
       </div>
 
       {selectedPosition && (
-        <div className="mt-2 pt-2 border-t border-floor-step/60">
-          <div className="flex items-center justify-between gap-1">
-            <span className="field-label mb-0 text-sm font-semibold">Amount</span>
+        <div className="sticky bottom-0 bg-floor-wet pt-2">
+          <div className="flex items-baseline justify-between gap-3">
+            <label htmlFor={amountId} className="field-label">
+              Amount in {selectedPosition.asset}
+            </label>
             <span className="text-sm text-lichen-soft">
-              Max: {formatToken(selectedPosition.amount)}
+              You hold {formatToken(selectedPosition.amount)}
             </span>
           </div>
-          <div className="relative mt-1 flex items-center">
+          <div className="relative">
             <input
+              id={amountId}
               type="text"
+              inputMode="decimal"
+              autoComplete="off"
               value={amountStr}
               onChange={handleAmountChange}
               placeholder="0.0"
-              className="field-input pr-12"
+              aria-invalid={isOverBalance || undefined}
+              aria-describedby={isOverBalance ? errorId : undefined}
+              className="field-input pr-16"
             />
             <button
               type="button"
               onClick={() => handlePositionClick(selectedPosition)}
-              className="absolute right-2 text-sm bg-floor-step/50 text-foxglove-pale hover:bg-floor-step font-bold px-1.5 py-0.5 rounded transition-colors"
+              className="btn btn-quiet absolute inset-y-0 right-0 px-4"
             >
-              MAX
+              Max
             </button>
           </div>
           {isOverBalance && (
-            <FieldError>More than you hold. Lower the amount to continue.</FieldError>
+            <FieldError id={errorId}>More than you hold. Lower the amount to continue.</FieldError>
           )}
         </div>
       )}
