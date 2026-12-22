@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { TxLink } from '@/components/ui/TxLink';
+import { isDemoMode } from '@/lib/demo/wallet';
 import { getChainDisplayName } from '@/lib/utils/chains';
 import { formatUsd } from '@/lib/utils/formatting';
 import type { SequencePlan } from '@/types/sequencer';
@@ -35,9 +36,11 @@ export function SequenceComplete({ plan }: { plan: SequencePlan }) {
           </svg>
         </span>
 
-        <h2 className="fl-serif text-4xl text-verdant-pine">Sequence complete</h2>
+        <h1 className="fl-serif text-4xl text-verdant-pine">Sequence complete</h1>
         <p className="mx-auto mt-4 max-w-md text-[15px] leading-relaxed text-verdant-text-muted">
-          Every step was simulated, signed, and confirmed on-chain. Your position has been moved.
+          {isDemoMode()
+            ? 'Every step of this demo sequence was simulated. No transaction was sent and no funds moved.'
+            : 'Every step was simulated, signed, and confirmed on-chain. Your position has been moved.'}
         </p>
 
         <div className="mt-10 overflow-hidden rounded-2xl border border-verdant-rule bg-verdant-surface text-left shadow-organic">
