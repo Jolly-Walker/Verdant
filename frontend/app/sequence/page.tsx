@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { AppHeader } from '@/components/layout/AppHeader';
+import { PositionsProvider } from '@/components/positions/PositionsProvider';
 import { TemplateParamsForm } from '@/components/sequence/TemplateParamsForm';
 import { TemplateSelector } from '@/components/sequence/TemplateSelector';
 import { WarningBanner } from '@/components/ui/WarningBanner';
@@ -15,11 +16,13 @@ function SequenceTemplatePicker() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { createPlan } = useSequencer();
-  const { values, setValue, hydrate, buildParams } = useTemplateParams();
+  const { values, setValue, hydrate, buildParams, loan } = useTemplateParams();
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateId | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const fieldErrors = selectedTemplate ? validateTemplateParams(selectedTemplate, values) : {};
+  const fieldErrors = selectedTemplate
+    ? validateTemplateParams(selectedTemplate, values, loan)
+    : {};
 
   // Hydrate from the deep link (position cards link here with pre-filled params).
   useEffect(() => {
@@ -82,6 +85,7 @@ function SequenceTemplatePicker() {
               templateId={selectedTemplate}
               values={values}
               errors={fieldErrors}
+              loan={loan}
               setValue={setValue}
             />
 
@@ -124,7 +128,9 @@ export default function SequencePage() {
         {/* useSearchParams() needs a Suspense boundary or the whole route
             deopts to client-side rendering and `next build` fails. */}
         <Suspense fallback={null}>
-          <SequenceTemplatePicker />
+          <PositionsProvider>
+            <SequenceTemplatePicker />
+          </PositionsProvider>
         </Suspense>
       </main>
     </div>

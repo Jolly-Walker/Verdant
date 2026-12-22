@@ -2,10 +2,12 @@
 
 import type { SetTemplateParam } from '@/hooks/useTemplateParams';
 import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
+import type { HeldLoan } from '@/lib/sequencer/loanSafety';
 import { getChainDisplayName } from '@/lib/utils/chains';
 import {
   FORM_CHAINS,
   FORM_PROTOCOLS,
+  isDebtTemplate,
   MAX_CYCLES,
   type TemplateParamErrors,
   type TemplateParamValues,
@@ -19,6 +21,8 @@ interface TemplateParamsFormProps {
   values: TemplateParamValues;
   /** Problems to show under their fields, from `validateTemplateParams`. */
   errors: TemplateParamErrors;
+  /** The held loan the values name, whose health the debt templates show. */
+  loan: HeldLoan;
   setValue: SetTemplateParam;
 }
 
@@ -31,6 +35,7 @@ export function TemplateParamsForm({
   templateId,
   values,
   errors,
+  loan,
   setValue,
 }: TemplateParamsFormProps) {
   const errorProps = (field: keyof TemplateParamValues) => ({
@@ -45,18 +50,22 @@ export function TemplateParamsForm({
     );
 
   // Debt-unwind templates swap the single asset picker for a borrow/collateral pair.
-  const isDebtTemplate = templateId === 'repayAndWithdraw' || templateId === 'deleverageAave';
+  const isDebt = isDebtTemplate(templateId);
+  const healthAfter =
+    Object.keys(errors).length === 0
+      ? loan.healthFactorAfter(Number(values.amount), Number(values.collateralAmount))
+      : undefined;
   const isDeleverage = templateId === 'deleverageAave';
   const showToChain =
     templateId === 'bridgeAndDeposit' ||
     templateId === 'crossChainRebalance' ||
     templateId === 'exitPendle';
-  const showFromProtocol = templateId === 'crossChainRebalance' || isDebtTemplate;
-  const showToProtocol = !isDebtTemplate && templateId !== 'exitPendle';
+  const showFromProtocol = templateId === 'crossChainRebalance' || isDebt;
+  const showToProtocol = !isDebt && templateId !== 'exitPendle';
 
   return (
     <div className="space-y-4">
-      {isDebtTemplate ? (
+      {isDebt ? (
         <>
           <div>
             <label htmlFor="seq-borrow-asset" className="field-label">
@@ -86,7 +95,7 @@ export function TemplateParamsForm({
               onChange={(e) => setValue('collateralAsset', e.target.value)}
               {...errorProps('collateralAsset')}
             >
-              <option value="ETH">ETH</option>
+              <option value="WETH">WETH</option>
               <option value="wstETH">wstETH</option>
               <option value="WBTC">WBTC</option>
             </select>
@@ -151,7 +160,7 @@ export function TemplateParamsForm({
         </div>
       )}
 
-      {isDebtTemplate && (
+      {isDebt && (
         <>
           <div>
             <label htmlFor="seq-collateral-amount" className="field-label">
@@ -169,22 +178,24 @@ export function TemplateParamsForm({
             />
             {errorText('collateralAmount')}
           </div>
-          <div>
-            <label htmlFor="seq-health-factor" className="field-label">
-              Current Health Factor
-            </label>
-            <input
-              id="seq-health-factor"
-              type="number"
-              min="0"
-              step="0.1"
-              className="field-input font-mono"
-              value={values.healthFactor}
-              onChange={(e) => setValue('healthFactor', parseFloat(e.target.value) || 2.5)}
-              {...errorProps('healthFactor')}
-            />
-            {errorText('healthFactor')}
-          </div>
+          {loan.healthFactor !== undefined && (
+            <p className="text-sm text-verdant-text-muted">
+              Health factor{' '}
+              <span className="font-mono font-semibold text-verdant-text-primary">
+                {loan.healthFactor.toFixed(2)}
+              </span>{' '}
+              now{healthAfter !== undefined && ', '}
+              {healthAfter === Infinity && 'and no debt left after this sequence'}
+              {healthAfter !== undefined && healthAfter !== Infinity && (
+                <>
+                  <span className="font-mono font-semibold text-verdant-text-primary">
+                    {healthAfter.toFixed(2)}
+                  </span>{' '}
+                  after this sequence
+                </>
+              )}
+            </p>
+          )}
         </>
       )}
 

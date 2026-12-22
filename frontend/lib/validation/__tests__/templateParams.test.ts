@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
+import { DEMO_POSITIONS } from '@/lib/demo/positions';
+import { buildDemoPlan } from '@/lib/demo/sequencer';
+import { readHeldLoan } from '@/lib/sequencer/loanSafety';
+import { SAFE_TARGET_HF } from '@/lib/sequencer/templates/deleverageAave';
+import type { Position } from '@/types/position';
 import { type TemplateParamValues, validateTemplateParams } from '../templateParams';
 
 const VALID: TemplateParamValues = {
   asset: 'USDC',
   borrowAsset: 'USDC',
-  collateralAsset: 'wstETH',
+  collateralAsset: 'WETH',
   amount: '100',
   collateralAmount: '1',
-  healthFactor: 2.5,
   cycles: 2,
   fromChain: 'ethereum',
   toChain: 'arbitrum',
@@ -16,10 +20,23 @@ const VALID: TemplateParamValues = {
   ptAddress: '',
 };
 
+/** The demo loan: 42,000 USDC against 28.13 WETH ($95,000) at health factor 1.82. */
+const loanOf = (values: TemplateParamValues, positions: Position[] = DEMO_POSITIONS) =>
+  readHeldLoan(positions, {
+    protocol: values.fromProtocol,
+    chain: values.fromChain,
+    borrowAsset: values.borrowAsset,
+    collateralAsset: values.collateralAsset,
+  });
+
 const errorsFor = (
   template: Parameters<typeof validateTemplateParams>[0],
   overrides: Partial<TemplateParamValues> = {},
-) => Object.keys(validateTemplateParams(template, { ...VALID, ...overrides }));
+  positions?: Position[],
+) => {
+  const values = { ...VALID, ...overrides };
+  return Object.keys(validateTemplateParams(template, values, loanOf(values, positions)));
+};
 
 describe('validateTemplateParams', () => {
   it.each([
@@ -55,26 +72,97 @@ describe('validateTemplateParams', () => {
   });
 
   it('rejects a token that does not exist on the chosen chain', () => {
-    const wbtc = { collateralAsset: 'WBTC' };
-    expect(errorsFor('repayAndWithdraw', { ...wbtc, fromChain: 'base' })).toEqual([
+    expect(errorsFor('repayAndWithdraw', { collateralAsset: 'WBTC', fromChain: 'base' })).toEqual([
       'collateralAsset',
     ]);
-    expect(errorsFor('repayAndWithdraw', { ...wbtc, fromChain: 'arbitrum' })).toEqual([]);
   });
 
   it('rejects protocols that cannot repay', () => {
     expect(errorsFor('repayAndWithdraw', { fromProtocol: 'morpho' })).toEqual(['fromProtocol']);
-    expect(errorsFor('repayAndWithdraw', { fromProtocol: 'euler' })).toEqual([]);
     expect(errorsFor('deleverageAave', { fromProtocol: 'euler' })).toEqual(['fromProtocol']);
   });
 
-  it('checks the collateral, health factor and cycles of a deleverage', () => {
-    expect(
-      errorsFor('deleverageAave', { collateralAmount: '-1', healthFactor: -1, cycles: 21 }),
-    ).toEqual(['collateralAmount', 'healthFactor', 'cycles']);
+  it('checks the collateral and cycles of a deleverage', () => {
+    expect(errorsFor('deleverageAave', { collateralAmount: '-1', cycles: 21 })).toEqual([
+      'collateralAmount',
+      'cycles',
+    ]);
   });
 
   it('ignores fields the template does not show', () => {
     expect(errorsFor('bridgeAndDeposit', { collateralAmount: '-1', cycles: 0 })).toEqual([]);
+  });
+});
+
+describe('validateTemplateParams against the held loan', () => {
+  it('needs a loan and collateral the user holds, no larger than they are', () => {
+    expect(errorsFor('deleverageAave', { fromChain: 'arbitrum' })).toEqual(['borrowAsset']);
+    expect(errorsFor('deleverageAave', { collateralAsset: 'wstETH' })).toEqual(['collateralAsset']);
+    expect(errorsFor('deleverageAave', { amount: '42001' })).toEqual(['amount']);
+    expect(errorsFor('deleverageAave', { collateralAmount: '28.14' })).toEqual([
+      'collateralAmount',
+    ]);
+  });
+
+  it('rejects withdrawing collateral the rest of the loan still needs', () => {
+    const unsafe = { amount: '100', collateralAmount: '28.13' };
+    expect(errorsFor('repayAndWithdraw', unsafe)).toEqual(['collateralAmount']);
+    expect(errorsFor('deleverageAave', unsafe)).toEqual(['collateralAmount']);
+  });
+
+  it('rejects more cycles than the collateral can carry', () => {
+    const thin = { amount: '40000', collateralAmount: '6' };
+    expect(errorsFor('deleverageAave', { ...thin, cycles: 1 })).toEqual([]);
+    expect(errorsFor('deleverageAave', { ...thin, cycles: 5 })).toEqual(['cycles']);
+  });
+
+  it('allows only a full repay when the loan reports no health factor', () => {
+    const positions = DEMO_POSITIONS.map((p) => ({ ...p, healthFactor: undefined, metadata: {} }));
+    const all = { amount: '42000', collateralAmount: '28.13' };
+    expect(errorsFor('repayAndWithdraw', { amount: '100' }, positions)).toEqual(['amount']);
+    expect(errorsFor('repayAndWithdraw', all, positions)).toEqual([]);
+    expect(errorsFor('deleverageAave', all, positions)).toEqual(['borrowAsset']);
+  });
+
+  it('never accepts a deleverage whose steps leave the loan below the safe limit', () => {
+    const price = 95_000 / 28.13;
+    const threshold = (1.82 * 42_000) / 95_000;
+    let accepted = 0;
+    for (const amount of [100, 5_000, 21_000, 41_000, 42_000]) {
+      for (const collateralAmount of [0.5, 3, 10, 20, 28.13]) {
+        for (const cycles of [1, 2, 3, 7, 20]) {
+          const values = {
+            ...VALID,
+            amount: String(amount),
+            collateralAmount: String(collateralAmount),
+            cycles,
+          };
+          const loan = loanOf(values);
+          if (Object.keys(validateTemplateParams('deleverageAave', values, loan)).length > 0)
+            continue;
+          accepted++;
+          const plan = buildDemoPlan('deleverageAave', {
+            borrowAsset: 'USDC',
+            collateralAsset: 'WETH',
+            totalDebt: values.amount,
+            totalCollateral: values.collateralAmount,
+            initialHealthFactor: loan.sliceHealthFactor(amount, collateralAmount) ?? 0,
+            cycles,
+            protocol: 'aave',
+            chain: 'ethereum',
+          });
+          let debt = 42_000;
+          let collateral = 28.13;
+          for (const { buildParams } of plan.steps) {
+            if (!('action' in buildParams)) throw new Error('unexpected bridge step');
+            if (buildParams.action === 'repay') debt -= Number(buildParams.amount) / 1e6;
+            else collateral -= Number(buildParams.amount) / 1e18;
+            const health = debt > 0.01 ? (collateral * price * threshold) / debt : Infinity;
+            expect(health, JSON.stringify(values)).toBeGreaterThan(SAFE_TARGET_HF - 0.001);
+          }
+        }
+      }
+    }
+    expect(accepted).toBeGreaterThan(20);
   });
 });

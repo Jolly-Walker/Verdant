@@ -28,11 +28,13 @@ export function SequenceModal({
 }: SequenceModalProps) {
   const router = useRouter();
   const { createPlan } = useSequencer();
-  const { values, setValue, hydrate, buildParams } = useTemplateParams();
+  const { values, setValue, hydrate, buildParams, loan } = useTemplateParams();
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateId | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const fieldErrors = selectedTemplate ? validateTemplateParams(selectedTemplate, values) : {};
+  const fieldErrors = selectedTemplate
+    ? validateTemplateParams(selectedTemplate, values, loan)
+    : {};
 
   // Reset/hydrate parameters on open/change
   useEffect(() => {
@@ -115,6 +117,7 @@ export function SequenceModal({
                 templateId={selectedTemplate}
                 values={values}
                 errors={fieldErrors}
+                loan={loan}
                 setValue={setValue}
               />
             </div>
