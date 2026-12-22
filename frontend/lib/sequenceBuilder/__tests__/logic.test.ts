@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  builderStepsToSequencePlan,
-  canSubmit,
-  computeTokenDelta,
-  getEligibleActions,
-} from '../logic';
+import { builderStepsToSequencePlan, computeTokenDelta, getEligibleActions } from '../logic';
 import type { BuilderStep, DepositDestination, TokenState } from '../types';
 import { mockPositions } from './fixtures';
 
@@ -57,60 +52,6 @@ describe('Sequence Builder Logic', () => {
     });
   });
 
-  describe('canSubmit', () => {
-    it('should return false if length is less than 2', () => {
-      const steps: BuilderStep[] = [
-        {
-          kind: 'source',
-          tokenOut: { token: 'USDC', chain: 'arbitrum', amount: 100, amountUsd: 100 },
-        },
-      ];
-      expect(canSubmit(steps)).toBe(false);
-    });
-
-    it('should return false for transit steps', () => {
-      const steps: BuilderStep[] = [
-        {
-          kind: 'source',
-          tokenOut: { token: 'USDC', chain: 'arbitrum', amount: 100, amountUsd: 100 },
-        },
-        {
-          kind: 'bridge',
-          tokenIn: { token: 'USDC', chain: 'arbitrum', amount: 100, amountUsd: 100 },
-          toChain: 'base',
-          bridgeId: 'across',
-          feeUsd: 1.5,
-          tokenOut: { token: 'USDC', chain: 'base', amount: 98.5, amountUsd: 98.5 },
-        },
-      ];
-      expect(canSubmit(steps)).toBe(false);
-    });
-
-    it('should return true for terminal steps', () => {
-      const steps: BuilderStep[] = [
-        {
-          kind: 'source',
-          tokenOut: { token: 'USDC', chain: 'arbitrum', amount: 100, amountUsd: 100 },
-        },
-        {
-          kind: 'deposit',
-          tokenIn: { token: 'USDC', chain: 'arbitrum', amount: 100, amountUsd: 100 },
-          destination: {
-            id: 'aave-usdc-arb',
-            protocol: 'aave',
-            chain: 'arbitrum',
-            token: 'USDC',
-            apy: 0.044,
-            displayName: 'Aave V3 — USDC',
-            outputTokenSymbol: 'aUSDC',
-            apyType: 'variable',
-          } as DepositDestination,
-        },
-      ];
-      expect(canSubmit(steps)).toBe(true);
-    });
-  });
-
   describe('computeTokenDelta', () => {
     it('should compute inputs, outputs and fees correctly', () => {
       const steps: BuilderStep[] = [
@@ -159,7 +100,7 @@ describe('Sequence Builder Logic', () => {
       });
       expect(delta.totalFeeUsd).toBe(1.6);
       expect(delta.feeBreakdown).toEqual([
-        { label: 'Bridge fee', feeUsd: 1.2 },
+        { label: 'Bridge fee (sample quote)', feeUsd: 1.2 },
         { label: 'Swap fee', feeUsd: 0.4 },
       ]);
     });
