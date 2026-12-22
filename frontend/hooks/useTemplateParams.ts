@@ -174,14 +174,17 @@ export function useTemplateParams() {
       }
 
       if (templateId === 'exitPendle') {
-        const ptAsset = asset === 'ETH' ? 'PT-eETH' : 'PT-USDC';
+        // A Pendle position links here with the PT itself; the select offers underlyings.
+        const isPt = asset.startsWith('PT-');
+        const underlyingAsset = isPt ? asset.slice('PT-'.length) : asset;
+        const ptAsset = isPt ? asset : asset === 'ETH' ? 'PT-eETH' : 'PT-USDC';
         const dynamicPtAddress = SUPPORTED_TOKENS[ptAsset]?.addresses[fromChain] || '';
 
         return {
           ptAsset,
           ptAddress: ptAddress || dynamicPtAddress,
           amount,
-          underlyingAsset: asset,
+          underlyingAsset,
           fromChain,
           toChain,
           toProtocol,

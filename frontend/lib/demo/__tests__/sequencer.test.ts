@@ -113,6 +113,19 @@ describe('buildDemoPlan', () => {
       },
       ['Redeem PT-USDC for USDC on Ethereum', 'Deposit USDC into Aave V3 on Ethereum'],
     ],
+    [
+      'exitPendle',
+      {
+        ptAsset: 'PT-stETH',
+        ptAddress: '0x1',
+        amount: '11.79',
+        underlyingAsset: 'stETH',
+        fromChain: 'ethereum',
+        toChain: 'ethereum',
+        toProtocol: 'aave',
+      },
+      ['Redeem PT-stETH for stETH on Ethereum', 'Deposit stETH into Aave V3 on Ethereum'],
+    ],
   ])('honours the parameters of %s', (templateId, params, expected) => {
     expect(labels(buildDemoPlan(templateId, params))).toEqual(expected);
   });

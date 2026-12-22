@@ -40,6 +40,7 @@ const UNHELD_ASSET_PRICES: Record<string, number> = {
   USDT: 1,
   DAI: 1,
   wstETH: 4060,
+  stETH: 3377,
   WBTC: 65_000,
 };
 

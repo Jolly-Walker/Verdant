@@ -116,6 +116,7 @@ export function TemplateParamsForm({
           >
             <option value="USDC">USDC</option>
             <option value="ETH">ETH</option>
+            {values.asset.startsWith('PT-') && <option value={values.asset}>{values.asset}</option>}
           </select>
           {errorText('asset')}
         </div>
