@@ -7,6 +7,7 @@ import {
   ConnectionProvider,
   WalletProvider as SolanaWalletProvider,
 } from '@solana/wallet-adapter-react';
+import { WalletModalProvider } from '@solana/wallet-adapter-react-ui';
 import {
   LedgerWalletAdapter,
   PhantomWalletAdapter,
@@ -16,7 +17,12 @@ import { clusterApiUrl } from '@solana/web3.js';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { WagmiProvider } from 'wagmi';
+import { isDemoMode } from '@/lib/demo/wallet';
 import { wagmiConfig } from '@/lib/wagmi';
+import styles from './solanaWallet.module.css';
+
+// The demo must never reach a wallet, not even one this browser connected before.
+const RECONNECT = !isDemoMode();
 
 function WalletProviderInner({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(() => new QueryClient());
@@ -29,12 +35,12 @@ function WalletProviderInner({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <WagmiProvider config={wagmiConfig}>
+    <WagmiProvider config={wagmiConfig} reconnectOnMount={RECONNECT}>
       <QueryClientProvider client={queryClient}>
         <RainbowKitProvider theme={lightTheme({ accentColor: '#2D6A4F', borderRadius: 'medium' })}>
           <ConnectionProvider endpoint={endpoint}>
-            <SolanaWalletProvider wallets={wallets} autoConnect>
-              {children}
+            <SolanaWalletProvider wallets={wallets} autoConnect={RECONNECT}>
+              <WalletModalProvider className={styles.modal}>{children}</WalletModalProvider>
             </SolanaWalletProvider>
           </ConnectionProvider>
         </RainbowKitProvider>
