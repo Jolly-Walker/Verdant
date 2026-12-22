@@ -31,11 +31,11 @@ const CHAIN_LABELS: Record<string, string> = {
   base: 'Base',
 };
 
-/** Muted chain identity tints (see `verdant.chain` in tailwind.config.ts). */
+/** Chains are told apart by name, so all three look the same. */
 const CHAIN_COLORS: Record<string, string> = {
-  ethereum: 'text-lichen-soft bg-floor-step/50 border-floor-step',
-  arbitrum: 'text-lichen-soft bg-floor-step/50 border-floor-step',
-  base: 'text-lichen-soft bg-floor-step/50 border-floor-step',
+  ethereum: 'text-lichen bg-floor-step/50 border-floor-step',
+  arbitrum: 'text-lichen bg-floor-step/50 border-floor-step',
+  base: 'text-lichen bg-floor-step/50 border-floor-step',
 };
 
 function StatCard({ label, value, sub }: { label: string; value: string; sub?: string }) {

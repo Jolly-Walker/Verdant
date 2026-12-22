@@ -20,7 +20,7 @@ const PILL: Record<NodeKind, { label: string; cls: string }> = {
   confirmed: { label: 'Confirmed', cls: 'text-lichen bg-floor-step/50' },
   failed: { label: 'Failed', cls: 'text-rowan-pale bg-rowan/40' },
   active: { label: 'Active', cls: 'text-lichen bg-floor-step/50' },
-  pending: { label: 'Queued', cls: 'text-lichen-soft bg-floor-step/50' },
+  pending: { label: 'Queued', cls: 'text-lichen bg-floor-step/50' },
 };
 
 const NODE_CLS: Record<NodeKind, string> = {

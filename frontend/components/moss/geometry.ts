@@ -84,9 +84,18 @@ export function runOff(box: Box, sides: ReadonlySet<Side>, width: number, height
 const SIDES: readonly Side[] = ['top', 'right', 'bottom', 'left'];
 const CORNERS: readonly Corner[] = ['top left', 'top right', 'bottom left', 'bottom right'];
 
-/** On a phone the sides carry little moss, or the content has nowhere to go. */
-const scaleFor = (at: Side | Corner, width: number) =>
-  width >= NARROW ? 1 : at === 'left' || at === 'right' ? 0.3 : 0.6;
+/** Plantings are given for a page this wide. */
+const DESIGNED_AT = 1440;
+
+/**
+ * Corners reach across the content, so they shrink with the page. On a phone the
+ * sides carry little moss as well, or the content has nowhere to go.
+ */
+function scaleFor(at: Side | Corner, width: number) {
+  if (at.includes(' ')) return clamp(width / DESIGNED_AT, 0.6, 1);
+  if (width >= NARROW) return 1;
+  return at === 'left' || at === 'right' ? 0.3 : 0.6;
+}
 
 /**
  * A strip over each planted side of `box`. `reach` says how far a strip goes

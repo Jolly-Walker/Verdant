@@ -42,6 +42,8 @@ function boxWithin(el: HTMLElement, host: HTMLElement): Box | null {
     at = at.offsetParent as HTMLElement | null;
   }
   // Hidden elements have no offsetParent, so the walk never reaches the host.
+  // What a closed <details> holds still has both, and only this says it is hidden.
+  if (el.checkVisibility?.() === false) return null;
   return at && el.offsetWidth > 0 ? [x, y, el.offsetWidth, el.offsetHeight] : null;
 }
 

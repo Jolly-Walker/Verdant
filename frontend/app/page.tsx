@@ -45,7 +45,7 @@ export default function Home() {
           flush
           className="px-5 pb-8 pt-12 sm:px-10 lg:px-16 lg:pt-12"
         >
-          <h1 className="-ml-[0.04em] font-display text-[clamp(76px,20.5vw,340px)] font-black leading-[0.86] tracking-[-0.035em]">
+          <h1 className="-ml-[0.04em] font-display text-[clamp(76px,20.5vw,400px)] font-black leading-[0.86] tracking-[-0.035em]">
             Verdant
           </h1>
           <div className="mt-8 flex flex-col gap-8 lg:mt-10 lg:flex-row lg:items-end lg:justify-between">

@@ -86,7 +86,7 @@ The page is a forest floor. Content sits on calm ground, some of it pressed in a
 - Green never means "good". A gain is `lichen` with a word: "earns 4.20%".
 - `lichen-soft`, `foxglove-pale` and `rowan-pale` fail 4.5:1 on `floor-step`. Use `lichen` there. Plain `foxglove` is a fill, never text.
 
-**Type.** `font-display` (Red Hat Display, 700 to 900) for headings and key figures, `font-sans` (Red Hat Text) for the rest. Figures are tabular everywhere. Nothing under 14px. Prefer a sentence to a label and value.
+**Type.** `font-display` (Red Hat Display, 700 to 900) for headings and key figures, `font-sans` (Red Hat Text) for the rest. Figures are tabular everywhere. Nothing under 14px. Prefer a sentence to a label and value. Never print a figure that has not loaded: say it is loading or did not load, and keep $0 for a real zero.
 
 **Not used.** Serif, monospace, small caps labels, 01/02/03 numerals, hairline rules, accent bars, glow, gradients on text, boxes inside boxes, emoji.
 
@@ -113,10 +113,11 @@ React Flow is themed through its `--xy-*-default` properties in `canvas.module.c
 
 - `MossGround`: one per page. `Page` has one. Its default is a low bottom edge and a rise in the right corner.
 - `Clearing`: calm ground that cuts moss. `tone="wet"` is a hollow, `tone="fern"` only keeps moss away. `bank` grows moss against its outside; a corner bank also bulges in. `bleed` runs sides off the page. Under 640px it always runs off left and right.
+- Depths are for a page 1440px wide. Corners shrink with a narrower page, and every planting is thinner under 640px.
 - `MossPath`: only where one thing leads to another. From a `Clearing` it opens out of it; from anything else, that element is trodden wet too.
 - `HealthMeter` is real moss on a ground, for one meter per page. `HealthFactor` is the small flat one.
 
-**Amount.** The dashboard carries 20 to 25 percent of a 1440x900 screen (measured: 22.7). Other pages may carry less, but every page shows some; a dense dialog has none. Grow it along one or two edges and beside a path, never as a frame. Figures are noticed first, moss second. Its light, colour and stalks are set in `scene.ts`; do not tune them per page.
+**Amount.** The dashboard carries 20 to 25 percent of a 1440x900 screen (measured: 22.8). Other pages may carry less, but every page shows some; a dense dialog has none. Grow it along one or two edges and beside a path, never as a frame. Figures are noticed first, moss second. Its light, colour and stalks are set in `scene.ts`; do not tune them per page.
 
 **Limits**
 - At most 8 clearings, 8 trails and 8 plantings per ground. More are ignored.

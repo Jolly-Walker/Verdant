@@ -44,6 +44,13 @@ describe('planting', () => {
     expect(dome).toMatchObject({ box: [W - 260, H - 260, 520, 520], radius: 260 });
   });
 
+  it('shrinks a corner with the page, down to a phone', () => {
+    const reach = (width: number) => edgePlants({ 'bottom right': 260 }, width, H)[0].radius;
+    expect(reach(1920)).toBe(260);
+    expect(reach(1080)).toBeCloseTo(195);
+    expect(reach(375)).toBeCloseTo(156);
+  });
+
   it('plants nothing for an empty planting or a zero depth', () => {
     expect(edgePlants({}, W, H)).toEqual([]);
     expect(edgePlants({ top: 0, 'top left': 0 }, W, H)).toEqual([]);
