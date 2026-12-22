@@ -26,6 +26,11 @@ interface CostPreviewProps {
   stepIds?: string[];
 }
 
+function formatDays(days: number): string {
+  const whole = Math.ceil(days);
+  return `${whole} ${whole === 1 ? 'day' : 'days'}`;
+}
+
 export function CostPreview({
   input = null,
   result: providedResult,
@@ -296,7 +301,7 @@ export function CostPreview({
                     variant={result.deleverageBreakEven.breakEvenDays > 60 ? 'warning' : 'success'}
                     className="text-sm px-3 py-1"
                   >
-                    {Math.ceil(result.deleverageBreakEven.breakEvenDays)} days
+                    {formatDays(result.deleverageBreakEven.breakEvenDays)}
                   </Badge>
                 </div>
               )}
@@ -360,7 +365,7 @@ export function CostPreview({
                   variant={result.breakEvenDays > 30 ? 'warning' : 'success'}
                   className="text-sm px-3 py-1"
                 >
-                  {Math.ceil(result.breakEvenDays)} days
+                  {formatDays(result.breakEvenDays)}
                 </Badge>
               </div>
             </section>
