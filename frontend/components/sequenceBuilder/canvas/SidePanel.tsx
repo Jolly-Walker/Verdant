@@ -163,6 +163,7 @@ export function SidePanel({
             {step.kind === 'swap' && (
               <SwapCard
                 tokenIn={step.tokenIn}
+                userPositions={userPositions}
                 selectedToToken={step.toToken || undefined}
                 selectedFeeUsd={step.feeUsd || undefined}
                 isActive
