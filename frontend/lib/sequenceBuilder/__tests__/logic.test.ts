@@ -100,7 +100,7 @@ describe('Sequence Builder Logic', () => {
       });
       expect(delta.totalFeeUsd).toBe(1.6);
       expect(delta.feeBreakdown).toEqual([
-        { label: 'Bridge fee', feeUsd: 1.2 },
+        { label: 'Bridge fee (sample quote)', feeUsd: 1.2 },
         { label: 'Swap fee', feeUsd: 0.4 },
       ]);
     });

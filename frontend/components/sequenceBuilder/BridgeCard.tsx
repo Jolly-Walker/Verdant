@@ -164,8 +164,8 @@ export function BridgeCard({
                     <span>{q.label}</span>
                     <span className="font-mono">{formatUsd(q.feeUsd)}</span>
                   </div>
-                  <div className="text-[9px] text-verdant-text-muted mt-0.5 font-mono">
-                    ~{q.timeSeconds}s
+                  <div className="text-[11px] text-verdant-text-muted mt-0.5 font-mono">
+                    Sample quote · ~{q.timeSeconds}s
                   </div>
                 </button>
               );

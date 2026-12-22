@@ -65,7 +65,7 @@ export function computeTokenDelta(steps: BuilderStep[]): {
   for (const step of steps) {
     if (step.kind === 'bridge') {
       totalFeeUsd += step.feeUsd;
-      feeBreakdown.push({ label: 'Bridge fee', feeUsd: step.feeUsd });
+      feeBreakdown.push({ label: 'Bridge fee (sample quote)', feeUsd: step.feeUsd });
       outputChain = step.toChain;
       outputAmount = step.tokenOut.amount;
     } else if (step.kind === 'swap') {

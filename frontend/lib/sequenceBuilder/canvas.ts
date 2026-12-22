@@ -443,7 +443,7 @@ export function summarizeStep(step: ActionStep): StepSummary {
       return {
         ...base,
         title: `→ ${getChainDisplayName(step.toChain)}`,
-        metric: `Fee ${formatUsd(step.feeUsd)} · via ${step.bridgeId}`,
+        metric: `Sample quote ${formatUsd(step.feeUsd)} · ${step.bridgeId}`,
         chipValue: formatTokenAmount(step.tokenOut),
       };
     case 'swap':

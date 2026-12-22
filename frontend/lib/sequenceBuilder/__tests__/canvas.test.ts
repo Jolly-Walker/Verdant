@@ -620,7 +620,7 @@ describe('Sequence Builder Canvas', () => {
     it('surfaces the fee and destination chain for a bridge', () => {
       const summary = summarizeStep(bridge);
       expect(`${summary.title} ${summary.metric}`).toContain('Base');
-      expect(summary.metric).toContain('$1.20');
+      expect(summary.metric).toContain('Sample quote $1.20');
       expect(summary.chipValue).toBe('998.8 USDC');
       expect(summary.configuring).toBe(false);
     });
