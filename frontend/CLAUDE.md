@@ -65,8 +65,69 @@ DB access is Drizzle ORM over `postgres-js` (`lib/db/client.ts` lazy server-only
 ### Demo mode
 `NEXT_PUBLIC_DEMO_MODE` is a build-time constant. `useWallet`/`useSequencer`/`useSequenceCost`/`useBridges`/`useHarvest`/`useRewards`/`useHarvestHistory`/`useAutoCompoundSettings` branch at the top to `useDemo*` variants to avoid conditional-hook violations; for positions the branch lives inside `PositionsProvider`. Pure demo logic lives in `lib/demo/`: plans come from the real template builders, costs are derived from the plan's own steps, and plans and claims persist in `sessionStorage`. No demo variant may reach a wallet, and every transaction hash renders through `components/ui/TxLink` so a demo hash never links to an explorer.
 
-### Design system ("Field Ledger")
-Light-only warm-parchment theme. `tailwind.config.ts` is the **single source of truth for every color token** (`verdant.*`: moss/teak/pine/paper/rule/profit/loss/caution/chain) — raw CSS (`app/globals.css`, `components/sequence/fieldLedger.module.css`, `components/sequenceBuilder/canvas/canvas.module.css`) resolves colors via Tailwind's `theme()` function, never literal hexes (Biome's CSS `noUnknownFunction` rule is off for this). Shared recipes live in `globals.css` `@layer components`: buttons (`.btn` + `.btn-primary/secondary/danger/outline/ghost`, sizes `.btn-sm/lg`), form fields (`.field-label`, `.field-input`), and Field Ledger signatures (`.fl-serif`, `.fl-numeral`, `.fl-eyebrow`, `.fl-double-rule` — Fraunces serif for headings/numerals; Geist Mono owns all financial data). Reusable primitives are in `components/ui/` (`Card`, `Modal` with sizes `md|lg|xl|2xl`, `WarningBanner`, `Spinner` with `tone="onDark"`, `Badge`, `HealthFactor`, `Tooltip`, `FilterChip`, `CloseButton`, `PlusIcon`, `XIcon`) — use these instead of hand-rolling their styles; past drift between inline copies and the shared versions is exactly what they exist to prevent. Third-party widgets are themed the same way: React Flow is restyled by overriding its `--xy-*-default` custom properties in a CSS module (`canvas.module.css`), not via inline hex `color=` props. `DESIGN.md` predates this system (older palette values, no serif) — trust `tailwind.config.ts` + `globals.css` where they disagree.
+### Design system ("Understory")
+The page is a forest floor. Content sits on calm ground, some of it pressed in as hollows, and living moss grows along one or two edges. Dark only.
+
+**Colour.** `tailwind.config.ts` holds every colour, exported as `palette`. Components use the class names, CSS uses `theme()`, WebGL and RainbowKit read `palette`. Never write a hex in a component or stylesheet.
+
+| Token | For |
+|---|---|
+| `floor-fern` | the open page |
+| `floor-wet` | a hollow: a panel, a dialog, whatever is chosen |
+| `floor-bank` | the darkest ground: fields, troughs, tooltips |
+| `floor-step`, `floor-lift` | a raised button or chip, and its hover |
+| `lichen`, `lichen-soft` | text, and secondary text |
+| `foxglove`, `foxglove-pale`, `foxglove-ink` | **something you can do**: the fill, the same as text, text on the fill |
+| `primrose`, `primrose-ink` | **debt, cost or risk**, and text on it |
+| `rowan`, `rowan-pale` | an error: fill, text or border. Always with an icon or words |
+| `moss`, `moss-shade` | how far along, how much; and moss where none can be drawn |
+
+- Foxglove and primrose mean nothing else. One filled foxglove button per region; other actions are `btn-secondary` or `btn-quiet`.
+- Green never means "good". A gain is `lichen` with a word: "earns 4.20%".
+- `lichen-soft`, `foxglove-pale` and `rowan-pale` fail 4.5:1 on `floor-step`. Use `lichen` there. Plain `foxglove` is a fill, never text.
+
+**Type.** `font-display` (Red Hat Display, 700 to 900) for headings and key figures, `font-sans` (Red Hat Text) for the rest. Figures are tabular everywhere. Nothing under 14px. Prefer a sentence to a label and value.
+
+**Not used.** Serif, monospace, small caps labels, 01/02/03 numerals, hairline rules, accent bars, glow, gradients on text, boxes inside boxes, emoji.
+
+**Recipes** (`app/globals.css`): `.btn` with `-primary`, `-secondary`, `-quiet`, `-sm`, `-lg`; `.link`; `.field-label`; `.field-input` for inputs and selects, which styles `aria-invalid` and `disabled` itself. There is no danger button: a risky action is still an action, so put the risk in primrose words beside it.
+
+**Primitives.** Use these instead of restyling inline.
+- Page: `layout/Page` (ground, header, `<main>`, demo notice; `wide` for two columns), `layout/AppHeader`, `layout/DemoNotice`.
+- Ground: `ui/Clearing`, `ui/Modal` (`md|lg|xl|2xl`, `subtitle`, `footer`). A dialog is already a hollow, so no panels in it.
+- Content: `Figure` (inside a `<dl>`, `owed` for debt and cost), `Row` (an `<li>`), `HealthMeter` and `HealthFactor`, `Badge`, `FilterChip`, `Tooltip`, `TxLink`, `Spinner`.
+- Trouble: `WarningBanner` (`warning` for a risk, `error` for a failure), `FieldError`.
+
+React Flow is themed through its `--xy-*-default` properties in `canvas.module.css`, not colour props.
+
+#### Moss
+`components/moss/`. The ground is bare unless you plant it.
+
+```tsx
+<MossGround edges={{ bottom: 190 }}>               {/* px deep from a page side, or px out from a corner */}
+  <Row id="row-1" ... />
+  <Clearing id="detail" bleed="top right" bank={{ left: 104, 'bottom right': 262 }}>...</Clearing>
+  <MossPath from="row-1" to="detail" />            {/* change `from` and the trail moves */}
+</MossGround>
+```
+
+- `MossGround`: one per page. `Page` has one. Its default is a low bottom edge and a rise in the right corner.
+- `Clearing`: calm ground that cuts moss. `tone="wet"` is a hollow, `tone="fern"` only keeps moss away. `bank` grows moss against its outside; a corner bank also bulges in. `bleed` runs sides off the page. Under 640px it always runs off left and right.
+- `MossPath`: only where one thing leads to another. From a `Clearing` it opens out of it; from anything else, that element is trodden wet too.
+- `HealthMeter` is real moss on a ground, for one meter per page. `HealthFactor` is the small flat one.
+
+**Amount.** The dashboard carries 20 to 25 percent of a 1440x900 screen (measured: 22.7). Other pages may carry less, but every page shows some; a dense dialog has none. Grow it along one or two edges and beside a path, never as a frame. Figures are noticed first, moss second. Its light, colour and stalks are set in `scene.ts`; do not tune them per page.
+
+**Limits**
+- At most 8 clearings, 8 trails and 8 plantings per ground. More are ignored.
+- Keep text 40px from a mossy edge, which wanders by up to 32px, and keep moss out of the top 80px behind the header.
+- Leave 60px between two hollows or they run together. Never put a wet `Clearing` inside another.
+- Positions come from layout, not transforms, so entrance animations are safe. Something that moves without resizing or changing the DOM is not noticed.
+- `MossGround` clips what overflows it. Put dialogs beside it or inside; `Modal` is `fixed` and works in both.
+
+**Weak devices.** `data-moss` on the ground says what is drawn: `full`, `lite` (four cores or 4GB, or slow frames) or `flat` (no WebGL, two cores, data saver, or `lite` still too slow). `flat` draws the same shapes as plain SVG. Nothing is drawn at rest, off screen or in a hidden tab. Reduced motion skips every animation.
+
+Headless Chromium has no GPU by default. Launch it with `--use-angle=metal --enable-gpu --ignore-gpu-blocklist` or your screenshots may show the flat ground.
 
 ## Non-negotiable conventions (these have caused real bugs)
 

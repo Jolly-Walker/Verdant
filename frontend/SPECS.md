@@ -1234,6 +1234,16 @@ Position type is rendered inline by a type-aware `PositionCard` (there is no sep
 
 ```
 components/
+├── layout/
+│   ├── Page.tsx                    # Ground, header, main, demo notice
+│   ├── AppHeader.tsx
+│   └── DemoNotice.tsx
+├── moss/                           # The living ground; contract in CLAUDE.md
+│   ├── MossGround.tsx              # The ground and MossPath
+│   ├── MossCanvas.tsx              # Loads the WebGL scene, watches the device
+│   ├── scene.ts                    # The WebGL scene (ogl)
+│   ├── growBed.ts                  # Where every sprig stands
+│   └── geometry.ts                 # Pure: plantings, clearings, trails, tiers
 ├── wallet/
 │   ├── ConnectButton.tsx           # EVM connect
 │   ├── SolanaConnectButton.tsx     # Solana wallet connect
@@ -1279,10 +1289,14 @@ components/
 │   ├── RewardsList.tsx
 │   └── HarvestButton.tsx
 └── ui/
+    ├── AlertIcon.tsx              # Triangle for a risk, octagon for an error
     ├── Badge.tsx
-    ├── Card.tsx
+    ├── Clearing.tsx               # Calm ground: a hollow, or open floor that keeps moss off
     ├── CloseButton.tsx             # Shared dismiss control (Modal header, sheets)
     ├── FilterChip.tsx              # Toggle-style aria-pressed filter chip (positions, palette)
+    ├── FieldError.tsx             # What is wrong with a field
+    ├── Figure.tsx                 # A number and what it is
+    ├── Row.tsx                    # One line of a list
     ├── Modal.tsx                   # Dialog shell: focus trap, Escape, scroll lock
     ├── PlusIcon.tsx                # Shared "+" glyph
     ├── Spinner.tsx
