@@ -20,25 +20,20 @@ export function PaletteRow({ item, onAdd }: PaletteRowProps) {
     <li
       draggable
       onDragStart={handleDragStart}
-      className="group flex cursor-grab items-center gap-3 rounded-xl border border-transparent py-1.5 pr-1 pl-2 transition-colors duration-150 hover:border-verdant-rule hover:bg-verdant-paper active:cursor-grabbing"
+      className="relative flex cursor-grab items-center gap-3 rounded-2xl px-3 py-1.5 leading-snug transition-colors hover:bg-floor-step/50 active:cursor-grabbing"
     >
-      <span
-        aria-hidden="true"
-        className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-verdant-surface-accent font-mono text-sm text-verdant-moss"
-      >
-        {item.glyph}
-      </span>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-semibold text-verdant-text-primary">{item.label}</div>
-        <div className="truncate text-xs text-verdant-text-muted">{item.description}</div>
+        <div className="text-[17px] font-semibold">{item.label}</div>
+        <div className="text-sm text-lichen-soft">{item.description}</div>
       </div>
+      {/* Its hit area is the whole row, which still drags. */}
       <button
         type="button"
         onClick={() => onAdd(item.action)}
         aria-label={`Add ${item.label} step`}
-        className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-verdant-moss transition-colors duration-150 hover:bg-verdant-moss hover:text-white"
+        className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-foxglove-pale before:absolute before:inset-0 before:rounded-2xl"
       >
-        <PlusIcon />
+        <PlusIcon size={20} />
       </button>
     </li>
   );

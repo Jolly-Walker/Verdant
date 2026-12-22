@@ -1,91 +1,62 @@
 import type { Config } from 'tailwindcss';
 
+/**
+ * Understory, by role. The only place a colour is written down: classes come
+ * from here, CSS reads it through theme(), and code that needs a raw value
+ * (WebGL, the wallet widgets, theme-color) imports `palette`.
+ *
+ * Contrast is measured against the floor it may sit on. Where a pairing is
+ * missing from a comment, it fails 4.5:1.
+ */
+export const palette = {
+  floor: {
+    fern: '#22583c', // open ground: the page
+    wet: '#143f2d', // a hollow: panels, dialogs, whatever is chosen
+    bank: '#0b2416', // the dark under the edge: fields, troughs, tooltips, the dim behind a dialog
+    step: '#2f6b4a', // a raised stone: secondary buttons, chips, hover at /50
+    lift: '#377553', // step, hovered
+  },
+  lichen: {
+    DEFAULT: '#eef3e2', // text on any floor
+    soft: '#bfd3b8', // secondary text on fern, wet and bank, never on step
+  },
+  // Something you can do.
+  foxglove: {
+    DEFAULT: '#f0a3c6', // the filled action
+    pale: '#f7bcd6', // the same as text on fern, wet or bank, and the filled action hovered
+    ink: '#3a0c25', // text on either
+  },
+  // Debt, cost or risk.
+  primrose: {
+    DEFAULT: '#f6df7c', // text on any floor, or a fill
+    ink: '#33290a', // text on the fill
+  },
+  // Something failed. Always with AlertIcon and words, never colour alone.
+  rowan: {
+    DEFAULT: '#9c3224', // the fill, under lichen text
+    pale: '#ffb8a3', // text and outlines on fern, wet or bank
+  },
+  // Growth: how far along, how much is there. Never "good".
+  moss: {
+    DEFAULT: '#6d9f3f', // a filled amount
+    shade: '#33683a', // moss where none can be drawn
+  },
+} as const;
+
 const config: Config = {
-  content: [
-    './pages/**/*.{js,ts,jsx,tsx,mdx}',
-    './components/**/*.{js,ts,jsx,tsx,mdx}',
-    './app/**/*.{js,ts,jsx,tsx,mdx}',
-  ],
+  content: ['./components/**/*.{js,ts,jsx,tsx,mdx}', './app/**/*.{js,ts,jsx,tsx,mdx}'],
   theme: {
     extend: {
-      colors: {
-        verdant: {
-          // Brand Colors
-          moss: {
-            DEFAULT: '#2D6A4F',
-            dark: '#1B4332',
-          },
-          teak: {
-            DEFAULT: '#8B5A2B',
-            light: '#B07D4A',
-          },
-          glacial: '#74C69D',
-          // Deep forest tones (evolved): hierarchy, serif accents, the execution spine
-          pine: {
-            DEFAULT: '#14342B',
-            deep: '#0E251E',
-          },
-
-          // Backgrounds & Surfaces
-          canvas: '#FAF9F6',
-          paper: {
-            DEFAULT: '#F4F1EA', // warm parchment — secondary canvas
-            deep: '#ECE6DA',
-          },
-          surface: {
-            DEFAULT: '#FFFFFF',
-            accent: '#EBF4F1',
-          },
-          // Sepia ledger hairlines (the "Field Ledger" ruling)
-          rule: {
-            DEFAULT: '#E3DACB',
-            strong: '#CBBCA3',
-          },
-
-          // Typography & Core Black
-          black: '#1A1614', // Obsidian Wood
-          text: {
-            primary: '#1A1614',
-            muted: '#70655D',
-          },
-
-          // Financial Indicators — DEFAULT is text-safe (≥4.5:1 on white AND paper);
-          // `bright` is for fills, strokes, and meter bands only, never text.
-          profit: {
-            DEFAULT: '#187443', // 5.8:1 on white, 5.15:1 on paper
-            bright: '#27AE60', // Nephrite Green — decorative fills
-          },
-          loss: {
-            DEFAULT: '#AE4343', // 5.7:1 on white; white-on-loss buttons also pass
-            bright: '#C95252', // Muted Brick Red — decorative fills
-          },
-          caution: {
-            DEFAULT: '#92610C', // 5.33:1 on white — replaces raw amber-* text
-            bright: '#B45309', // decorative fills / meter bands
-          },
-
-          // Chain identity tints — the ONLY hue-coded, non-semantic colors in
-          // the palette. Each chain's brand hue pulled down to the same muted,
-          // low-chroma register as moss/teak so the pills read as almanac map
-          // keys rather than SaaS chips. Every value is text-safe (≥4.5:1 on
-          // white, on paper, AND on its own /10 tint); use as
-          // `text-verdant-chain-x bg-verdant-chain-x/10 border-verdant-chain-x/25`.
-          // Never reuse these for state — profit/loss/caution own that.
-          chain: {
-            ethereum: '#4A5B6E', // slate ink   — 6.97:1 white, 6.18:1 paper
-            arbitrum: '#2F6E6B', // verdigris   — 5.89:1 white, 5.22:1 paper
-            base: '#585089', // woad indigo — 7.18:1 white, 6.37:1 paper
-          },
-        },
-      },
+      colors: palette,
       fontFamily: {
-        sans: ['var(--font-geist-sans)'],
-        mono: ['var(--font-geist-mono)'],
+        sans: ['var(--font-text)', 'sans-serif'],
+        display: ['var(--font-display)', 'sans-serif'],
       },
       boxShadow: {
-        organic: '0 4px 20px -4px rgba(26, 22, 20, 0.05)',
-        'organic-lg': '0 10px 30px -4px rgba(26, 22, 20, 0.08)',
-        'organic-xl': '0 28px 60px -24px rgba(20, 52, 43, 0.22)',
+        // The bank stands over a hollow and the light comes from the upper left.
+        hollow: `inset 7px 10px 16px -6px ${palette.floor.bank}`,
+        // Menus, tooltips and anything else that floats above the floor.
+        over: `0 14px 40px -8px ${palette.floor.bank}`,
       },
     },
   },

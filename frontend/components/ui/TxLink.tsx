@@ -16,7 +16,7 @@ interface TxLinkProps {
  */
 export function TxLink({ chain, txHash, children, className }: TxLinkProps) {
   if (isDemoMode()) {
-    return <span className="font-mono text-xs text-verdant-text-muted">Simulated tx</span>;
+    return <span className="text-sm text-lichen-soft">Simulated tx</span>;
   }
   return (
     <a

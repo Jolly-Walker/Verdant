@@ -13,10 +13,8 @@ export function FilterChip({ pressed, onClick, children }: FilterChipProps) {
       type="button"
       onClick={onClick}
       aria-pressed={pressed}
-      className={`min-h-[36px] whitespace-nowrap rounded-md px-4 py-2 text-sm font-medium transition-colors ${
-        pressed
-          ? 'bg-verdant-moss text-white'
-          : 'border border-verdant-rule bg-verdant-surface text-verdant-text-muted hover:bg-verdant-surface-accent hover:text-verdant-text-primary'
+      className={`min-h-[36px] whitespace-nowrap rounded-xl px-4 py-1.5 text-[15px] font-semibold transition-colors [@media(pointer:coarse)]:min-h-[44px] ${
+        pressed ? 'bg-lichen text-floor-bank' : 'bg-floor-step text-lichen hover:bg-floor-lift'
       }`}
     >
       {children}

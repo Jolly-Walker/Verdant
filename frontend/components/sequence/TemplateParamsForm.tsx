@@ -1,5 +1,6 @@
 'use client';
 
+import { FieldError } from '@/components/ui/FieldError';
 import type { SetTemplateParam } from '@/hooks/useTemplateParams';
 import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
 import type { HeldLoan } from '@/lib/sequencer/loanSafety';
@@ -9,6 +10,7 @@ import {
   FORM_PROTOCOLS,
   isDebtTemplate,
   MAX_CYCLES,
+  READING_POSITIONS,
   type TemplateParamErrors,
   type TemplateParamValues,
 } from '@/lib/validation/templateParams';
@@ -39,14 +41,16 @@ export function TemplateParamsForm({
   setValue,
 }: TemplateParamsFormProps) {
   const errorProps = (field: keyof TemplateParamValues) => ({
-    'aria-invalid': field in errors,
+    'aria-invalid': field in errors && errors[field] !== READING_POSITIONS,
     'aria-describedby': field in errors ? `seq-${field}-error` : undefined,
   });
   const errorText = (field: keyof TemplateParamValues) =>
-    errors[field] && (
-      <p id={`seq-${field}-error`} role="alert" className="mt-1 text-xs text-verdant-loss">
-        {errors[field]}
+    errors[field] === READING_POSITIONS ? (
+      <p id={`seq-${field}-error`} role="status" className="mt-1.5 text-sm text-lichen-soft">
+        {READING_POSITIONS}
       </p>
+    ) : (
+      errors[field] && <FieldError id={`seq-${field}-error`}>{errors[field]}</FieldError>
     );
 
   // Debt-unwind templates swap the single asset picker for a borrow/collateral pair.
@@ -64,12 +68,12 @@ export function TemplateParamsForm({
   const showToProtocol = !isDebt && templateId !== 'exitPendle';
 
   return (
-    <div className="space-y-4">
+    <div className="grid items-start gap-x-6 gap-y-5 sm:grid-cols-2">
       {isDebt ? (
         <>
           <div>
             <label htmlFor="seq-borrow-asset" className="field-label">
-              Borrow Asset (to repay)
+              Borrow asset (to repay)
             </label>
             <select
               id="seq-borrow-asset"
@@ -86,7 +90,7 @@ export function TemplateParamsForm({
           </div>
           <div>
             <label htmlFor="seq-collateral-asset" className="field-label">
-              Collateral Asset (to withdraw)
+              Collateral asset (to withdraw)
             </label>
             <select
               id="seq-collateral-asset"
@@ -124,14 +128,14 @@ export function TemplateParamsForm({
 
       <div>
         <label htmlFor="seq-amount" className="field-label">
-          {isDeleverage ? 'Total Debt Amount' : 'Amount'}
+          {isDeleverage ? 'Total debt amount' : 'Amount'}
         </label>
         <input
           id="seq-amount"
           type="number"
           min="0"
           step="any"
-          className="field-input font-mono"
+          className="field-input"
           value={values.amount}
           onChange={(e) => setValue('amount', e.target.value)}
           {...errorProps('amount')}
@@ -142,21 +146,21 @@ export function TemplateParamsForm({
       {isDeleverage && (
         <div>
           <label htmlFor="seq-cycles" className="field-label">
-            Unwind Cycles
+            Unwind cycles
           </label>
           <input
             id="seq-cycles"
             type="number"
             min="1"
             max={MAX_CYCLES}
-            className="field-input font-mono"
+            className="field-input"
             value={values.cycles}
             onChange={(e) => setValue('cycles', parseInt(e.target.value, 10) || 1)}
             {...errorProps('cycles')}
           />
           {errorText('cycles')}
-          <p className="mt-1 text-xs text-verdant-text-muted">
-            Higher cycles are safer but cost more gas.
+          <p className="mt-1.5 text-[15px] text-lichen-soft">
+            More cycles are safer but cost more gas.
           </p>
         </div>
       )}
@@ -165,14 +169,14 @@ export function TemplateParamsForm({
         <>
           <div>
             <label htmlFor="seq-collateral-amount" className="field-label">
-              Total Collateral Amount
+              Total collateral amount
             </label>
             <input
               id="seq-collateral-amount"
               type="number"
               min="0"
               step="any"
-              className="field-input font-mono"
+              className="field-input"
               value={values.collateralAmount}
               onChange={(e) => setValue('collateralAmount', e.target.value)}
               {...errorProps('collateralAmount')}
@@ -180,19 +184,15 @@ export function TemplateParamsForm({
             {errorText('collateralAmount')}
           </div>
           {loan?.healthFactor !== undefined && (
-            <p className="text-sm text-verdant-text-muted">
+            <p className="text-[17px] text-lichen-soft sm:col-span-2">
               Health factor{' '}
-              <span className="font-mono font-semibold text-verdant-text-primary">
-                {loan.healthFactor.toFixed(2)}
-              </span>{' '}
-              now{healthAfter !== undefined && ', '}
+              <span className="font-semibold text-lichen">{loan.healthFactor.toFixed(2)}</span> now
+              {healthAfter !== undefined && ', '}
               {healthAfter === Infinity && 'and no debt left after this sequence'}
               {healthAfter !== undefined && healthAfter !== Infinity && (
                 <>
-                  <span className="font-mono font-semibold text-verdant-text-primary">
-                    {healthAfter.toFixed(2)}
-                  </span>{' '}
-                  after this sequence
+                  <span className="font-semibold text-lichen">{healthAfter.toFixed(2)}</span> after
+                  this sequence
                 </>
               )}
             </p>
@@ -202,7 +202,7 @@ export function TemplateParamsForm({
 
       <div>
         <label htmlFor="seq-from-chain" className="field-label">
-          From Chain
+          From chain
         </label>
         <select
           id="seq-from-chain"
@@ -223,7 +223,7 @@ export function TemplateParamsForm({
       {showFromProtocol && (
         <div>
           <label htmlFor="seq-from-protocol" className="field-label">
-            From Protocol
+            From protocol
           </label>
           <select
             id="seq-from-protocol"
@@ -245,7 +245,7 @@ export function TemplateParamsForm({
       {showToChain && (
         <div>
           <label htmlFor="seq-to-chain" className="field-label">
-            To Chain
+            To chain
           </label>
           <select
             id="seq-to-chain"
@@ -267,7 +267,7 @@ export function TemplateParamsForm({
       {showToProtocol && (
         <div>
           <label htmlFor="seq-to-protocol" className="field-label">
-            Destination Protocol
+            Destination protocol
           </label>
           <select
             id="seq-to-protocol"

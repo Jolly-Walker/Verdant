@@ -199,7 +199,7 @@ describe('Sequence Builder Logic', () => {
 
       expect(plan.steps[0]).toEqual({
         id: 'bridge-1',
-        label: 'Bridge USDC from Arbitrum One to Base via Across',
+        label: 'Bridge USDC from Arbitrum One to Base',
         chain: 'arbitrum',
         pluginId: 'across',
         dependsOn: [],

@@ -6,7 +6,7 @@
 
 import { BRIDGE_DISPLAY_MAP } from '@/lib/plugins/bridges/metadata';
 import { getChainDisplayName } from '@/lib/utils/chains';
-import { formatCompactUsd, formatPercent, formatToken, formatUsd } from '@/lib/utils/formatting';
+import { formatPercent, formatToken, formatUsd } from '@/lib/utils/formatting';
 import type { Position } from '@/types/position';
 import type { BridgeId, ChainId } from '@/types/shared';
 import { getEligibleActions } from './logic';
@@ -16,21 +16,41 @@ import type { ActionStep, ActionType, BuilderStep, DepositDestination, TokenStat
 // Palette
 // ---------------------------------------------------------------------------
 
-/** The one per-action table: label, palette blurb, and the row glyph. */
+/** The one per-action table: label, palette blurb, and what a fresh step still needs. */
 export const PALETTE_METADATA: Record<
   ActionType,
-  { label: string; description: string; glyph: string }
+  { label: string; description: string; missing: string }
 > = {
-  deposit: { label: 'Deposit', description: 'Earn yield in a protocol', glyph: '↓' },
-  repay: { label: 'Repay', description: 'Pay down existing debt', glyph: '↩' },
+  deposit: {
+    label: 'Deposit',
+    description: 'Earn yield in a protocol',
+    missing: 'Choose where to deposit',
+  },
+  repay: {
+    label: 'Repay',
+    description: 'Pay down existing debt',
+    missing: 'Choose a debt to repay',
+  },
   repayAndWithdraw: {
     label: 'Repay & Withdraw',
     description: 'Repay debt, free collateral',
-    glyph: '↹',
+    missing: 'Choose a debt to repay',
   },
-  bridge: { label: 'Bridge', description: 'Move to another chain', glyph: '⇄' },
-  swap: { label: 'Swap', description: 'Exchange for another token', glyph: '⇅' },
-  withdraw: { label: 'Withdraw', description: 'Exit protocol position', glyph: '↑' },
+  bridge: {
+    label: 'Bridge',
+    description: 'Move to another chain',
+    missing: 'Choose a bridge route',
+  },
+  swap: {
+    label: 'Swap',
+    description: 'Exchange for another token',
+    missing: 'Confirm the swap',
+  },
+  withdraw: {
+    label: 'Withdraw',
+    description: 'Take it out of the protocol',
+    missing: 'Confirm the withdrawal',
+  },
 };
 
 export type PaletteFilter = 'all' | ActionType;
@@ -147,6 +167,34 @@ export function canSubmit(steps: BuilderStep[]): boolean {
   );
 }
 
+type Gap = { text: string; state: 'unset' | 'invalid' };
+
+/** What one step still needs, as an instruction, or `null` when it is ready. */
+function gapIn(step: PlacedStep): Gap | null {
+  if (step.kind === 'source') {
+    if (stepOutputToken(step) !== null) return null;
+    return step.tokenOut.token
+      ? { text: 'Enter an amount you hold', state: 'invalid' }
+      : { text: 'Choose what to move', state: 'unset' };
+  }
+  if (isStepConfigured(step)) return null;
+  // Chosen and still unusable: the fee is as large as the amount.
+  if ('tokenOut' in step && step.tokenOut.token) {
+    return { text: 'Nothing is left after the fee', state: 'invalid' };
+  }
+  return { text: PALETTE_METADATA[step.kind].missing, state: 'unset' };
+}
+
+/** What stands between these steps and `canSubmit`, as an instruction. `null` once nothing does. */
+export function whatIsMissing(steps: BuilderStep[]): string | null {
+  if (canSubmit(steps)) return null;
+  for (const step of steps) {
+    const gap = step.kind === 'action-select' ? null : gapIn(step);
+    if (gap) return gap.text;
+  }
+  return 'End with a deposit or a repayment';
+}
+
 // ---------------------------------------------------------------------------
 // Opening steps
 // ---------------------------------------------------------------------------
@@ -242,7 +290,7 @@ export function appendStepOfKind(steps: BuilderStep[], action: ActionType): Buil
 
   // Placeholders are intentionally partial (empty-object / empty-string casts to
   // the named field types): the per-kind config card fills them in, and
-  // summarizeStep treats them as "Configuring…" until then. Same shapes the
+  // describePlace treats them as unset until then. Same shapes the
   // original SequenceBuilderModal switch created.
   switch (action) {
     case 'deposit':
@@ -318,43 +366,63 @@ export function removeStepAt(steps: BuilderStep[], idx: number): BuilderStep[] {
 // Graph
 // ---------------------------------------------------------------------------
 
+/** Every step that has a place on the trail. */
+export type PlacedStep = Exclude<BuilderStep, { kind: 'action-select' }>;
+
 export type GraphNode = {
   id: string;
   index: number;
-  step: BuilderStep;
+  step: PlacedStep;
   position: { x: number; y: number };
-  isRoot: boolean;
   selected: boolean;
 };
 
 type GraphEdge = { id: string; source: string; target: string; label: string };
 
-/** Card width in px — the node components apply it, so the spacing below is derived from it. */
-export const NODE_WIDTH = 256;
-/** Room between two cards for the edge's token-amount pill. */
-const NODE_GAP = 104;
-export const NODE_SPACING_X = NODE_WIDTH + NODE_GAP;
-/** Below this zoom the cards' 11px metric text drops under ~9px. */
-export const MIN_FIT_ZOOM = 0.8;
-/** React Flow's ratio padding: fitted cards get `canvasWidth / (1 + FIT_PADDING)`. */
-export const FIT_PADDING = 0.3;
+/** Which way the trail runs: across a wide canvas, down a phone's. */
+export type TrailRun = 'across' | 'down';
+
+/** Width of a step's place in px. The node component applies it. */
+export const NODE_WIDTH = 230;
+/** Roughly how tall a place is, for deciding how many fit down a phone. */
+const NODE_HEIGHT = 96;
+/** Centre to centre in px: `stride` along the trail, `sway` from side to side. */
+const TRAIL: Record<TrailRun, { stride: number; sway: number }> = {
+  across: { stride: 172, sway: 204 },
+  down: { stride: 162, sway: 72 },
+};
+/** Below this zoom the 16px text on a place drops under 14px. */
+export const MIN_FIT_ZOOM = 0.9;
+/** Clear ground kept around fitted places, in px. The credit line sits along the bottom. */
+export const FIT_PADDING = { side: 20, top: 20, bottom: 48 };
+
+/** Centre of the nth place. The trail winds, so places overlap along its run but never touch. */
+function placeAt(order: number, run: TrailRun): { x: number; y: number } {
+  const along = order * TRAIL[run].stride;
+  const aside = order % 2 === 0 ? 0 : TRAIL[run].sway;
+  return run === 'across' ? { x: along, y: aside } : { x: aside, y: along };
+}
 
 function formatTokenAmount(token: TokenState | undefined): string {
   if (!token?.token) return '';
   return `${formatToken(token.amount)} ${token.token}`;
 }
 
+/** The open spot at the end of the trail, and the amount waiting there. */
+export type NextSpot = { position: { x: number; y: number }; label: string };
+
 /**
- * Materializes every non-action-select step as a node (id `step-${index}`)
- * laid out left-to-right, and connects consecutive nodes with an edge labelled
- * by the asset flowing into the target ("1,000 USDC"). Exactly one node — the
- * one at `activeStepIndex` — is `selected`; action-select itself is never a
- * node (the "+" port on the last real node covers that role).
+ * Materializes every non-action-select step as a node (id `step-${index}`,
+ * positioned by its centre) and connects consecutive nodes with an edge labelled
+ * by the asset flowing into the target ("1,000 USDC"). Exactly one node, the
+ * one at `activeStepIndex`, is `selected`. A trailing action-select is never a
+ * node: it is `next`, the spot the next step will take.
  */
 export function stepsToGraph(
   steps: BuilderStep[],
   activeStepIndex: number,
-): { nodes: GraphNode[]; edges: GraphEdge[] } {
+  run: TrailRun = 'across',
+): { nodes: GraphNode[]; edges: GraphEdge[]; next: NextSpot | null } {
   const nodes: GraphNode[] = [];
   steps.forEach((step, index) => {
     if (step.kind === 'action-select') return;
@@ -362,8 +430,7 @@ export function stepsToGraph(
       id: `step-${index}`,
       index,
       step,
-      position: { x: nodes.length * NODE_SPACING_X, y: 0 },
-      isRoot: index === 0,
+      position: placeAt(nodes.length, run),
       selected: index === activeStepIndex,
     });
   });
@@ -381,91 +448,100 @@ export function stepsToGraph(
     });
   }
 
-  return { nodes, edges };
+  const last = steps[steps.length - 1];
+  const next =
+    last?.kind === 'action-select'
+      ? { position: placeAt(nodes.length, run), label: formatTokenAmount(last.tokenIn) }
+      : null;
+  return { nodes, edges, next };
 }
 
 /**
- * The nodes a fit should show: the whole row when it stays legible, otherwise
+ * The nodes a fit should show: the whole trail when it stays legible, otherwise
  * the selected node plus as many of its neighbours, predecessors first, as fit
  * at `MIN_FIT_ZOOM`. With the palette open no node is selected and the last one
- * stands in, since that is where the next step lands.
+ * stands in, since that is where the next step lands. `room` is the canvas size
+ * along the trail, less whatever the caller keeps for the open spot.
  */
-export function nodesToFrame(nodes: GraphNode[], canvasWidth: number): GraphNode[] {
-  const legibleWidth = canvasWidth / (1 + FIT_PADDING) / MIN_FIT_ZOOM;
-  const capacity = Math.max(1, Math.floor((legibleWidth + NODE_GAP) / NODE_SPACING_X));
+export function nodesToFrame(
+  nodes: GraphNode[],
+  room: number,
+  run: TrailRun = 'across',
+): GraphNode[] {
+  const { stride } = TRAIL[run];
+  const length = run === 'across' ? NODE_WIDTH : NODE_HEIGHT;
+  const { side, top, bottom } = FIT_PADDING;
+  const legible = (room - (run === 'across' ? 2 * side : top + bottom)) / MIN_FIT_ZOOM;
+  const capacity = Math.max(1, Math.floor((legible - length) / stride) + 1);
   const selected = nodes.findIndex((n) => n.selected);
   const active = selected === -1 ? nodes.length - 1 : selected;
   const start = Math.max(0, active - capacity + 1);
   return nodes.slice(start, start + capacity);
 }
 
+/** Room along the trail that showing the open spot takes from the places before it. */
+export function roomBeforeSpot(room: number, run: TrailRun): number {
+  return room - TRAIL[run].stride * MIN_FIT_ZOOM;
+}
+
 // ---------------------------------------------------------------------------
-// Compact-card summaries
+// What a place on the trail says
 // ---------------------------------------------------------------------------
 
-export type StepSummary = {
+export type Place = {
   title: string;
-  subline: string;
-  metric: string;
-  chipValue: string;
-  /** True while the step is still a placeholder awaiting its config card. */
-  configuring: boolean;
+  lines: string[];
+  /** `unset` still needs a choice; `invalid` has one that cannot be used. */
+  state: 'set' | Gap['state'];
 };
 
-/**
- * Derives the compact-card content for an action step purely from fields
- * already on the step — no fetch. A placeholder yields a safe "Configuring…"
- * shape until its config card fills it in.
- */
-export function summarizeStep(step: ActionStep): StepSummary {
-  const label = PALETTE_METADATA[step.kind].label;
-  if (!isStepConfigured(step)) {
-    return { title: label, subline: 'Configuring…', metric: '', chipValue: '', configuring: true };
+/** The words on a step's place, purely from fields already on the step. The amounts are on the trail. */
+export function describePlace(step: PlacedStep): Place {
+  const gap = gapIn(step);
+  if (step.kind === 'source') {
+    const { token, amount, amountUsd, chain, positionType } = step.tokenOut;
+    if (gap) return { title: token || 'Source', lines: [gap.text], state: gap.state };
+    const held = positionType === 'supply' ? 'supplied' : 'in your wallet';
+    return {
+      title: `${formatToken(amount)} ${token}`,
+      lines: [`${formatUsd(amountUsd)} ${held}`, `On ${getChainDisplayName(chain)}`],
+      state: 'set',
+    };
   }
-  const base = { subline: label, configuring: false };
+
+  const { label } = PALETTE_METADATA[step.kind];
+  if (gap) return { title: label, lines: [gap.text], state: gap.state };
 
   switch (step.kind) {
     case 'deposit':
       return {
-        ...base,
-        title: step.destination.displayName,
-        metric: `APY ${formatPercent(step.destination.apy)} · TVL ${formatCompactUsd(step.destination.tvlUsd)}`,
-        chipValue: formatTokenAmount(step.tokenIn),
+        title: label,
+        lines: [step.destination.displayName, `Earns ${formatPercent(step.destination.apy)}`],
+        state: 'set',
       };
     case 'repay':
-      return {
-        ...base,
-        title: `Repay ${step.tokenIn.token}`,
-        metric: getChainDisplayName(step.tokenIn.chain),
-        chipValue: formatTokenAmount(step.tokenIn),
-      };
     case 'withdraw':
       return {
-        ...base,
-        title: `Withdraw ${step.tokenIn.token}`,
-        metric: getChainDisplayName(step.tokenOut.chain),
-        chipValue: formatTokenAmount(step.tokenOut),
+        title: `${label} ${step.tokenIn.token}`,
+        lines: [`On ${getChainDisplayName(step.tokenIn.chain)}`],
+        state: 'set',
       };
     case 'repayAndWithdraw':
-      return {
-        ...base,
-        title: `Repay ${step.tokenIn.token} → ${step.tokenOut.token}`,
-        metric: getChainDisplayName(step.tokenOut.chain),
-        chipValue: formatTokenAmount(step.tokenOut),
-      };
+      return { title: label, lines: [`Frees ${formatTokenAmount(step.tokenOut)}`], state: 'set' };
     case 'bridge':
       return {
-        ...base,
-        title: `→ ${getChainDisplayName(step.toChain)}`,
-        metric: `Sample quote ${formatUsd(step.feeUsd)} · ${BRIDGE_DISPLAY_MAP[step.bridgeId].displayName}`,
-        chipValue: formatTokenAmount(step.tokenOut),
+        title: `${label} to ${getChainDisplayName(step.toChain)}`,
+        lines: [
+          `${BRIDGE_DISPLAY_MAP[step.bridgeId].displayName}, ${formatUsd(step.feeUsd)}`,
+          'Sample quote',
+        ],
+        state: 'set',
       };
     case 'swap':
       return {
-        ...base,
-        title: `${step.tokenIn.token} → ${step.toToken}`,
-        metric: `Fee ${formatUsd(step.feeUsd)}`,
-        chipValue: formatTokenAmount(step.tokenOut),
+        title: `${label} to ${step.toToken}`,
+        lines: [`${formatUsd(step.feeUsd)} estimated fee`],
+        state: 'set',
       };
   }
 }

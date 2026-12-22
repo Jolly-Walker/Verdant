@@ -1,4 +1,3 @@
-import { BRIDGE_DISPLAY_MAP } from '@/lib/plugins/bridges/metadata';
 import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
 import { getChainDisplayName } from '@/lib/utils/chains';
 import type { Position } from '@/types/position';
@@ -233,7 +232,7 @@ export function builderStepsToSequencePlan(
         break;
       }
       case 'bridge': {
-        label = `Bridge ${step.tokenIn.token} from ${getChainDisplayName(step.tokenIn.chain)} to ${getChainDisplayName(step.toChain)} via ${BRIDGE_DISPLAY_MAP[step.bridgeId].displayName}`;
+        label = `Bridge ${step.tokenIn.token} from ${getChainDisplayName(step.tokenIn.chain)} to ${getChainDisplayName(step.toChain)}`;
         pluginId = step.bridgeId;
         buildParams = {
           fromChain: step.tokenIn.chain,

@@ -1,6 +1,8 @@
 'use client';
 
-import { canSubmit } from '@/lib/sequenceBuilder/canvas';
+import { Fragment, type ReactNode } from 'react';
+import { Spinner } from '@/components/ui/Spinner';
+import { whatIsMissing } from '@/lib/sequenceBuilder/canvas';
 import { computeTokenDelta, estimateGasUsd } from '@/lib/sequenceBuilder/logic';
 import type { BuilderStep } from '@/lib/sequenceBuilder/types';
 import { getChainDisplayName } from '@/lib/utils/chains';
@@ -13,92 +15,103 @@ interface SummaryBarProps {
   isExecuting?: boolean;
 }
 
+/** What leaves, what arrives and what it costs, or what is still to do before it can run. */
 export function SummaryBar({ steps, onCancel, onExecute, isExecuting = false }: SummaryBarProps) {
-  const isComplete = canSubmit(steps);
-  const delta = computeTokenDelta(steps);
-  const gasFee = estimateGasUsd(steps);
-  const totalFeeWithGas = delta.totalFeeUsd + gasFee;
+  const missing = whatIsMissing(steps);
 
   return (
-    // Rendered inside <Modal footer> — the modal owns the top rule, surface,
-    // and padding, so this only lays out its own two rows.
-    <div className="flex flex-col gap-3">
-      {/* 1. Summary details */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-        {isComplete && delta.input && delta.output ? (
-          <div className="flex-1">
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="font-mono text-verdant-text-primary">
-                -{formatToken(delta.input.amount)} {delta.input.token} (
-                {getChainDisplayName(delta.input.chain)})
-              </span>
-              <span className="text-verdant-text-muted">→</span>
-              <span className="font-mono font-bold text-verdant-profit">
-                +{formatToken(delta.output.amount)} {delta.output.token} (
-                {getChainDisplayName(delta.output.chain)})
-              </span>
-            </div>
+    <div className="flex flex-col gap-4 lg:min-h-[92px] lg:flex-row lg:items-center lg:justify-between lg:gap-6">
+      {missing === null ? (
+        <Outcome steps={steps} />
+      ) : (
+        <p role="status" className="max-w-prose text-lichen-soft">
+          <span className="font-semibold text-lichen">{missing}</span> before you can execute.
+        </p>
+      )}
 
-            <div className="text-xs text-verdant-text-muted mt-1">
-              Est. fees:{' '}
-              <span className="font-mono font-semibold text-verdant-text-primary">
-                {formatUsd(totalFeeWithGas)}
-              </span>{' '}
-              <span className="font-sans">
-                ({delta.feeBreakdown.map((f) => `${f.label} ${formatUsd(f.feeUsd)}`).join(' · ')}
-                {delta.feeBreakdown.length > 0 ? ' · ' : ''}
-                Gas ~{formatUsd(gasFee)})
-              </span>
-            </div>
-          </div>
-        ) : (
-          <div className="text-sm text-verdant-text-muted italic py-1">
-            Complete your sequence to see the full summary.
-          </div>
-        )}
-      </div>
-
-      {/* 2. Action buttons */}
-      <div className="flex items-center justify-between gap-3 border-t border-verdant-rule/60 pt-3">
-        <button type="button" onClick={onCancel} disabled={isExecuting} className="btn btn-ghost">
+      <div className="flex shrink-0 items-center gap-2 max-lg:justify-end">
+        <button type="button" onClick={onCancel} disabled={isExecuting} className="btn btn-quiet">
           Cancel
         </button>
-
         <button
           type="button"
           onClick={onExecute}
-          disabled={!isComplete || isExecuting}
-          className="btn btn-primary"
+          disabled={missing !== null || isExecuting}
+          className="btn btn-primary btn-lg max-sm:flex-1"
         >
-          {isExecuting ? (
-            <>
-              <svg
-                aria-hidden="true"
-                className="animate-spin h-4 w-4 text-white"
-                fill="none"
-                viewBox="0 0 24 24"
-              >
-                <circle
-                  className="opacity-25"
-                  cx="12"
-                  cy="12"
-                  r="10"
-                  stroke="currentColor"
-                  strokeWidth="4"
-                />
-                <path
-                  className="opacity-75"
-                  fill="currentColor"
-                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                />
-              </svg>
-              Executing...
-            </>
-          ) : (
-            'Execute Sequence →'
-          )}
+          {isExecuting && <Spinner size="sm" />}
+          {isExecuting ? 'Executing' : 'Execute Sequence'}
         </button>
       </div>
+    </div>
+  );
+}
+
+function Outcome({ steps }: { steps: BuilderStep[] }) {
+  const { input, output, totalFeeUsd, feeBreakdown } = computeTokenDelta(steps);
+  const gasUsd = estimateGasUsd(steps);
+  const last = steps[steps.length - 1];
+  if (!input || !output) return null;
+
+  // Unbroken, so a line never parts a figure from its name.
+  const costs = [
+    ...feeBreakdown.map((f) => `${f.label} ${formatUsd(f.feeUsd)},`),
+    `gas about ${formatUsd(gasUsd)}`,
+  ].map((cost) => (
+    <Fragment key={cost}>
+      <span className="whitespace-nowrap">{cost}</span>{' '}
+    </Fragment>
+  ));
+
+  return (
+    <dl className="min-w-0 space-y-2.5 lg:flex lg:flex-wrap lg:gap-x-6 lg:gap-y-2 lg:space-y-0 xl:gap-x-10">
+      <Total
+        label="Leaves"
+        value={`${formatToken(input.amount)} ${input.token}`}
+        detail={getChainDisplayName(input.chain)}
+      />
+      {last.kind === 'repay' ? (
+        <Total
+          label="Pays off"
+          value={`${formatToken(output.amount)} ${last.tokenIn.token}`}
+          detail={`Debt on ${getChainDisplayName(output.chain)}`}
+        />
+      ) : (
+        <Total
+          label="Arrives"
+          value={`${formatToken(output.amount)} ${output.token}`}
+          detail={`${output.label}, ${getChainDisplayName(output.chain)}`}
+        />
+      )}
+      <Total label="Costs" value={formatUsd(totalFeeUsd + gasUsd)} detail={costs} owed />
+    </dl>
+  );
+}
+
+function Total({
+  label,
+  value,
+  detail,
+  owed = false,
+}: {
+  label: string;
+  value: string;
+  detail: ReactNode;
+  owed?: boolean;
+}) {
+  return (
+    <div className="leading-snug max-lg:flex max-lg:items-baseline max-lg:gap-3">
+      <dt className="text-sm text-lichen-soft max-lg:w-14 max-lg:shrink-0">{label}</dt>
+      <dd>
+        {/* Keyed on the figure, so a changed one settles into place. */}
+        <span
+          key={value}
+          className={`block whitespace-nowrap animate-[settle_0.3s_ease-out] font-display text-lg xl:text-xl font-extrabold ${owed ? 'text-primrose' : ''}`}
+        >
+          {value}
+        </span>
+        <span className="block text-balance text-sm text-lichen-soft">{detail}</span>
+      </dd>
     </div>
   );
 }

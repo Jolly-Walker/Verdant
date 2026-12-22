@@ -75,3 +75,14 @@ export function formatCompactUsd(value: number): string {
   if (value >= 1_000) return `$${(value / 1_000).toFixed(2)}K`;
   return formatUsd(value);
 }
+
+/**
+ * An estimated wait in words.
+ * @example formatDuration(30) => "about 30 seconds"
+ * @example formatDuration(60) => "about 1 minute"
+ */
+export function formatDuration(seconds: number): string {
+  if (seconds < 60) return `about ${seconds} seconds`;
+  const minutes = Math.round(seconds / 60);
+  return `about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+}

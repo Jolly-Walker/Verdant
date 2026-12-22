@@ -1229,38 +1229,57 @@ app/
 There are **two distinct sequence UIs**, both POSTing to `/api/sequencer/plan`: `components/sequence/`
 is the pre-built **template** flow (launched via `SequenceModal`), and `components/sequenceBuilder/`
 is the freeform **custom** builder (launched via `SequenceBuilderModal`, includes the swap step).
-Position type is rendered inline by a type-aware `PositionCard` (there is no separate `BorrowCard`/
-`PendleCard`).
+`components/positions/describe.ts` holds the wording for each position type (there is no separate
+`BorrowCard`/`PendleCard`).
 
 ```
 components/
+├── layout/
+│   ├── Page.tsx                    # Ground, header, main, demo notice
+│   ├── AppHeader.tsx
+│   └── DemoNotice.tsx
+├── moss/                           # The living ground; contract in CLAUDE.md
+│   ├── MossGround.tsx              # The ground and MossPath
+│   ├── MossCanvas.tsx              # Loads the WebGL scene, watches the device
+│   ├── scene.ts                    # The WebGL scene (ogl)
+│   ├── growBed.ts                  # Where every sprig stands
+│   └── geometry.ts                 # Pure: plantings, clearings, trails, tiers
 ├── wallet/
 │   ├── ConnectButton.tsx           # EVM connect
 │   ├── SolanaConnectButton.tsx     # Solana wallet connect
 │   └── WalletProvider.tsx          # Wraps both EVM + Solana providers
 ├── positions/
-│   ├── PositionList.tsx            # Groups by chain, shows all types
-│   ├── PositionCard.tsx            # Type-aware display (supply/borrow/Pendle/wallet)
-│   ├── PositionSkeleton.tsx
-│   ├── PositionTypeFilter.tsx      # Filter by position type
+│   ├── Workspace.tsx               # List and detail side by side, or one at a time on a phone
+│   ├── Totals.tsx                  # Net value and the quick jobs beside it
+│   ├── PositionIndex.tsx           # The list, grouped by chain, with the type filter
+│   ├── PositionDetail.tsx          # The open position and what can be done with it
+│   ├── describe.ts                 # What each position type says (supply/borrow/Pendle/wallet)
+│   ├── PositionsProvider.tsx
 │   └── TokenIcon.tsx
 ├── sequence/                       # Pre-built TEMPLATE flow
 │   ├── SequenceModal.tsx           # Entry point — pick template + params
 │   ├── TemplateSelector.tsx
 │   ├── SequencePlanView.tsx        # Review steps; step-by-step simulate/sign
-│   ├── SequenceStepCard.tsx
-│   ├── SequenceProgress.tsx
+│   ├── CurrentStep.tsx             # The step to sign now
+│   ├── StepTrail.tsx               # Every step as a trail through the moss
+│   ├── trail.ts                    # Which steps are done, here and ahead
+│   ├── TemplateParamsForm.tsx
+│   ├── DoneMark.tsx
 │   └── SequenceComplete.tsx
 ├── sequenceBuilder/                # Freeform CUSTOM builder
 │   ├── SequenceBuilderModal.tsx    # Canvas + side panel; owns steps/activeStepIndex
 │   ├── canvas/                     # React Flow node canvas (@xyflow/react lives only here)
-│   │   ├── SequenceCanvas.tsx      # <ReactFlow> wrapper, dot grid, palette drag/drop
-│   │   ├── DepositNode.tsx         # Root "source of funds" card
-│   │   ├── StepNode.tsx            # Compact read-only summary card per step
+│   │   ├── SequenceCanvas.tsx      # <ReactFlow> wrapper, framing, palette drag/drop
+│   │   ├── PlaceNode.tsx           # The words on a step's place, and the open "Add step" spot
+│   │   ├── Trail.tsx               # The trodden trail under the places, with the amounts on it
+│   │   ├── trailShape.ts           # SVG path geometry for the trail
+│   │   ├── useFitNodes.ts          # Moves the viewport to given places
 │   │   ├── SidePanel.tsx           # Palette ⇄ active step's config card
 │   │   ├── PalettePanel.tsx        # Filter chips + addable-action rows
 │   │   ├── PaletteRow.tsx          # One row: "+" button + drag source
-│   │   └── canvas.module.css       # React Flow theme hooks via theme()
+│   │   ├── growth.webp             # Still of the app's moss, in the canvas corner
+│   │   └── canvas.module.css       # React Flow theme hooks and the trail's motion
+│   ├── Option.tsx                  # One choice in a compared list (source, route, destination)
 │   ├── SourceCard.tsx
 │   ├── BridgeCard.tsx
 │   ├── SwapCard.tsx                # 1inch same-chain swap step
@@ -1276,27 +1295,33 @@ components/
 │   ├── CostPreview.tsx             # Multi-step cost breakdown
 │   └── StepOneBridge.tsx
 ├── harvest/
-│   ├── RewardsList.tsx
-│   └── HarvestButton.tsx
+│   ├── Claims.tsx
+│   ├── HarvestHistory.tsx
+│   └── AutoCompound.tsx
 └── ui/
+    ├── AlertIcon.tsx              # Triangle for a risk, octagon for an error
     ├── Badge.tsx
-    ├── Card.tsx
+    ├── BigFigure.tsx             # A figure that shrinks to fit its column
+    ├── Chevron.tsx
+    ├── Clearing.tsx               # Calm ground: a hollow, or open floor that keeps moss off
     ├── CloseButton.tsx             # Shared dismiss control (Modal header, sheets)
     ├── FilterChip.tsx              # Toggle-style aria-pressed filter chip (positions, palette)
+    ├── FieldError.tsx             # What is wrong with a field
+    ├── Figure.tsx                 # A number and what it is
+    ├── Row.tsx                    # One line of a list
     ├── Modal.tsx                   # Dialog shell: focus trap, Escape, scroll lock
     ├── PlusIcon.tsx                # Shared "+" glyph
     ├── Spinner.tsx
-    ├── Tooltip.tsx
+    ├── TxLink.tsx
     ├── WarningBanner.tsx
     ├── XIcon.tsx                   # Shared "x" glyph
     └── HealthFactor.tsx            # Colour-coded health factor display
 ```
 
 The sequence canvas is built on [React Flow](https://reactflow.dev) (`@xyflow/react`, MIT). Its
-in-canvas attribution badge is disabled via `proOptions.hideAttribution` because the canvas is
-rendered inside a focus-trapped modal, where the badge's placement is a poor fit; the credit is
-carried instead by a muted "Canvas by React Flow" link in the builder modal's footer (visible to
-users, and inside the trap rather than escaping it), and repeated here.
+in-canvas attribution badge is disabled via `proOptions.hideAttribution` because its text is under
+14px and it is a tab stop with no focus style; the credit is carried instead by a "Canvas by React
+Flow" link in the canvas's lower left corner, and repeated here.
 
 ### 16.3 Dashboard Position Display
 

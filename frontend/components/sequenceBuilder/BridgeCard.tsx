@@ -5,30 +5,25 @@ import { useId, useState } from 'react';
 import { DEMO_BRIDGE_QUOTES } from '@/lib/sequenceBuilder/fixtures';
 import type { TokenState } from '@/lib/sequenceBuilder/types';
 import { getChainDisplayName } from '@/lib/utils/chains';
-import { formatUsd } from '@/lib/utils/formatting';
+import { formatDuration, formatUsd } from '@/lib/utils/formatting';
 import { ALL_CHAINS, type BridgeId, type ChainId } from '@/types/shared';
+import { Option, Options } from './Option';
 
 interface BridgeCardProps {
   tokenIn: TokenState;
   selectedToChain?: ChainId;
   selectedBridgeId?: BridgeId;
-  selectedFeeUsd?: number;
-  isActive: boolean;
   onSelect: (toChain: ChainId, bridgeId: BridgeId, feeUsd: number, tokenOut: TokenState) => void;
   /** The form no longer matches the committed step, until `onSelect` commits it again. */
   onEdit: () => void;
-  onFocus: () => void;
 }
 
 export function BridgeCard({
   tokenIn,
   selectedToChain,
   selectedBridgeId,
-  selectedFeeUsd,
-  isActive,
   onSelect,
   onEdit,
-  onFocus,
 }: BridgeCardProps) {
   // Exclude current chain and solana (EVM only for now per spec)
   const availableChains = ALL_CHAINS.filter((c) => c !== tokenIn.chain && c !== 'solana');
@@ -41,7 +36,6 @@ export function BridgeCard({
 
   const quotes = DEMO_BRIDGE_QUOTES[toChain] || [];
 
-  // Handle chain change
   const handleChainChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const newChain = e.target.value as ChainId;
     setToChain(newChain);
@@ -49,7 +43,6 @@ export function BridgeCard({
     onEdit();
   };
 
-  // Handle bridge selection
   const handleBridgeClick = (q: (typeof quotes)[number]) => {
     setBridgeId(q.bridgeId);
 
@@ -67,100 +60,44 @@ export function BridgeCard({
     });
   };
 
-  const selectedQuote = quotes.find((q) => q.bridgeId === selectedBridgeId);
-
-  // Complete (read-only) view
-  if (!isActive && selectedToChain && selectedBridgeId) {
-    const displayQuote = selectedQuote || {
-      label: selectedBridgeId,
-      feeUsd: selectedFeeUsd || 0,
-      timeSeconds: 60,
-    };
-    return (
-      <button
-        type="button"
-        onClick={onFocus}
-        className="w-56 min-h-48 text-left bg-verdant-paper border border-verdant-rule rounded-xl p-4 cursor-pointer hover:border-verdant-moss transition-all flex flex-col justify-between"
-      >
-        <div>
-          <div className="fl-eyebrow mb-2">BRIDGE</div>
-          <div className="font-semibold text-verdant-text-primary text-sm leading-snug">
-            {getChainDisplayName(tokenIn.chain)} → {getChainDisplayName(selectedToChain)}
-          </div>
-          <div className="text-xs text-verdant-text-muted mt-1 font-mono">
-            {displayQuote.label} ·{' '}
-            <span className="font-semibold text-verdant-text-primary">
-              {formatUsd(displayQuote.feeUsd)}
-            </span>
-          </div>
-        </div>
-        <div className="mt-4 pt-2 border-t border-verdant-rule font-mono text-xs text-verdant-text-muted">
-          ~{displayQuote.timeSeconds}s transfer time
-        </div>
-      </button>
-    );
-  }
-
   return (
-    <div className="flex h-full w-full flex-col">
+    <div className="space-y-5">
       <div>
-        {/* Chain selector */}
-        <div className="mb-2">
-          <label
-            htmlFor={toChainSelectId}
-            className="field-label text-[9px] uppercase tracking-wider"
-          >
-            To Chain
-          </label>
-          <select
-            id={toChainSelectId}
-            value={toChain}
-            onChange={handleChainChange}
-            className="field-input"
-          >
-            {availableChains.map((c) => (
-              <option key={c} value={c}>
-                {getChainDisplayName(c)}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Bridge options */}
-        <div>
-          <span className="field-label text-[9px] uppercase tracking-wider">Route Quotes</span>
-          <div className="space-y-1.5">
-            {quotes.map((q) => {
-              const isSel = q.bridgeId === bridgeId;
-              return (
-                <button
-                  type="button"
-                  key={q.bridgeId}
-                  onClick={() => handleBridgeClick(q)}
-                  className={`w-full text-left p-1.5 rounded text-[11px] cursor-pointer border transition-colors ${
-                    isSel
-                      ? 'bg-verdant-moss/10 border-verdant-moss border-l-2'
-                      : 'border-verdant-rule hover:bg-verdant-paper'
-                  }`}
-                >
-                  <div className="flex items-center justify-between font-medium text-verdant-text-primary">
-                    <span>{q.label}</span>
-                    <span className="font-mono">{formatUsd(q.feeUsd)}</span>
-                  </div>
-                  <div className="text-[11px] text-verdant-text-muted mt-0.5 font-mono">
-                    Sample quote · ~{q.timeSeconds}s
-                  </div>
-                </button>
-              );
-            })}
-            {quotes.length === 0 && (
-              <div className="text-[10px] text-verdant-text-muted text-center py-2">
-                No bridge quotes available.
-              </div>
-            )}
-          </div>
-        </div>
+        <label htmlFor={toChainSelectId} className="field-label">
+          To Chain
+        </label>
+        <select
+          id={toChainSelectId}
+          value={toChain}
+          onChange={handleChainChange}
+          className="field-input"
+        >
+          {availableChains.map((c) => (
+            <option key={c} value={c}>
+              {getChainDisplayName(c)}
+            </option>
+          ))}
+        </select>
       </div>
+
+      {quotes.length > 0 ? (
+        <Options label="Route">
+          {quotes.map((q) => (
+            <Option
+              key={q.bridgeId}
+              chosen={q.bridgeId === bridgeId}
+              onChoose={() => handleBridgeClick(q)}
+              name={q.label}
+              detail="Sample quote"
+              value={`${formatUsd(q.feeUsd)} fee`}
+              valueDetail={formatDuration(q.timeSeconds)}
+              owed
+            />
+          ))}
+        </Options>
+      ) : (
+        <p className="text-lichen-soft">No bridge quotes available.</p>
+      )}
     </div>
   );
 }

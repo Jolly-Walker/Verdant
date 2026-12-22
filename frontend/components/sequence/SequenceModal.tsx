@@ -75,7 +75,6 @@ export function SequenceModal({
       isOpen={isOpen}
       onClose={onClose}
       title="Choose a sequence"
-      eyebrow="Transaction sequence"
       size="lg"
       footer={
         showForm ? (
@@ -87,13 +86,13 @@ export function SequenceModal({
               disabled={isSubmitting || Object.keys(fieldErrors).length > 0}
               className="btn btn-primary w-full"
             >
-              {isSubmitting ? 'Creating Plan…' : 'Create Sequence Plan'}
+              {isSubmitting ? 'Creating plan' : 'Create Sequence Plan'}
             </button>
           </div>
         ) : undefined
       }
     >
-      <div className="space-y-6">
+      <div className="-mx-4">
         <TemplateSelector
           selectedTemplate={selectedTemplate}
           onSelect={(templateId) => {
@@ -101,18 +100,17 @@ export function SequenceModal({
             setError(null);
           }}
           filter={['exitPendle']}
+          on="wet"
         />
+      </div>
 
-        {selectedTemplate === 'exitPendle' && !values.ptAddress ? (
-          <div className="rounded-xl border border-verdant-loss/20 bg-verdant-surface-accent p-8 text-center">
-            <p className="text-verdant-loss">
-              Please use the Exit button from your Pendle position.
-            </p>
-          </div>
-        ) : (
-          selectedTemplate && (
-            <div className="space-y-4 rounded-xl border border-verdant-rule bg-verdant-surface-accent p-6">
-              <h3 className="fl-serif mb-4 text-lg text-verdant-pine">Configure Parameters</h3>
+      {selectedTemplate && (
+        <section className="mt-7" aria-labelledby="modal-sequence-setup">
+          <h3 id="modal-sequence-setup" className="font-display text-xl font-bold">
+            Set up this sequence
+          </h3>
+          <div className="mt-4">
+            {showForm ? (
               <TemplateParamsForm
                 templateId={selectedTemplate}
                 values={values}
@@ -120,10 +118,12 @@ export function SequenceModal({
                 loan={loan}
                 setValue={setValue}
               />
-            </div>
-          )
-        )}
-      </div>
+            ) : (
+              <p className="text-[17px]">Please use the Exit button from your Pendle position.</p>
+            )}
+          </div>
+        </section>
+      )}
     </Modal>
   );
 }
