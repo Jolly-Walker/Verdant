@@ -3,9 +3,7 @@
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CloseButton } from '@/components/ui/CloseButton';
 import { Modal } from '@/components/ui/Modal';
-import { PlusIcon } from '@/components/ui/PlusIcon';
 import { WarningBanner } from '@/components/ui/WarningBanner';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { usePositions } from '@/hooks/usePositions';
@@ -39,7 +37,7 @@ import { SummaryBar } from './SummaryBar';
 // `@xyflow/react` is ~90 KB gzipped and only the open builder needs it; the
 // dashboard mounts this modal (closed) on every load, so the canvas chunk is
 // split out and fetched the first time the modal actually renders. The
-// placeholder reserves the canvas' frame so the layout does not jump.
+// placeholder is the canvas' own bare ground, so nothing jumps or flashes.
 const CANVAS_LAYOUT = 'min-w-0 flex-1';
 
 const SequenceCanvas = dynamic(
@@ -47,7 +45,7 @@ const SequenceCanvas = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className={`${CANVAS_LAYOUT} rounded-2xl border border-floor-step`} aria-hidden="true" />
+      <div className={`${CANVAS_LAYOUT} rounded-[28px] bg-floor-fern`} aria-hidden="true" />
     ),
   },
 );
@@ -76,8 +74,8 @@ function OpenSequenceBuilder({
   const { address } = useWallet();
   const [isExecuting, setIsExecuting] = useState(false);
   const [executeError, setExecuteError] = useState<string | null>(null);
-  // Below `lg` the side panel lives in an overlay sheet toggled by a floating
-  // button — rendered *instead of* the docked aside, never alongside it, so
+  // Below `lg` the side panel lives in an overlay sheet opened by a button
+  // under the canvas, rendered *instead of* the docked aside, never alongside it, so
   // only one SourceCard / PalettePanel state ever exists.
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const [isSheetOpen, setIsSheetOpen] = useState(false);
@@ -263,10 +261,10 @@ function OpenSequenceBuilder({
       onClose={onClose}
       subtitle={
         loan
-          ? `${getProtocolDisplayName(loan.protocol)} · ${getChainDisplayName(loan.chain)} · ${formatToken(loan.amount)} ${loan.asset} owed`
-          : 'Custom sequence'
+          ? `You owe ${formatToken(loan.amount)} ${loan.asset} to ${getProtocolDisplayName(loan.protocol)} on ${getChainDisplayName(loan.chain)}.`
+          : undefined
       }
-      title={loan ? `Repay ${loan.asset} loan` : 'Build a Sequence'}
+      title={loan ? `Repay ${loan.asset} loan` : 'Build a sequence'}
       size="2xl"
       footer={
         <div className="flex flex-col gap-3">
@@ -277,27 +275,17 @@ function OpenSequenceBuilder({
             onExecute={handleExecute}
             isExecuting={isExecuting}
           />
-          {/* React Flow's own badge is hidden (`hideAttribution`), so the MIT
-              attribution is discharged here, where users can actually see it. */}
-          <p className="text-center text-sm text-lichen-soft">
-            Canvas by{' '}
-            <a
-              href="https://reactflow.dev"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline underline-offset-2 hover:text-lichen"
-            >
-              React Flow
-            </a>
-          </p>
         </div>
       }
     >
-      {/* 282px is the dialog's header, footer and padding: from `sm` up the row then
-          ends above the footer instead of hiding the panel's controls behind it. */}
-      <div className="relative flex h-[clamp(420px,60dvh,640px)] gap-4 sm:h-[clamp(320px,calc(85dvh-282px),640px)]">
+      {/* The subtracted height is the dialog's header, footer and padding, so from `sm` up
+          the row ends above the footer, which stacks below `lg`. On a phone the dialog is
+          the screen, so the row fills it. */}
+      <div className="relative flex h-full min-h-[320px] flex-col gap-3 sm:h-[clamp(320px,calc(88dvh-370px),540px)] lg:h-[clamp(320px,calc(88dvh-268px),540px)] lg:flex-row lg:gap-7">
         <SequenceCanvas
-          className={CANVAS_LAYOUT}
+          // Behind the sheet it must not hold tab stops. React Flow sets `visibility`
+          // inline on its nodes, so they need telling separately.
+          className={`${CANVAS_LAYOUT} ${isSheetOpen && !isDesktop ? 'invisible [&_*]:!invisible' : ''}`}
           steps={steps}
           activeStepIndex={activeStepIndex}
           onFocusStep={handleStepFocus}
@@ -306,22 +294,24 @@ function OpenSequenceBuilder({
           onAddAction={handleActionSelect}
         />
 
-        {/* Persistent side panel from `lg` up; below it, a floating trigger and
+        {/* Persistent side panel from `lg` up; below it, a trigger under the canvas and
             an overlay sheet hosting the one and only SidePanel instance. */}
         {isDesktop ? (
-          <aside className="flex w-80 shrink-0 flex-col overflow-hidden rounded-2xl border border-floor-step bg-floor-wet">
-            {sidePanel}
-          </aside>
+          <aside className="w-[344px] shrink-0">{sidePanel}</aside>
         ) : isSheetOpen ? (
           <section
             ref={sheetRef}
             tabIndex={-1}
             aria-label={`${sheetLabel} panel`}
-            className="absolute inset-0 z-10 flex flex-col overflow-hidden rounded-2xl border border-floor-step bg-floor-wet focus:outline-none"
+            className="absolute inset-0 z-10 flex animate-[settle_0.22s_ease-out] flex-col bg-floor-wet focus:outline-none"
           >
-            <div className="flex items-center justify-end border-b border-floor-step px-2 py-1">
-              <CloseButton label="Back to canvas" onClick={() => setIsSheetOpen(false)} />
-            </div>
+            <button
+              type="button"
+              onClick={() => setIsSheetOpen(false)}
+              className="btn btn-quiet -ml-5 mb-1 self-start"
+            >
+              Back to canvas
+            </button>
             <div className="min-h-0 flex-1">{sidePanel}</div>
           </section>
         ) : (
@@ -329,9 +319,8 @@ function OpenSequenceBuilder({
             ref={sheetTriggerRef}
             type="button"
             onClick={() => setIsSheetOpen(true)}
-            className="btn btn-primary absolute right-4 bottom-4"
+            className="btn btn-secondary shrink-0"
           >
-            <PlusIcon />
             {sheetLabel}
           </button>
         )}
