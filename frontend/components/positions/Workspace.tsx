@@ -1,7 +1,7 @@
 'use client';
 
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { DemoNotice } from '@/components/layout/DemoNotice';
 import { MossGround, MossPath } from '@/components/moss/MossGround';
@@ -9,6 +9,7 @@ import { Clearing } from '@/components/ui/Clearing';
 import { Figure } from '@/components/ui/Figure';
 import { HealthMeter } from '@/components/ui/HealthFactor';
 import { Row } from '@/components/ui/Row';
+import { Spinner } from '@/components/ui/Spinner';
 import { DEFAULT_MIN_USD_THRESHOLD } from '@/constants/settings';
 import { useChainMetadata } from '@/hooks/useChainMetadata';
 import { useHarvest } from '@/hooks/useHarvest';
@@ -44,6 +45,8 @@ interface WorkspaceProps {
   positions: Position[];
   totals: PortfolioTotals;
   isRefreshing: boolean;
+  /** Set when the last load failed. Whatever was loaded before it is still shown. */
+  error: string | null;
   onRefresh: () => void;
   onOpenBuilder: (positionId?: string) => void;
   onOpenLoop: (position: Position, collateral?: Position) => void;
@@ -53,12 +56,20 @@ export function Workspace({
   positions,
   totals,
   isRefreshing,
+  error,
   onRefresh,
   onOpenBuilder,
   onOpenLoop,
 }: WorkspaceProps) {
   const { chainIds, getChainMetadata } = useChainMetadata();
   const still = useReducedMotion() ?? false;
+
+  // The first load starts in an effect, so the first render is loading too even
+  // though `isRefreshing` does not say so yet.
+  const [asked, setAsked] = useState(false);
+  useEffect(() => setAsked(true), []);
+  // No positions means $0 only once a load has said so.
+  const known = positions.length > 0 || (asked && !isRefreshing && !error);
 
   // Open on whatever needs watching: a debt first, otherwise the largest holding.
   const [chosenId, setChosenId] = useState<string | null>(null);
@@ -103,28 +114,24 @@ export function Workspace({
           tone="fern"
           bleed="top left"
           flush
-          className="mb-10 w-[566px] shrink-0 pb-6 pl-7 pr-3.5 pt-2"
+          className="mb-10 w-[566px] shrink-0 pb-10 pl-7 pr-3.5 pt-2"
         >
           <div className="pl-3">
             <h1 className="text-[15px] font-medium text-lichen-soft">Net value</h1>
-            <p className="font-display text-[60px] font-black leading-[1.05] tracking-[-0.015em]">
-              {money(totals.netUsd)}
-            </p>
-            <p className="mt-1 text-[15px] text-lichen-soft">
-              <span className="font-semibold text-lichen">{money(totals.assetsUsd)}</span> in assets
-              {totals.debtUsd > 0 && (
-                <>
-                  , <span className="font-semibold text-primrose">{money(totals.debtUsd)}</span> in
-                  debt
-                </>
-              )}
-              {totals.rewardsUsd > 1 && (
-                <>
-                  , <span className="font-semibold text-lichen">{money(totals.rewardsUsd)}</span>{' '}
-                  claimable
-                </>
-              )}
-            </p>
+            {known ? (
+              <NetValue totals={totals} />
+            ) : (
+              <div role="status" className="mt-3 flex items-center gap-3 text-[19px] font-semibold">
+                {error && !isRefreshing ? (
+                  'Not known. Your positions did not load.'
+                ) : (
+                  <>
+                    <Spinner size="sm" />
+                    Loading your positions
+                  </>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="mt-6 space-y-[18px]">
@@ -233,6 +240,30 @@ export function Workspace({
         </div>
       </div>
     </MossGround>
+  );
+}
+
+function NetValue({ totals }: { totals: PortfolioTotals }) {
+  return (
+    <>
+      <p className="font-display text-[60px] font-black leading-[1.05] tracking-[-0.015em]">
+        {money(totals.netUsd)}
+      </p>
+      <p className="mt-1 text-[15px] text-lichen-soft">
+        <span className="font-semibold text-lichen">{money(totals.assetsUsd)}</span> in assets
+        {totals.debtUsd > 0 && (
+          <>
+            , <span className="font-semibold text-primrose">{money(totals.debtUsd)}</span> in debt
+          </>
+        )}
+        {totals.rewardsUsd > 1 && (
+          <>
+            , <span className="font-semibold text-lichen">{money(totals.rewardsUsd)}</span>{' '}
+            claimable
+          </>
+        )}
+      </p>
+    </>
   );
 }
 

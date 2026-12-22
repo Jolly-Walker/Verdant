@@ -57,6 +57,7 @@ function DashboardView() {
         positions={positions}
         totals={totals}
         isRefreshing={isLoading}
+        error={error}
         onRefresh={refetch}
         onOpenBuilder={(positionId) => openBuilder(positionId ? { positionId } : undefined)}
         onOpenLoop={openLoop}
