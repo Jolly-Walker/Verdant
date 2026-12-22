@@ -105,7 +105,8 @@ export function PlaceNode({ data }: NodeProps<Node<PlaceData, 'place'>>) {
           type="button"
           onClick={() => data.onRemove(index)}
           aria-label="Remove step"
-          className="absolute top-0 right-0 grid h-11 w-11 place-items-center rounded-full text-lichen-soft transition-colors hover:text-lichen"
+          // Still 44px at the smallest zoom a fit uses.
+          className="absolute -top-1 -right-1 grid h-[50px] w-[50px] place-items-center rounded-full text-lichen-soft transition-colors hover:text-lichen"
         >
           <XIcon size={14} />
         </button>

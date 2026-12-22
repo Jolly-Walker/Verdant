@@ -232,7 +232,7 @@ export function SequenceCanvas({
         href="https://reactflow.dev"
         target="_blank"
         rel="noopener noreferrer"
-        className="absolute bottom-2 left-4 rounded-lg bg-floor-fern px-1.5 text-sm text-lichen-soft underline-offset-2 hover:text-lichen hover:underline"
+        className="absolute bottom-2 left-4 rounded-lg bg-floor-fern px-1.5 text-sm text-lichen-soft underline-offset-2 before:absolute before:inset-x-0 before:-top-4 before:-bottom-2 hover:text-lichen hover:underline"
       >
         Canvas by React Flow
       </a>
