@@ -170,7 +170,7 @@ export function Modal({
         </div>
 
         {footer && (
-          <footer className="border-t border-verdant-rule bg-verdant-surface px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <footer className="sm:rounded-b-2xl border-t border-verdant-rule bg-verdant-surface px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
             {footer}
           </footer>
         )}
