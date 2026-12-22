@@ -27,7 +27,7 @@ The flag is read at build time, so a build made without it is not a demo build.
 2. **Dashboard.** Net value is $391,000: $433,000 of assets less $42,000 of debt. $87 of rewards can be claimed.
 3. **Build a sequence.** On the Aave USDC position on Arbitrum, choose "Sequence". Add these steps:
    1. Withdraw, then confirm.
-   2. Bridge to Base with Across.
+   2. Bridge. Set "To Chain" to **Base** first, because it opens on Ethereum. Then choose Across ($0.90).
    3. Deposit into Morpho Gauntlet USDC.
 4. **Execute.** The plan page shows one step at a time and a total cost of $3.50.
 5. **Sign each step.** The bridge step offers a quote. Choose "Approve & Bridge 180,000 USDC".
@@ -35,10 +35,10 @@ The flag is read at build time, so a build made without it is not a demo build.
 
 ## If there is time
 
-- **De-leverage:** use the button on the WETH/USDC loan. It repays 42,000 USDC and withdraws 28.13 WETH.
-- **Repay the loan:** choose "Repay" on the USDC loan and set the source amount to **42,003.40**. Add Withdraw, Bridge to Ethereum with Across, and Repay. The $3.40 bridge fee comes out of the amount, so exactly 42,000 arrives. The default amount leaves $3.40 owing.
+- **De-leverage:** use the button on the WETH/USDC loan. It repays 42,000 USDC and withdraws 28.13 WETH. The dialog shows about 15.69 WETH, which is what remains after the debt. Someone may ask where the USDC comes from, because the portfolio holds none on Ethereum.
+- **Repay the loan:** choose "Repay" on the USDC loan and open the Source card. Type **42003.40**, without a comma, then choose "Choose next action". Add Withdraw, Bridge to Ethereum with Across, and Repay, then select the Aave V3 USDC debt. The $3.40 bridge fee comes out of the amount, so exactly 42,000 arrives. The default amount leaves $3.40 owing.
 - **Harvest:** claim the $87 from the dashboard or from Harvest. Both pages then show nothing left to claim.
-- **Refresh during a plan:** the plan comes back at the same step.
+- **Refresh during a plan:** the plan comes back at the same step. Do not refresh while a bridge is in progress, because it asks you to approve the bridge again.
 
 ## What to avoid
 
@@ -48,6 +48,7 @@ The flag is read at build time, so a build made without it is not a demo build.
 | Reopening a bridge or swap and confirming it again | The steps after it are removed | Reopen a step only to change it |
 | A part repayment with Repay & Withdraw | It frees as much collateral as the safety limit allows, which leaves the loan close to that limit | Repay the full loan with 42,003.40 |
 | Switching to a dearer bridge on the plan page | Later steps keep the amounts planned for the first route | Choose the route in the builder |
+| Opening a form on the Sequences page | The forms start with placeholder amounts, and the transfer forms do not check that you hold the funds | Show the cards only, and start sequences from the dashboard |
 | Ending on Repay & Withdraw | Execute stays disabled | Add a deposit after it |
 | Depositing ETH, or swapping to USDT and depositing | There is no market for them in the builder | Swap to WETH or USDC first |
 | Pointing at dashboard balances after a sequence | They do not change in demo mode | Finish on the completion page |
