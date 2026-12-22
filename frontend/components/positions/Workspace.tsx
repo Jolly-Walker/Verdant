@@ -123,13 +123,13 @@ export function Workspace({
 
       <main className="lg:flex lg:min-h-[calc(100dvh-80px)]">
         <div
-          className={`flex flex-col max-lg:min-h-[calc(100dvh-80px)] max-lg:pb-[76px] sm:max-lg:pb-[130px] lg:mb-10 lg:w-[clamp(452px,39.3vw,566px)] lg:shrink-0 ${opened ? 'max-lg:hidden' : ''}`}
+          className={`flex flex-col lg:mb-10 lg:w-[clamp(452px,39.3vw,566px)] lg:shrink-0 ${opened ? 'max-lg:hidden' : ''} ${none && !isLoading ? '' : 'max-lg:min-h-[calc(100dvh-80px)] max-lg:pb-[76px] sm:max-lg:pb-[130px]'}`}
         >
           <Clearing
             tone="fern"
             bleed={sideBySide ? 'top left' : 'top left right'}
             flush
-            className="px-2 pt-2 sm:px-7 lg:pr-6 min-[1440px]:pr-3.5"
+            className="px-2 pt-2 max-lg:pb-7 sm:px-7 lg:pr-6 min-[1440px]:pr-3.5"
           >
             <Totals
               positions={positions}

@@ -66,7 +66,7 @@ export function PositionDetail({
   const showPrice = !owed && p.priceUsd > 0 && p.priceUsd !== 1 && !liquidation;
 
   return (
-    <article className="px-5 pb-[120px] pt-9 sm:px-10 lg:pb-[110px] lg:pt-10 xl:px-14">
+    <article className="px-5 pb-[172px] pt-9 sm:px-10 lg:pb-[110px] lg:pt-10 xl:px-14">
       <h2 className="font-display text-2xl font-bold sm:text-[28px]">
         {p.asset}{' '}
         <span className="font-medium text-lichen-soft">
