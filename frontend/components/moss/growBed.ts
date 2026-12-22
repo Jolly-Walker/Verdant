@@ -181,42 +181,35 @@ export function stalkMesh(): { position: Float32Array; index: Uint16Array } {
 }
 
 /**
- * One sprig: a low whorl of splayed leaves with a smaller upright whorl inside.
- * Each vertex is x, y, z in sprig units plus its distance along the leaf.
+ * One sprig: many fine leaflets with blunt tips, a low ring and a shorter upright
+ * one inside it, no two quite the same length. Few broad pointed leaves read as a
+ * cannabis leaf, so keep them many and narrow. Each vertex is x, y, z in sprig
+ * units plus its distance along the leaflet; all leaflets share the first one.
  */
 export function sprigMesh(): { position: Float32Array; along: Float32Array; index: Uint16Array } {
-  const position: number[] = [];
-  const along: number[] = [];
+  const rand = mulberry(41);
+  const position: number[] = [0, 0, 0.2];
+  const along: number[] = [0];
   const index: number[] = [];
-  const whorl = (n: number, reach: number, rise: number, tip: number, w: number, turn: number) => {
+  const ring = (n: number, reach: number, rise: number, tip: number, w: number, turn: number) => {
     for (let i = 0; i < n; i++) {
-      const a = turn + (i / n) * Math.PI * 2;
+      const a = turn + ((i + (rand() - 0.5) * 0.5) / n) * Math.PI * 2;
       const [cx, cy] = [Math.cos(a), Math.sin(a)];
+      const long = reach * (0.8 + rand() * 0.25);
       const base = position.length / 3;
-      const point = (r: number, side: number, z: number, t: number) => {
-        position.push(cx * r - cy * side, cy * r + cx * side, z);
-        along.push(t);
+      const pair = (r: number, side: number, z: number, t: number) => {
+        for (const s of [-side, side]) {
+          position.push(cx * r - cy * s, cy * r + cx * s, z);
+          along.push(t);
+        }
       };
-      point(0.02, -w * 0.5, rise * 0.25, 0);
-      point(0.02, w * 0.5, rise * 0.25, 0);
-      point(reach * 0.5, -w, rise, 0.55);
-      point(reach * 0.5, w, rise, 0.55);
-      point(reach, 0, tip, 1);
-      index.push(
-        base,
-        base + 1,
-        base + 2,
-        base + 1,
-        base + 3,
-        base + 2,
-        base + 2,
-        base + 3,
-        base + 4,
-      );
+      pair(long * 0.6, w, rise, 0.6);
+      pair(long, w * 0.55, tip, 1);
+      index.push(0, base, base + 1, base, base + 2, base + 1, base + 1, base + 2, base + 3);
     }
   };
-  whorl(7, 1.0, 0.55, 0.5, 0.13, 0);
-  whorl(5, 0.62, 0.85, 1.05, 0.11, 0.4);
+  ring(13, 0.95, 0.5, 0.5, 0.066, 0);
+  ring(9, 0.6, 0.8, 0.98, 0.068, 0.4);
   return {
     position: new Float32Array(position),
     along: new Float32Array(along),
