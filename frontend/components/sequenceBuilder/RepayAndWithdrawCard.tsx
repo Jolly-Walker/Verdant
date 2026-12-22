@@ -52,7 +52,7 @@ export function RepayAndWithdrawCard({
         amount: collateral.amount,
         amountUsd: collateral.amountUsd,
         sourcePositionId: collateral.id,
-        positionType: 'supply',
+        positionType: 'wallet',
       });
     } else {
       // Emit fallback empty state if no collateral found
@@ -61,7 +61,7 @@ export function RepayAndWithdrawCard({
         chain: pos.chain,
         amount: 0,
         amountUsd: 0,
-        positionType: 'supply',
+        positionType: 'wallet',
       });
     }
   };
