@@ -217,8 +217,9 @@ export function StepOneBridge({
   }
 
   const isSigning = isBuildingTx || isSimulating;
+  const plannedQuote = quotes.find((q) => q.bridgeId === plannedBridgeId);
   const extraFeeUsd =
-    selectedQuote && plannedFeeUsd !== undefined ? selectedQuote.feeUsd - plannedFeeUsd : 0;
+    selectedQuote && plannedQuote ? selectedQuote.feeUsd - plannedQuote.feeUsd : 0;
 
   return (
     <div className="mt-6">
