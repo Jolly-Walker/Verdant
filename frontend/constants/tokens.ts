@@ -111,8 +111,9 @@ export const SUPPORTED_TOKENS: Record<string, TokenConfig> = {
 
 export const SUPPORTED_ASSET_SYMBOLS = Object.keys(SUPPORTED_TOKENS);
 
-const NATIVE_TOKEN_DECIMALS: Record<string, number> = { ETH: 18, SOL: 9 };
+/** Tokens the app shows amounts for but does not list in the registry above. */
+const UNREGISTERED_TOKEN_DECIMALS: Record<string, number> = { ETH: 18, SOL: 9, 'PT-stETH': 18 };
 
 export function getTokenDecimals(symbol: string): number | undefined {
-  return SUPPORTED_TOKENS[symbol]?.decimals ?? NATIVE_TOKEN_DECIMALS[symbol];
+  return SUPPORTED_TOKENS[symbol]?.decimals ?? UNREGISTERED_TOKEN_DECIMALS[symbol];
 }
