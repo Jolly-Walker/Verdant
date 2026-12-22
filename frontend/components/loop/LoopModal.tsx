@@ -1,18 +1,20 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { parseUnits } from 'viem';
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
 import { useSequencer } from '@/hooks/useSequencer';
 import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
 import { computeOptimalCycles, SAFE_TARGET_HF } from '@/lib/sequencer/templates/deleverageAave';
 import { getChainDisplayName } from '@/lib/utils/chains';
-import { formatPercent, formatToken, formatUsd } from '@/lib/utils/formatting';
+import { formatPercent, formatToken } from '@/lib/utils/formatting';
 import type { Position } from '@/types/position';
 import type { TemplateParams } from '@/types/sequencer';
+import { money } from '../positions/describe';
 import { HealthFactor } from '../ui/HealthFactor';
 import { Modal } from '../ui/Modal';
+import { Spinner } from '../ui/Spinner';
 import { WarningBanner } from '../ui/WarningBanner';
 
 interface LoopModalProps {
@@ -80,16 +82,16 @@ export function LoopModal({ isOpen, onClose, position, collateralPosition }: Loo
     ? SUPPORTED_TOKENS[collateralPosition.asset]?.decimals
     : undefined;
 
-  const marketLabel = `${getProtocolDisplayName(position.protocol)} · ${getChainDisplayName(position.chain)}`;
+  const market = `${getProtocolDisplayName(position.protocol)}, ${getChainDisplayName(position.chain)}`;
 
   let blockedReason: string | null = null;
   if (!collateralPosition) {
-    blockedReason = `No supply position was found on ${marketLabel} to unwind this debt against.`;
+    blockedReason = `No supply was found on ${market} to unwind this debt against.`;
   } else if (!hasRiskInputs) {
     blockedReason =
-      'This position is missing the health-factor data needed to size safe repay/withdraw cycles.';
+      'Verdant could not read the health factor and value it needs to size safe repay and withdraw cycles.';
   } else if (debtDecimals === undefined || collateralDecimals === undefined) {
-    blockedReason = `Verdant has no token metadata for ${debtDecimals === undefined ? position.asset : collateralPosition.asset} yet, so it cannot size the on-chain amounts.`;
+    blockedReason = `Verdant has no token metadata for ${debtDecimals === undefined ? position.asset : collateralPosition.asset} yet, so it cannot size the amounts.`;
   }
 
   // Reset the cycle count and any stale error each time the modal is opened.
@@ -154,19 +156,26 @@ export function LoopModal({ isOpen, onClose, position, collateralPosition }: Loo
     }
   };
 
+  const plural = (n: number) => `${n} ${n === 1 ? 'cycle' : 'cycles'}`;
+
+  // The error sits by the button that caused it, which the body can scroll away from.
   const footer = (
-    <div className="flex items-center justify-end gap-3">
-      <button type="button" onClick={onClose} disabled={isExecuting} className="btn btn-quiet">
-        Cancel
-      </button>
-      <button
-        type="button"
-        onClick={handleExecuteDeleverage}
-        disabled={isExecuting || blockedReason !== null}
-        className="btn btn-primary"
-      >
-        {isExecuting ? 'Building plan…' : 'Review unwind plan →'}
-      </button>
+    <div className="space-y-4">
+      {error && <WarningBanner message={error} variant="error" />}
+      <div className="flex items-center justify-end gap-3">
+        <button type="button" onClick={onClose} disabled={isExecuting} className="btn btn-quiet">
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={handleExecuteDeleverage}
+          disabled={isExecuting || blockedReason !== null}
+          className="btn btn-primary"
+        >
+          {isExecuting && <Spinner size="sm" />}
+          {isExecuting ? 'Building plan' : 'Review unwind plan'}
+        </button>
+      </div>
     </div>
   );
 
@@ -174,109 +183,99 @@ export function LoopModal({ isOpen, onClose, position, collateralPosition }: Loo
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      subtitle="De-leverage"
-      title="Unwind borrow position"
+      title="De-leverage"
+      subtitle={`${position.asset} borrowed from ${market}`}
       size="md"
       footer={footer}
     >
-      <div className="space-y-5">
-        {/* Position — straight from the position payload */}
-        <section>
-          <h3 className="mb-2 text-sm font-bold text-lichen-soft">Position</h3>
-          <div className="space-y-2 rounded-xl border border-floor-step bg-floor-bank/40 p-4 text-sm">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-lichen-soft">Debt</span>
-              <span className="font-semibold text-primrose">
-                {formatToken(position.amount)} {position.asset} (
-                {formatPercent(position.borrowApy ?? position.currentApy)} APY)
-              </span>
-            </div>
-
-            {collateralPosition && (
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-lichen-soft">Collateral</span>
-                <span className="font-medium text-lichen">
-                  {formatToken(collateralPosition.amount)} {collateralPosition.asset} (
-                  {formatUsd(collateralPosition.amountUsd)})
-                </span>
-              </div>
-            )}
-
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-lichen-soft">Market</span>
-              <span className="font-medium text-lichen">{marketLabel}</span>
-            </div>
-
-            {typeof healthFactor === 'number' && (
-              <div className="flex items-center justify-between gap-3 border-t border-floor-step/60 pt-2">
-                <span className="text-lichen-soft">Health Factor</span>
-                <HealthFactor value={healthFactor} showLabel={false} />
-              </div>
-            )}
-          </div>
-        </section>
-
-        {/* Unwind settings */}
-        <section>
-          <h3 className="mb-2 text-sm font-bold text-lichen-soft">Unwind settings</h3>
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-3">
-              <label htmlFor="loop-cycles" className="text-sm text-lichen">
-                Repay / withdraw cycles
-              </label>
-              <select
-                id="loop-cycles"
-                value={effectiveCycles}
-                onChange={(e) => setCycles(parseInt(e.target.value, 10))}
-                disabled={blockedReason !== null}
-                className="rounded-lg border border-floor-step bg-floor-wet px-3 py-1.5 text-sm text-lichen focus:border-lichen focus:outline-none disabled:opacity-50"
-              >
-                {cycleOptions.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {liquidationThreshold !== null && (
-              <p className="text-sm text-lichen-soft">
-                {minCycles === 1
-                  ? `One cycle already clears this position without the health factor dropping below ${SAFE_TARGET_HF}.`
-                  : `At least ${minCycles} cycles are needed to keep the health factor above ${SAFE_TARGET_HF} at every step, so lower counts are not offered.`}
-              </p>
-            )}
-          </div>
-        </section>
-
-        {/* After unwind — equity released, derived from the two positions */}
-        {collateralPosition && (
-          <section className="space-y-2 rounded-xl border border-lichen/20 bg-floor-bank/40 p-4 text-sm">
-            <h3 className="text-sm font-bold text-lichen">After unwind</h3>
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-lichen-soft">Freed collateral</span>
-              <span className="font-semibold text-lichen">
-                ~{formatToken(freedCollateralAmount)} {collateralPosition.asset} (~
-                {formatUsd(freedCollateralUsd)})
-              </span>
-            </div>
-            <p className="text-sm leading-relaxed text-lichen-soft">
-              The sequence repays the full {formatToken(position.amount)} {position.asset} debt in
-              equal shares across {effectiveCycles} {effectiveCycles === 1 ? 'cycle' : 'cycles'} and
-              withdraws the collateral behind it, so what is left over is the position&apos;s equity
-              at today&apos;s prices.
-            </p>
-          </section>
-        )}
-
-        <p className="text-sm leading-relaxed text-lichen-soft">
-          Every step is simulated and itemized — gas, bridge, and yield impact — on the next screen,
-          before you sign anything.
-        </p>
-
+      <div className="space-y-7 pt-1">
         {blockedReason && <WarningBanner message={blockedReason} />}
 
-        {error && <WarningBanner message={error} variant="error" />}
+        <div>
+          <dl className="flex flex-wrap gap-x-10 gap-y-5">
+            <Amount label="You repay" owed>
+              {formatToken(position.amount)} {position.asset}
+            </Amount>
+            {collateralPosition && (
+              <Amount label="You keep, about">
+                {formatToken(freedCollateralAmount)} {collateralPosition.asset}
+              </Amount>
+            )}
+          </dl>
+          <p className="mt-4 text-[15px] text-lichen-soft">
+            The debt costs {formatPercent(position.borrowApy ?? position.currentApy)} a year
+            {collateralPosition && (
+              <>
+                {' '}
+                and is backed by {formatToken(collateralPosition.amount)} {collateralPosition.asset}
+                , worth {money(collateralPosition.amountUsd)}. What you keep is the difference,{' '}
+                {money(freedCollateralUsd)} at today&apos;s prices
+              </>
+            )}
+            .
+          </p>
+        </div>
+
+        {typeof healthFactor === 'number' && (
+          <div className="flex items-center justify-between gap-4">
+            <p className="text-[15px] font-medium">Health factor now</p>
+            <HealthFactor value={healthFactor} showLabel={false} />
+          </div>
+        )}
+
+        <div>
+          <label htmlFor="loop-cycles" className="field-label">
+            Repay and withdraw in
+          </label>
+          <select
+            id="loop-cycles"
+            value={effectiveCycles}
+            onChange={(e) => setCycles(Number.parseInt(e.target.value, 10))}
+            disabled={blockedReason !== null}
+            aria-describedby="loop-cycles-why"
+            className="field-input sm:w-48"
+          >
+            {cycleOptions.map((c) => (
+              <option key={c} value={c}>
+                {plural(c)}
+              </option>
+            ))}
+          </select>
+          <p id="loop-cycles-why" className="mt-2 text-[15px] text-lichen-soft">
+            {effectiveCycles > 1 &&
+              `Each cycle repays ${formatToken(position.amount / effectiveCycles)} ${position.asset}. `}
+            {liquidationThreshold !== null &&
+              (minCycles === 1
+                ? `One cycle is enough to keep the health factor above ${SAFE_TARGET_HF}.`
+                : `At least ${minCycles} cycles are needed to keep the health factor above ${SAFE_TARGET_HF} at every step, so fewer are not offered.`)}
+          </p>
+        </div>
+
+        <p className="text-[15px] text-lichen-soft">
+          The next screen simulates every step and itemizes its cost before you sign anything.
+        </p>
       </div>
     </Modal>
+  );
+}
+
+function Amount({
+  label,
+  owed = false,
+  children,
+}: {
+  label: string;
+  owed?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[15px] text-lichen-soft">{label}</dt>
+      <dd
+        className={`font-display text-[32px] font-black leading-tight ${owed ? 'text-primrose' : ''}`}
+      >
+        {children}
+      </dd>
+    </div>
   );
 }
