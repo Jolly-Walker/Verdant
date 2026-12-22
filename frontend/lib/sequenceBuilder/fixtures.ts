@@ -1,5 +1,6 @@
 import type { Position } from '@/types/position';
 import type { BridgeId } from '@/types/shared';
+import type { DepositDestination } from './types';
 
 export const DEMO_BRIDGE_QUOTES: Record<
   string,
@@ -18,6 +19,9 @@ export const DEMO_BRIDGE_QUOTES: Record<
     { bridgeId: 'layerzero', label: 'LayerZero CCTP', feeUsd: 2.9, timeSeconds: 180 },
   ],
 };
+
+/** Flat gas estimate per transaction, shared by the builder summary and the demo receipt. */
+export const SAMPLE_GAS_PER_STEP_USD = 1.3;
 
 export function estimateDemoSwapFee(amountUsd: number): number {
   return Math.min(amountUsd * 0.0004, 20);
@@ -47,4 +51,14 @@ export function estimateDemoTokenPrice(symbol: string, positions: Position[]): n
     priced.find((p) => p.asset === symbol) ??
     (ETH_SYMBOLS.includes(symbol) ? priced.find((p) => ETH_SYMBOLS.includes(p.asset)) : undefined);
   return held?.priceUsd ?? SAMPLE_TOKEN_PRICES[symbol] ?? null;
+}
+
+/**
+ * A destination's name without the trailing token ("Aave V3 — USDC" -> "Aave V3").
+ * Step labels name the token already, and the demo receipt finds the market a
+ * step deposits into by this name.
+ */
+export function depositTargetName({ displayName, token }: DepositDestination): string {
+  const suffix = ` — ${token}`;
+  return displayName.endsWith(suffix) ? displayName.slice(0, -suffix.length) : displayName;
 }

@@ -69,7 +69,7 @@ function DashboardView() {
 
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
         {process.env.NEXT_PUBLIC_DEMO_MODE === 'true' && (
-          <div className="mb-6 flex items-center gap-2 rounded-lg border border-verdant-moss/25 bg-verdant-surface-accent px-4 py-3 text-sm text-verdant-text-muted">
+          <div className="mb-6 rounded-lg border border-verdant-moss/25 bg-verdant-surface-accent px-4 py-3 text-sm text-verdant-text-muted">
             <span className="font-semibold text-verdant-moss">Demo Mode</span>
             {' — '}Positions and transactions are simulated. No wallet connected, no real funds.
           </div>

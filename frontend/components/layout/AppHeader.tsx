@@ -6,30 +6,33 @@ import { useState } from 'react';
 import { XIcon } from '@/components/ui/XIcon';
 import { ConnectButton } from '@/components/wallet/ConnectButton';
 import { useWallet } from '@/hooks/useWallet';
+import { isDemoMode } from '@/lib/demo/wallet';
 
 const NAV_LINKS = [
   { href: '/dashboard', label: 'Positions' },
+  { href: '/sequence', label: 'Sequences' },
   { href: '/harvest', label: 'Harvest' },
 ];
 
 /**
  * Shared sticky app header. Desktop: wordmark + inline nav + actions.
- * Mobile: condensed bar with a disclosure panel (two nav items don't
+ * Mobile: condensed bar with a disclosure panel (three nav items don't
  * warrant a drawer). Pass `onSequence` to show the primary CTA.
  */
 export function AppHeader({ onSequence }: { onSequence?: () => void }) {
-  const { disconnect } = useWallet();
+  const { isConnected, disconnect } = useWallet();
+  const canDisconnect = isConnected && !isDemoMode();
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
 
   const navLink = (href: string, label: string, mobile = false) => {
-    const isCurrent = pathname === href;
+    const isCurrent = pathname === href || pathname.startsWith(`${href}/`);
     const base = mobile ? 'flex min-h-[44px] items-center px-1 text-base' : 'text-sm px-1 py-2';
     return (
       <Link
         key={href}
         href={href}
-        aria-current={isCurrent ? 'page' : undefined}
+        aria-current={isCurrent ? (pathname === href ? 'page' : 'true') : undefined}
         onClick={() => setMenuOpen(false)}
         className={`${base} font-medium transition-colors ${
           isCurrent
@@ -62,9 +65,11 @@ export function AppHeader({ onSequence }: { onSequence?: () => void }) {
             </button>
           )}
           <ConnectButton />
-          <button type="button" onClick={() => disconnect()} className="btn btn-ghost btn-sm">
-            Disconnect
-          </button>
+          {canDisconnect && (
+            <button type="button" onClick={() => disconnect()} className="btn btn-ghost btn-sm">
+              Disconnect
+            </button>
+          )}
         </div>
 
         {/* Mobile actions: primary CTA stays visible; the rest folds away */}
@@ -105,16 +110,18 @@ export function AppHeader({ onSequence }: { onSequence?: () => void }) {
           </nav>
           <div className="mt-3 flex flex-col gap-3 border-t border-verdant-rule/70 pt-4">
             <ConnectButton />
-            <button
-              type="button"
-              onClick={() => {
-                setMenuOpen(false);
-                disconnect();
-              }}
-              className="btn btn-ghost min-h-[44px] justify-start px-1"
-            >
-              Disconnect
-            </button>
+            {canDisconnect && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  disconnect();
+                }}
+                className="btn btn-ghost min-h-[44px] justify-start px-1"
+              >
+                Disconnect
+              </button>
+            )}
           </div>
         </div>
       )}

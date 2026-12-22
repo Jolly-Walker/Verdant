@@ -1,26 +1,13 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
+import { usePositions } from '@/hooks/usePositions';
+import { readHeldLoan } from '@/lib/sequencer/loanSafety';
 import { computeOptimalCycles } from '@/lib/sequencer/templates/deleverageAave';
+import type { TemplateParamValues } from '@/lib/validation/templateParams';
 import type { TemplateId, TemplateParams } from '@/types/sequencer';
 import type { ChainId, ProtocolId } from '@/types/shared';
-
-/** Every field the shared template-parameter form can edit. */
-export interface TemplateParamValues {
-  asset: string;
-  borrowAsset: string;
-  collateralAsset: string;
-  amount: string;
-  collateralAmount: string;
-  healthFactor: number;
-  cycles: number;
-  fromChain: ChainId;
-  toChain: ChainId;
-  fromProtocol: ProtocolId;
-  toProtocol: ProtocolId;
-  ptAddress: string;
-}
 
 /** Typed single-field setter handed to `TemplateParamsForm`. */
 export type SetTemplateParam = <K extends keyof TemplateParamValues>(
@@ -28,16 +15,14 @@ export type SetTemplateParam = <K extends keyof TemplateParamValues>(
   value: TemplateParamValues[K],
 ) => void;
 
-const DEFAULT_HEALTH_FACTOR = 2.5;
 const DEFAULT_CYCLES = 2;
 
 const DEFAULTS: TemplateParamValues = {
   asset: 'USDC',
   borrowAsset: 'USDC',
-  collateralAsset: 'ETH',
+  collateralAsset: 'WETH',
   amount: '100',
   collateralAmount: '1',
-  healthFactor: DEFAULT_HEALTH_FACTOR,
   cycles: DEFAULT_CYCLES,
   fromChain: 'ethereum',
   toChain: 'arbitrum',
@@ -59,6 +44,31 @@ const DEFAULTS: TemplateParamValues = {
  */
 export function useTemplateParams() {
   const [values, setValues] = useState<TemplateParamValues>(DEFAULTS);
+  const { positions, isLoading } = usePositions();
+
+  /**
+   * The held loan the form names: the source of every health factor it shows or
+   * submits. `null` while the positions load.
+   */
+  const loan = useMemo(
+    () =>
+      isLoading
+        ? null
+        : readHeldLoan(positions, {
+            protocol: values.fromProtocol,
+            chain: values.fromChain,
+            borrowAsset: values.borrowAsset,
+            collateralAsset: values.collateralAsset,
+          }),
+    [
+      isLoading,
+      positions,
+      values.fromProtocol,
+      values.fromChain,
+      values.borrowAsset,
+      values.collateralAsset,
+    ],
+  );
 
   const setValue = useCallback<SetTemplateParam>((key, value) => {
     setValues((prev) => ({ ...prev, [key]: value }));
@@ -84,10 +94,6 @@ export function useTemplateParams() {
       if (raw.collateralAsset) next.collateralAsset = raw.collateralAsset;
       if (raw.collateralAmount) next.collateralAmount = raw.collateralAmount;
 
-      if (raw.healthFactor) {
-        next.healthFactor = parseFloat(raw.healthFactor) || DEFAULT_HEALTH_FACTOR;
-      }
-
       const resolvedTemplate = template ?? undefined;
 
       if (raw.cycles) {
@@ -103,7 +109,7 @@ export function useTemplateParams() {
           const debtUsd = parseFloat(raw.totalDebtUsd);
           const collUsd = parseFloat(raw.totalCollateralUsd);
           if (debtUsd > 0 && collUsd > 0) {
-            const lt = (next.healthFactor * debtUsd) / collUsd;
+            const lt = (parseFloat(raw.healthFactor ?? '') * debtUsd) / collUsd;
             next.cycles = computeOptimalCycles(debtUsd, collUsd, lt);
           }
         }
@@ -123,7 +129,6 @@ export function useTemplateParams() {
         collateralAsset,
         amount,
         collateralAmount,
-        healthFactor,
         cycles,
         fromChain,
         toChain,
@@ -171,7 +176,9 @@ export function useTemplateParams() {
           collateralAsset,
           totalDebt: amount,
           totalCollateral: collateralAmount,
-          initialHealthFactor: healthFactor,
+          // Validation blocks submit while this is unknown.
+          initialHealthFactor:
+            loan?.sliceHealthFactor(Number(amount), Number(collateralAmount)) ?? 0,
           cycles,
           protocol: fromProtocol,
           chain: fromChain,
@@ -179,14 +186,17 @@ export function useTemplateParams() {
       }
 
       if (templateId === 'exitPendle') {
-        const ptAsset = asset === 'ETH' ? 'PT-eETH' : 'PT-USDC';
+        // A Pendle position links here with the PT itself; the select offers underlyings.
+        const isPt = asset.startsWith('PT-');
+        const underlyingAsset = isPt ? asset.slice('PT-'.length) : asset;
+        const ptAsset = isPt ? asset : asset === 'ETH' ? 'PT-eETH' : 'PT-USDC';
         const dynamicPtAddress = SUPPORTED_TOKENS[ptAsset]?.addresses[fromChain] || '';
 
         return {
           ptAsset,
           ptAddress: ptAddress || dynamicPtAddress,
           amount,
-          underlyingAsset: asset,
+          underlyingAsset,
           fromChain,
           toChain,
           toProtocol,
@@ -195,8 +205,8 @@ export function useTemplateParams() {
 
       return {};
     },
-    [values],
+    [values, loan],
   );
 
-  return { values, setValue, hydrate, buildParams };
+  return { values, setValue, hydrate, buildParams, loan };
 }

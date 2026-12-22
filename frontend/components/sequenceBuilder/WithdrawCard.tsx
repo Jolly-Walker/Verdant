@@ -1,17 +1,28 @@
 'use client';
 
+import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
 import type { TokenState } from '@/lib/sequenceBuilder/types';
+import { getChainDisplayName } from '@/lib/utils/chains';
 import { formatToken, formatUsd } from '@/lib/utils/formatting';
+import type { Position } from '@/types/position';
 
 interface WithdrawCardProps {
   tokenIn: TokenState;
+  /** The held position being exited, when the token comes from one. */
+  position?: Position;
   isActive: boolean;
   onConfirm: (tokenOut: TokenState) => void;
   onFocus: () => void;
 }
 
-export function WithdrawCard({ tokenIn, isActive, onConfirm, onFocus }: WithdrawCardProps) {
-  const protocolLabel = tokenIn.sourcePositionId ? 'Aave' : 'Protocol';
+export function WithdrawCard({
+  tokenIn,
+  position,
+  isActive,
+  onConfirm,
+  onFocus,
+}: WithdrawCardProps) {
+  const protocolLabel = position ? getProtocolDisplayName(position.protocol) : 'Protocol';
 
   const handleConfirm = () => {
     onConfirm({
@@ -36,8 +47,8 @@ export function WithdrawCard({ tokenIn, isActive, onConfirm, onFocus }: Withdraw
           <div className="font-semibold text-verdant-text-primary text-sm leading-snug">
             {protocolLabel} {tokenIn.token}
           </div>
-          <div className="text-xs text-verdant-text-muted mt-1 capitalize font-mono">
-            {tokenIn.chain}
+          <div className="text-xs text-verdant-text-muted mt-1 font-mono">
+            {getChainDisplayName(tokenIn.chain)}
           </div>
         </div>
         <div className="mt-4 pt-2 border-t border-verdant-rule font-mono text-xs text-verdant-text-primary font-bold">
@@ -60,8 +71,8 @@ export function WithdrawCard({ tokenIn, isActive, onConfirm, onFocus }: Withdraw
           </div>
           <div>
             Chain:{' '}
-            <span className="font-medium text-verdant-text-primary capitalize">
-              {tokenIn.chain}
+            <span className="font-medium text-verdant-text-primary">
+              {getChainDisplayName(tokenIn.chain)}
             </span>
           </div>
           <div>

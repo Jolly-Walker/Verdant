@@ -178,6 +178,7 @@ export function SidePanel({
             {step.kind === 'withdraw' && (
               <WithdrawCard
                 tokenIn={step.tokenIn}
+                position={userPositions.find((p) => p.id === step.sourcePositionId)}
                 isActive
                 onConfirm={onWithdrawConfirm}
                 onFocus={focusSelf}

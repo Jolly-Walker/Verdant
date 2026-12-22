@@ -4,11 +4,24 @@ import { HealthFactor } from '@/components/ui/HealthFactor';
 import { DEFAULT_MIN_USD_THRESHOLD } from '@/constants/settings';
 import { useHarvest } from '@/hooks/useHarvest';
 import { usePositions } from '@/hooks/usePositions';
+import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
 import { formatPercent, formatToken, formatUsd } from '@/lib/utils/formatting';
 import type { Position } from '@/types/position';
 import type { TemplateId } from '@/types/sequencer';
+import type { PositionType } from '@/types/shared';
 import { Tooltip } from '../ui/Tooltip';
 import { TokenIcon } from './TokenIcon';
+
+const POSITION_TYPE_LABELS: Record<PositionType, string> = {
+  wallet: 'Wallet',
+  supply: 'Supply',
+  borrow: 'Borrow',
+  lp: 'Liquidity pool',
+  stake: 'Staked',
+  farm: 'Farm',
+  'pendle-pt': 'Principal token',
+  'pendle-yt': 'Yield token',
+};
 
 interface PositionCardProps {
   position: Position;
@@ -253,8 +266,10 @@ export function PositionCard({
           <span className="font-semibold text-verdant-text-primary text-sm">{position.asset}</span>
           {typeTag}
         </div>
-        <span className="text-xs text-verdant-text-muted capitalize block mt-0.5">
-          {isWallet ? 'Available Balance' : `${position.protocol} • ${position.positionType}`}
+        <span className="text-xs text-verdant-text-muted block mt-0.5">
+          {isWallet
+            ? 'Available Balance'
+            : `${getProtocolDisplayName(position.protocol)} • ${POSITION_TYPE_LABELS[position.positionType]}`}
         </span>
       </div>
     </div>

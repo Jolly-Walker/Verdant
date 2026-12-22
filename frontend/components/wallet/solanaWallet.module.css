@@ -1,0 +1,60 @@
+/* Field Ledger theme for the Solana wallet adapter. The package ignores the
+   `className` passed to its button, so it is restyled through a parent class,
+   which also outranks the package stylesheet whatever order the two load in. */
+
+.button :global(.wallet-adapter-button) {
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid theme("colors.verdant.rule.DEFAULT");
+  border-radius: 0.5rem;
+  background-color: theme("colors.verdant.surface.DEFAULT");
+  color: theme("colors.verdant.text.primary");
+  font-family: inherit;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  white-space: nowrap;
+}
+.button :global(.wallet-adapter-button):not([disabled]):hover {
+  border-color: theme("colors.verdant.moss.DEFAULT");
+  background-color: theme("colors.verdant.surface.DEFAULT");
+}
+.button :global(.wallet-adapter-button):not([disabled]):focus-visible,
+.modal :global(.wallet-adapter-button):not([disabled]):focus-visible {
+  outline-color: theme("colors.verdant.moss.DEFAULT");
+}
+
+.button :global(.wallet-adapter-dropdown-list) {
+  border: 1px solid theme("colors.verdant.rule.DEFAULT");
+  background: theme("colors.verdant.surface.DEFAULT");
+  box-shadow: theme("boxShadow.organic-lg");
+  font-family: inherit;
+}
+.button :global(.wallet-adapter-dropdown-list-item) {
+  color: theme("colors.verdant.text.primary");
+}
+.button :global(.wallet-adapter-dropdown-list-item):not([disabled]):hover {
+  background-color: theme("colors.verdant.paper.DEFAULT");
+}
+
+.modal :global(.wallet-adapter-modal-wrapper) {
+  border: 1px solid theme("colors.verdant.rule.DEFAULT");
+  background: theme("colors.verdant.surface.DEFAULT");
+  box-shadow: theme("boxShadow.organic-xl");
+  font-family: inherit;
+}
+.modal :global(.wallet-adapter-modal-title) {
+  color: theme("colors.verdant.pine.DEFAULT");
+}
+.modal :global(.wallet-adapter-button),
+.modal :global(.wallet-adapter-modal-list-more) {
+  color: theme("colors.verdant.text.primary");
+  font-family: inherit;
+}
+.modal :global(.wallet-adapter-button):not([disabled]):hover,
+.modal :global(.wallet-adapter-modal-button-close) {
+  background-color: theme("colors.verdant.paper.DEFAULT");
+}
+.modal :global(.wallet-adapter-modal-list-more) svg,
+.modal :global(.wallet-adapter-modal-button-close):hover svg {
+  fill: theme("colors.verdant.text.primary");
+}

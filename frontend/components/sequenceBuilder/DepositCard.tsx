@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useDestinations } from '@/hooks/useDestinations';
 import type { DepositDestination, TokenState } from '@/lib/sequenceBuilder/types';
+import { getChainDisplayName } from '@/lib/utils/chains';
 import { formatPercent } from '@/lib/utils/formatting';
 
 interface DepositCardProps {
@@ -50,8 +51,8 @@ export function DepositCard({
           <div className="font-semibold text-verdant-text-primary text-sm leading-snug">
             {selectedDestination.displayName}
           </div>
-          <div className="text-xs text-verdant-text-muted mt-1 capitalize">
-            {selectedDestination.chain} ·{' '}
+          <div className="text-xs text-verdant-text-muted mt-1">
+            {getChainDisplayName(selectedDestination.chain)} ·{' '}
             <span className="font-mono font-semibold text-verdant-profit">
               {formatPercent(selectedDestination.apy)}
             </span>
@@ -137,7 +138,9 @@ export function DepositCard({
 
                   {/* APY row */}
                   <div className="flex items-center justify-between mt-1 text-[10px]">
-                    <span className="text-verdant-text-muted capitalize">{dest.chain}</span>
+                    <span className="text-verdant-text-muted">
+                      {getChainDisplayName(dest.chain)}
+                    </span>
                     <div className="flex items-center gap-1.5">
                       {dest.apyMean30d != null && (
                         <span className="text-verdant-text-muted font-mono">
@@ -170,7 +173,9 @@ export function DepositCard({
 
           {!isLoading && !error && destinations.length === 0 && (
             <div className="text-xs text-verdant-text-muted text-center py-6">
-              No supported destinations for {tokenIn.token} on {tokenIn.chain}.
+              No supported destinations for {tokenIn.token} on {getChainDisplayName(tokenIn.chain)}.
+              {tokenIn.token === 'ETH' &&
+                ' Lending markets take WETH, so add a swap to WETH first.'}
             </div>
           )}
         </div>

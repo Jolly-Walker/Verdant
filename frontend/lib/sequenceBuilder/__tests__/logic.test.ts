@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { builderStepsToSequencePlan, computeTokenDelta, getEligibleActions } from '../logic';
+import { demoPlanCost } from '@/lib/demo/cost';
+import type { ChainId } from '@/types/shared';
+import {
+  builderStepsToSequencePlan,
+  computeTokenDelta,
+  estimateGasUsd,
+  getEligibleActions,
+} from '../logic';
 import type { BuilderStep, DepositDestination, TokenState } from '../types';
 import { mockPositions } from './fixtures';
 
@@ -106,6 +113,45 @@ describe('Sequence Builder Logic', () => {
     });
   });
 
+  describe('estimateGasUsd', () => {
+    const usdc = (chain: ChainId): TokenState => ({
+      token: 'USDC',
+      chain,
+      amount: 500,
+      amountUsd: 500,
+    });
+    const source: BuilderStep = { kind: 'source', tokenOut: usdc('arbitrum') };
+    const repayAndWithdraw: BuilderStep = {
+      kind: 'repayAndWithdraw',
+      tokenIn: usdc('arbitrum'),
+      targetPositionId: 'aave-borrow-usdc-arb',
+      tokenOut: usdc('arbitrum'),
+    };
+    const bridge: BuilderStep = {
+      kind: 'bridge',
+      tokenIn: usdc('arbitrum'),
+      toChain: 'base',
+      bridgeId: 'across',
+      feeUsd: 0.9,
+      tokenOut: usdc('base'),
+    };
+
+    it.each<[string, BuilderStep[], number]>([
+      ['charges both transactions of a repay and withdraw', [source, repayAndWithdraw], 2.6],
+      ['charges no gas for a bridge', [source, bridge], 0],
+    ])('%s', (_, steps, expected) => {
+      expect(estimateGasUsd(steps)).toBeCloseTo(expected);
+    });
+
+    it('quotes the same total in the builder as on the demo receipt', () => {
+      const steps = [source, repayAndWithdraw, bridge];
+      const receipt = demoPlanCost(builderStepsToSequencePlan(steps, '0xwallet', mockPositions));
+      expect(computeTokenDelta(steps).totalFeeUsd + estimateGasUsd(steps)).toBeCloseTo(
+        receipt.totalCostUsd,
+      );
+    });
+  });
+
   describe('builderStepsToSequencePlan', () => {
     it('should map builder steps to a full sequence plan with dependencies', () => {
       const steps: BuilderStep[] = [
@@ -148,12 +194,12 @@ describe('Sequence Builder Logic', () => {
       expect(plan.walletAddress).toBe('0xwallet');
       expect(plan.templateId).toBe('custom');
       expect(plan.positionSizeUsd).toBe(1000);
-      expect(plan.description).toBe('Custom sequence: bridge → swap → deposit');
+      expect(plan.description).toBe('Bridge, swap, and deposit USDC');
       expect(plan.steps).toHaveLength(3);
 
       expect(plan.steps[0]).toEqual({
         id: 'bridge-1',
-        label: 'Bridge USDC from arbitrum to base via across',
+        label: 'Bridge USDC from Arbitrum One to Base via Across',
         chain: 'arbitrum',
         pluginId: 'across',
         dependsOn: [],
@@ -170,7 +216,7 @@ describe('Sequence Builder Logic', () => {
 
       expect(plan.steps[1]).toEqual({
         id: 'swap-2',
-        label: 'Swap USDC for WETH on base via 1inch',
+        label: 'Swap USDC for WETH on Base via 1inch',
         chain: 'base',
         pluginId: '1inch',
         dependsOn: ['bridge-1'],
@@ -191,7 +237,7 @@ describe('Sequence Builder Logic', () => {
 
       expect(plan.steps[2]).toEqual({
         id: 'deposit-3',
-        label: 'Deposit WETH into Euler V2 — WETH',
+        label: 'Deposit WETH into Euler V2',
         chain: 'base',
         pluginId: 'euler',
         dependsOn: ['swap-2'],
@@ -240,7 +286,7 @@ describe('Sequence Builder Logic', () => {
 
       expect(plan.steps[0]).toEqual({
         id: 'repay-1',
-        label: 'Repay USDC debt on arbitrum',
+        label: 'Repay USDC debt to Aave V3 on Arbitrum One',
         chain: 'arbitrum',
         pluginId: 'aave',
         dependsOn: [],
@@ -259,7 +305,7 @@ describe('Sequence Builder Logic', () => {
       // 1000 collateral position — over-withdrawing would breach the HF guard.
       expect(plan.steps[1]).toEqual({
         id: 'withdraw-1',
-        label: 'Withdraw USDC from aave on arbitrum',
+        label: 'Withdraw USDC from Aave V3 on Arbitrum One',
         chain: 'arbitrum',
         pluginId: 'aave',
         dependsOn: ['repay-1'],
@@ -276,7 +322,7 @@ describe('Sequence Builder Logic', () => {
 
       expect(plan.steps[2]).toEqual({
         id: 'deposit-2',
-        label: 'Deposit USDC into Aave V3 — USDC',
+        label: 'Deposit USDC into Aave V3',
         chain: 'arbitrum',
         pluginId: 'aave',
         dependsOn: ['withdraw-1'],

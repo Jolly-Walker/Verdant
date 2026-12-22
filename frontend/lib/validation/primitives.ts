@@ -30,3 +30,8 @@ export const chainSchema = z.enum(ALL_CHAINS);
  * `outputAmount` once fed through `applySlippageFloor`.
  */
 export const slippagePercentSchema = z.number().finite().min(0).max(50);
+
+/** A token amount typed by the user, in token units: a plain decimal above zero. */
+export const positiveAmountSchema = z
+  .string()
+  .refine((v) => /^(\d+\.?\d*|\.\d+)$/.test(v) && Number(v) > 0, 'Enter an amount greater than 0.');

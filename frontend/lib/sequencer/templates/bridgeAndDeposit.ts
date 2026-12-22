@@ -1,7 +1,12 @@
+import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
+import { getChainDisplayName } from '@/lib/utils/chains';
 import type { BridgeAndDepositParams, SequencePlan } from '@/types/sequencer';
 
 export function buildBridgeAndDepositPlan(params: BridgeAndDepositParams): SequencePlan {
   const isSameChain = params.fromChain === params.toChain;
+  const fromChain = getChainDisplayName(params.fromChain);
+  const toChain = getChainDisplayName(params.toChain);
+  const depositLabel = `Deposit ${params.asset} into ${getProtocolDisplayName(params.toProtocol)} on ${toChain}`;
 
   const plan: SequencePlan = {
     id: crypto.randomUUID(),
@@ -11,15 +16,15 @@ export function buildBridgeAndDepositPlan(params: BridgeAndDepositParams): Seque
     totalCostUsd: 0,
     positionSizeUsd: params.amountUsd,
     description: isSameChain
-      ? `Deposit ${params.asset} into ${params.toProtocol} on ${params.toChain}`
-      : `Bridge and deposit ${params.asset} from ${params.fromChain} to ${params.toChain}`,
+      ? depositLabel
+      : `Bridge and deposit ${params.asset} from ${fromChain} to ${toChain}`,
     steps: [],
   };
 
   if (isSameChain) {
     plan.steps.push({
       id: 'deposit',
-      label: `Deposit ${params.asset} into ${params.toProtocol} on ${params.toChain}`,
+      label: depositLabel,
       chain: params.toChain,
       pluginId: params.toProtocol,
       dependsOn: [],
@@ -36,7 +41,7 @@ export function buildBridgeAndDepositPlan(params: BridgeAndDepositParams): Seque
   } else {
     plan.steps.push({
       id: 'bridge',
-      label: `Bridge ${params.asset} from ${params.fromChain} to ${params.toChain}`,
+      label: `Bridge ${params.asset} from ${fromChain} to ${toChain}`,
       chain: params.fromChain,
       pluginId: params.preferredBridgeId || 'across',
       dependsOn: [],
@@ -53,7 +58,7 @@ export function buildBridgeAndDepositPlan(params: BridgeAndDepositParams): Seque
 
     plan.steps.push({
       id: 'deposit',
-      label: `Deposit ${params.asset} into ${params.toProtocol} on ${params.toChain}`,
+      label: depositLabel,
       chain: params.toChain,
       pluginId: params.toProtocol,
       dependsOn: ['bridge'],

@@ -1,3 +1,4 @@
+import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
 import { formatAtomicToken } from '@/lib/utils/formatting';
 import type { DeleverageAaveParams, SequencePlan } from '@/types/sequencer';
 
@@ -42,7 +43,7 @@ export function buildDeleverageAavePlan(params: DeleverageAaveParams): SequenceP
     status: 'draft',
     totalCostUsd: 0,
     positionSizeUsd: params.totalDebtUsd,
-    description: `De-leverage ${params.collateralAsset}/${params.borrowAsset} loop on ${params.protocol}`,
+    description: `De-leverage ${params.collateralAsset}/${params.borrowAsset} loop on ${getProtocolDisplayName(params.protocol)}`,
     steps: [],
   };
 

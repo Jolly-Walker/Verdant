@@ -1,8 +1,9 @@
 'use client';
 
 import { canSubmit } from '@/lib/sequenceBuilder/canvas';
-import { computeTokenDelta } from '@/lib/sequenceBuilder/logic';
+import { computeTokenDelta, estimateGasUsd } from '@/lib/sequenceBuilder/logic';
 import type { BuilderStep } from '@/lib/sequenceBuilder/types';
+import { getChainDisplayName } from '@/lib/utils/chains';
 import { formatToken, formatUsd } from '@/lib/utils/formatting';
 
 interface SummaryBarProps {
@@ -15,18 +16,7 @@ interface SummaryBarProps {
 export function SummaryBar({ steps, onCancel, onExecute, isExecuting = false }: SummaryBarProps) {
   const isComplete = canSubmit(steps);
   const delta = computeTokenDelta(steps);
-
-  // Calculate gas fee: flat $1.30 per non-bridge transaction step
-  const gasStepCount = steps.filter(
-    (s) =>
-      s.kind === 'deposit' ||
-      s.kind === 'repay' ||
-      s.kind === 'withdraw' ||
-      s.kind === 'repayAndWithdraw' ||
-      s.kind === 'swap',
-  ).length;
-  const gasFee = gasStepCount * 1.3;
-
+  const gasFee = estimateGasUsd(steps);
   const totalFeeWithGas = delta.totalFeeUsd + gasFee;
 
   return (
@@ -39,11 +29,13 @@ export function SummaryBar({ steps, onCancel, onExecute, isExecuting = false }: 
           <div className="flex-1">
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="font-mono text-verdant-text-primary">
-                -{formatToken(delta.input.amount)} {delta.input.token} ({delta.input.chain})
+                -{formatToken(delta.input.amount)} {delta.input.token} (
+                {getChainDisplayName(delta.input.chain)})
               </span>
               <span className="text-verdant-text-muted">→</span>
               <span className="font-mono font-bold text-verdant-profit">
-                +{formatToken(delta.output.amount)} {delta.output.token} ({delta.output.chain})
+                +{formatToken(delta.output.amount)} {delta.output.token} (
+                {getChainDisplayName(delta.output.chain)})
               </span>
             </div>
 

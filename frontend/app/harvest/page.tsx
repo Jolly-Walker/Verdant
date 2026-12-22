@@ -153,7 +153,9 @@ function HarvestHistory({ address }: { address: string }) {
               <td className="py-3 pr-4">
                 <Badge variant="default">{PROTOCOL_LABELS[rec.protocol] ?? rec.protocol}</Badge>
               </td>
-              <td className="py-3 pr-4 text-verdant-text-muted capitalize">{rec.chain}</td>
+              <td className="py-3 pr-4 text-verdant-text-muted">
+                {CHAIN_LABELS[rec.chain] ?? rec.chain}
+              </td>
               <td className="py-3 pr-4 text-verdant-text-primary">{rec.reward_token ?? '—'}</td>
               <td className="py-3 pr-4 text-right text-verdant-profit font-medium font-mono">
                 {rec.reward_amount_usd != null ? `$${rec.reward_amount_usd.toFixed(2)}` : '—'}

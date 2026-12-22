@@ -1,12 +1,23 @@
 'use client';
 
-import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
+import { BaseWalletMultiButton } from '@solana/wallet-adapter-react-ui';
 import '@solana/wallet-adapter-react-ui/styles.css';
+import styles from './solanaWallet.module.css';
+
+const LABELS = {
+  'change-wallet': 'Change wallet',
+  connecting: 'Connecting…',
+  'copy-address': 'Copy address',
+  copied: 'Copied',
+  disconnect: 'Disconnect',
+  'has-wallet': 'Connect Solana',
+  'no-wallet': 'Connect Solana',
+};
 
 export function SolanaConnectButton() {
   return (
-    <div className="solana-button-container">
-      <WalletMultiButton className="!bg-verdant-moss hover:!bg-verdant-moss-dark !rounded-md !h-10 !text-sm !font-semibold" />
+    <div className={styles.button}>
+      <BaseWalletMultiButton labels={LABELS} />
     </div>
   );
 }

@@ -12,7 +12,7 @@ import { usePositions } from '@/hooks/usePositions';
 import { useSequencer } from '@/hooks/useSequencer';
 import { useWallet } from '@/hooks/useWallet';
 import { DEMO_WALLET_ADDRESS } from '@/lib/demo/wallet';
-import { PROTOCOL_DISPLAY_MAP } from '@/lib/plugins/protocols/metadata';
+import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
 import {
   activeStep,
   appendStepOfKind,
@@ -267,7 +267,7 @@ function OpenSequenceBuilder({
       onClose={onClose}
       eyebrow={
         loan
-          ? `${PROTOCOL_DISPLAY_MAP[loan.protocol]?.displayName ?? loan.protocol} · ${getChainDisplayName(loan.chain)} · ${formatToken(loan.amount)} ${loan.asset} owed`
+          ? `${getProtocolDisplayName(loan.protocol)} · ${getChainDisplayName(loan.chain)} · ${formatToken(loan.amount)} ${loan.asset} owed`
           : 'Custom sequence'
       }
       title={loan ? `Repay ${loan.asset} loan` : 'Build a Sequence'}

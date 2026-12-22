@@ -203,6 +203,9 @@ body::before {
     border-color: theme("colors.verdant.moss.DEFAULT");
     outline: none;
   }
+  .field-input[aria-invalid="true"] {
+    border-color: theme("colors.verdant.loss.DEFAULT");
+  }
   .field-input:disabled {
     opacity: 0.5;
     cursor: not-allowed;

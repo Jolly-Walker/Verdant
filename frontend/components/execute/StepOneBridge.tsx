@@ -6,6 +6,7 @@ import { TxLink } from '@/components/ui/TxLink';
 import { WarningBanner } from '@/components/ui/WarningBanner';
 import { useBridges } from '@/hooks/useBridges';
 import { useWallet } from '@/hooks/useWallet';
+import { BRIDGE_DISPLAY_MAP } from '@/lib/plugins/bridges/metadata';
 import { getChainDisplayName } from '@/lib/utils/chains';
 import { formatAtomicToken } from '@/lib/utils/formatting';
 import type { SerializedUnsignedTx } from '@/types/sequencer';
@@ -198,7 +199,8 @@ export function StepOneBridge({
               <div className="text-center">
                 <Spinner size="md" className="mx-auto mb-3" />
                 <p className="text-sm text-verdant-text-primary">
-                  Bridging funds to {getChainDisplayName(toChain)} via {selectedQuote?.bridgeId}...
+                  Bridging funds to {getChainDisplayName(toChain)} via{' '}
+                  {selectedQuote && BRIDGE_DISPLAY_MAP[selectedQuote.bridgeId].displayName}...
                 </p>
                 {trackingUrl && (
                   <a

@@ -28,3 +28,8 @@ export const PROTOCOL_DISPLAY_MAP: Record<ProtocolId, ProtocolDisplayMetadata> =
     zerionIds: ['euler-v2'],
   },
 };
+
+/** Falls back to the id itself for a protocol without metadata (`wallet`, an unknown fetcher). */
+export function getProtocolDisplayName(protocol: ProtocolId): string {
+  return PROTOCOL_DISPLAY_MAP[protocol]?.displayName ?? protocol;
+}

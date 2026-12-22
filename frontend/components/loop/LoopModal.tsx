@@ -5,8 +5,9 @@ import { useEffect, useState } from 'react';
 import { parseUnits } from 'viem';
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
 import { useSequencer } from '@/hooks/useSequencer';
-import { PROTOCOL_DISPLAY_MAP } from '@/lib/plugins/protocols/metadata';
+import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
 import { computeOptimalCycles, SAFE_TARGET_HF } from '@/lib/sequencer/templates/deleverageAave';
+import { getChainDisplayName } from '@/lib/utils/chains';
 import { formatPercent, formatToken, formatUsd } from '@/lib/utils/formatting';
 import type { Position } from '@/types/position';
 import type { TemplateParams } from '@/types/sequencer';
@@ -79,11 +80,11 @@ export function LoopModal({ isOpen, onClose, position, collateralPosition }: Loo
     ? SUPPORTED_TOKENS[collateralPosition.asset]?.decimals
     : undefined;
 
-  const protocolLabel = PROTOCOL_DISPLAY_MAP[position.protocol]?.displayName ?? position.protocol;
+  const marketLabel = `${getProtocolDisplayName(position.protocol)} · ${getChainDisplayName(position.chain)}`;
 
   let blockedReason: string | null = null;
   if (!collateralPosition) {
-    blockedReason = `No supply position was found on ${protocolLabel} · ${position.chain} to unwind this debt against.`;
+    blockedReason = `No supply position was found on ${marketLabel} to unwind this debt against.`;
   } else if (!hasRiskInputs) {
     blockedReason =
       'This position is missing the health-factor data needed to size safe repay/withdraw cycles.';
@@ -205,9 +206,7 @@ export function LoopModal({ isOpen, onClose, position, collateralPosition }: Loo
 
             <div className="flex items-center justify-between gap-3">
               <span className="text-verdant-text-muted">Market</span>
-              <span className="font-medium text-verdant-text-primary capitalize">
-                {protocolLabel} · {position.chain}
-              </span>
+              <span className="font-medium text-verdant-text-primary">{marketLabel}</span>
             </div>
 
             {typeof healthFactor === 'number' && (

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { DEPOSIT_DESTINATIONS } from '@/lib/sequenceBuilder/destinations.mock';
+import { depositTargetName } from '@/lib/sequenceBuilder/fixtures';
 import type { SequencePlan, SequenceStep } from '@/types/sequencer';
 import { demoBridgeRoutes, demoPlanCost } from '../cost';
 
@@ -101,11 +103,32 @@ describe('demoPlanCost', () => {
     expect(cost.breakEvenDays).toBeCloseTo(2.6 / 12.82, 2);
   });
 
+  it('prices a withdraw at the APY of the held position, not of the market it names', () => {
+    const cost = demoPlanCost(
+      planOf(
+        protocolStep('withdraw', { label: 'Withdraw USDC from Aave V3 on Arbitrum One' }),
+        protocolStep('supply'),
+      ),
+    );
+    expect(cost.currentApyDecimal).toBe(0.042);
+  });
+
   it('uses the APY of the vault named in the step, not another vault of the protocol', () => {
     const cost = demoPlanCost(
       planOf(protocolStep('supply', { label: 'Deposit USDC into Morpho — USDC Core' })),
     );
     expect(cost.targetApyDecimal).toBe(0.062);
+  });
+
+  it('uses the APY of the market the builder deposits into for every sample destination', () => {
+    for (const destination of DEPOSIT_DESTINATIONS) {
+      const { protocol, chain, token: asset, apy } = destination;
+      const step = protocolStep('supply', {
+        label: `Deposit ${asset} into ${depositTargetName(destination)}`,
+        buildParams: { action: 'supply', protocol, chain, asset, amount: '1', userAddress: WALLET },
+      });
+      expect(demoPlanCost(planOf(step)).targetApyDecimal, destination.id).toBe(apy);
+    }
   });
 
   it('counts the yield a Pendle token earned before it was swapped away', () => {

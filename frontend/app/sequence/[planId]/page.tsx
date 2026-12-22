@@ -236,7 +236,7 @@ export default function SequenceExecutionPage({ params }: { params: { planId: st
           plan={plan}
           currentStepId={focusedStepId}
           onSign={executeStep}
-          onEdit={() => router.back()}
+          onEdit={() => router.push('/dashboard')}
           costResult={costResult}
           costLoading={costLoading}
           staleStepIds={staleStepIds}

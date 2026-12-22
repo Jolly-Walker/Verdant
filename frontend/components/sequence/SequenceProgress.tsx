@@ -116,13 +116,13 @@ export function SequenceProgress({
 
               <div className="min-w-0 flex-1 pt-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <h4
+                  <h3
                     className={`fl-serif text-[15px] ${
                       kind === 'pending' ? 'text-verdant-text-muted' : 'text-verdant-text-primary'
                     }`}
                   >
                     {step.label}
-                  </h4>
+                  </h3>
                   <span
                     className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide ${pill.cls}`}
                   >
