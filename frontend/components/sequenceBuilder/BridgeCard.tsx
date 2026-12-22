@@ -7,28 +7,27 @@ import type { TokenState } from '@/lib/sequenceBuilder/types';
 import { getChainDisplayName } from '@/lib/utils/chains';
 import { formatUsd } from '@/lib/utils/formatting';
 import { ALL_CHAINS, type BridgeId, type ChainId } from '@/types/shared';
+import { Option, Options } from './Option';
 
 interface BridgeCardProps {
   tokenIn: TokenState;
   selectedToChain?: ChainId;
   selectedBridgeId?: BridgeId;
-  selectedFeeUsd?: number;
-  isActive: boolean;
   onSelect: (toChain: ChainId, bridgeId: BridgeId, feeUsd: number, tokenOut: TokenState) => void;
   /** The form no longer matches the committed step, until `onSelect` commits it again. */
   onEdit: () => void;
-  onFocus: () => void;
+}
+
+function describeDuration(seconds: number): string {
+  return seconds < 60 ? `${seconds} seconds` : `${Math.round(seconds / 60)} minutes`;
 }
 
 export function BridgeCard({
   tokenIn,
   selectedToChain,
   selectedBridgeId,
-  selectedFeeUsd,
-  isActive,
   onSelect,
   onEdit,
-  onFocus,
 }: BridgeCardProps) {
   // Exclude current chain and solana (EVM only for now per spec)
   const availableChains = ALL_CHAINS.filter((c) => c !== tokenIn.chain && c !== 'solana');
@@ -41,7 +40,6 @@ export function BridgeCard({
 
   const quotes = DEMO_BRIDGE_QUOTES[toChain] || [];
 
-  // Handle chain change
   const handleChainChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const newChain = e.target.value as ChainId;
     setToChain(newChain);
@@ -49,7 +47,6 @@ export function BridgeCard({
     onEdit();
   };
 
-  // Handle bridge selection
   const handleBridgeClick = (q: (typeof quotes)[number]) => {
     setBridgeId(q.bridgeId);
 
@@ -67,95 +64,44 @@ export function BridgeCard({
     });
   };
 
-  const selectedQuote = quotes.find((q) => q.bridgeId === selectedBridgeId);
-
-  // Complete (read-only) view
-  if (!isActive && selectedToChain && selectedBridgeId) {
-    const displayQuote = selectedQuote || {
-      label: selectedBridgeId,
-      feeUsd: selectedFeeUsd || 0,
-      timeSeconds: 60,
-    };
-    return (
-      <button
-        type="button"
-        onClick={onFocus}
-        className="w-56 min-h-48 text-left bg-floor-bank/40 border border-floor-step rounded-xl p-4 cursor-pointer hover:border-lichen transition-all flex flex-col justify-between"
-      >
-        <div>
-          <div className="text-sm text-lichen-soft mb-2">Bridge</div>
-          <div className="font-semibold text-lichen text-sm leading-snug">
-            {getChainDisplayName(tokenIn.chain)} → {getChainDisplayName(selectedToChain)}
-          </div>
-          <div className="text-sm text-lichen-soft mt-1">
-            {displayQuote.label} ·{' '}
-            <span className="font-semibold text-lichen">{formatUsd(displayQuote.feeUsd)}</span>
-          </div>
-        </div>
-        <div className="mt-4 pt-2 border-t border-floor-step text-sm text-lichen-soft">
-          ~{displayQuote.timeSeconds}s transfer time
-        </div>
-      </button>
-    );
-  }
-
   return (
-    <div className="flex h-full w-full flex-col">
+    <div className="space-y-5">
       <div>
-        {/* Chain selector */}
-        <div className="mb-2">
-          <label htmlFor={toChainSelectId} className="field-label text-sm">
-            To Chain
-          </label>
-          <select
-            id={toChainSelectId}
-            value={toChain}
-            onChange={handleChainChange}
-            className="field-input"
-          >
-            {availableChains.map((c) => (
-              <option key={c} value={c}>
-                {getChainDisplayName(c)}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Bridge options */}
-        <div>
-          <span className="field-label text-sm">Route Quotes</span>
-          <div className="space-y-1.5">
-            {quotes.map((q) => {
-              const isSel = q.bridgeId === bridgeId;
-              return (
-                <button
-                  type="button"
-                  key={q.bridgeId}
-                  onClick={() => handleBridgeClick(q)}
-                  className={`w-full text-left p-1.5 rounded text-sm cursor-pointer border transition-colors ${
-                    isSel
-                      ? 'bg-floor-step/50 border-lichen border-l-2'
-                      : 'border-floor-step hover:bg-floor-step/50'
-                  }`}
-                >
-                  <div className="flex items-center justify-between font-medium text-lichen">
-                    <span>{q.label}</span>
-                    <span>{formatUsd(q.feeUsd)}</span>
-                  </div>
-                  <div className="text-sm text-lichen-soft mt-0.5">
-                    Sample quote · ~{q.timeSeconds}s
-                  </div>
-                </button>
-              );
-            })}
-            {quotes.length === 0 && (
-              <div className="text-sm text-lichen-soft text-center py-2">
-                No bridge quotes available.
-              </div>
-            )}
-          </div>
-        </div>
+        <label htmlFor={toChainSelectId} className="field-label">
+          To Chain
+        </label>
+        <select
+          id={toChainSelectId}
+          value={toChain}
+          onChange={handleChainChange}
+          className="field-input"
+        >
+          {availableChains.map((c) => (
+            <option key={c} value={c}>
+              {getChainDisplayName(c)}
+            </option>
+          ))}
+        </select>
       </div>
+
+      {quotes.length > 0 ? (
+        <Options label="Route">
+          {quotes.map((q) => (
+            <Option
+              key={q.bridgeId}
+              chosen={q.bridgeId === bridgeId}
+              onChoose={() => handleBridgeClick(q)}
+              name={q.label}
+              detail="Sample quote"
+              value={`${formatUsd(q.feeUsd)} fee`}
+              valueDetail={`about ${describeDuration(q.timeSeconds)}`}
+              owed
+            />
+          ))}
+        </Options>
+      ) : (
+        <p className="text-lichen-soft">No bridge quotes available.</p>
+      )}
     </div>
   );
 }

@@ -1264,13 +1264,17 @@ components/
 ├── sequenceBuilder/                # Freeform CUSTOM builder
 │   ├── SequenceBuilderModal.tsx    # Canvas + side panel; owns steps/activeStepIndex
 │   ├── canvas/                     # React Flow node canvas (@xyflow/react lives only here)
-│   │   ├── SequenceCanvas.tsx      # <ReactFlow> wrapper, dot grid, palette drag/drop
-│   │   ├── DepositNode.tsx         # Root "source of funds" card
-│   │   ├── StepNode.tsx            # Compact read-only summary card per step
+│   │   ├── SequenceCanvas.tsx      # <ReactFlow> wrapper, framing, palette drag/drop
+│   │   ├── PlaceNode.tsx           # The words on a step's place, and the open "Add step" spot
+│   │   ├── Trail.tsx               # The trodden trail under the places, with the amounts on it
+│   │   ├── trailShape.ts           # SVG path geometry for the trail
+│   │   ├── useFitNodes.ts          # Moves the viewport to given places
 │   │   ├── SidePanel.tsx           # Palette ⇄ active step's config card
 │   │   ├── PalettePanel.tsx        # Filter chips + addable-action rows
 │   │   ├── PaletteRow.tsx          # One row: "+" button + drag source
-│   │   └── canvas.module.css       # React Flow theme hooks via theme()
+│   │   ├── growth.webp             # Still of the app's moss, in the canvas corner
+│   │   └── canvas.module.css       # React Flow theme hooks and the trail's motion
+│   ├── Option.tsx                  # One choice in a compared list (source, route, destination)
 │   ├── SourceCard.tsx
 │   ├── BridgeCard.tsx
 │   ├── SwapCard.tsx                # 1inch same-chain swap step
@@ -1307,10 +1311,9 @@ components/
 ```
 
 The sequence canvas is built on [React Flow](https://reactflow.dev) (`@xyflow/react`, MIT). Its
-in-canvas attribution badge is disabled via `proOptions.hideAttribution` because the canvas is
-rendered inside a focus-trapped modal, where the badge's placement is a poor fit; the credit is
-carried instead by a muted "Canvas by React Flow" link in the builder modal's footer (visible to
-users, and inside the trap rather than escaping it), and repeated here.
+in-canvas attribution badge is disabled via `proOptions.hideAttribution` because its text is under
+14px and it is a tab stop with no focus style; the credit is carried instead by a "Canvas by React
+Flow" link in the canvas's lower left corner, and repeated here.
 
 ### 16.3 Dashboard Position Display
 

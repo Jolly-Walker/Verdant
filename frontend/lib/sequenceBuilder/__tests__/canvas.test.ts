@@ -6,13 +6,14 @@ import {
   appendStepOfKind,
   canSubmit,
   commitStep,
+  describePlace,
+  FIT_PADDING,
   getPaletteItems,
   initialSteps,
   isActionType,
   isPaletteOpen,
   isStepConfigured,
   MIN_FIT_ZOOM,
-  NODE_SPACING_X,
   NODE_WIDTH,
   nodesToFrame,
   PALETTE_METADATA,
@@ -20,10 +21,11 @@ import {
   removeStepAt,
   replaceStepAt,
   resetStepAt,
+  roomBeforeSpot,
   stepOutputToken,
   stepsToGraph,
-  summarizeStep,
   visiblePaletteFilters,
+  whatIsMissing,
 } from '../canvas';
 import type { ActionStep, ActionType, BuilderStep, DepositDestination, TokenState } from '../types';
 import { mockPositions } from './fixtures';
@@ -152,13 +154,8 @@ describe('Sequence Builder Canvas', () => {
     it('yields only the root node for the initial empty source', () => {
       const { nodes, edges } = stepsToGraph([emptySource], 0);
       expect(nodes).toHaveLength(1);
-      expect(nodes[0].isRoot).toBe(true);
+      expect(nodes[0].index).toBe(0);
       expect(edges).toHaveLength(0);
-    });
-
-    it('marks isRoot true only for the index-0 node', () => {
-      const { nodes } = stepsToGraph([source, bridge, deposit], 0);
-      expect(nodes.map((n) => n.isRoot)).toEqual([true, false, false]);
     });
 
     it('marks selected true on exactly the activeStepIndex node', () => {
@@ -172,49 +169,65 @@ describe('Sequence Builder Canvas', () => {
       expect(edges.map((e) => e.label)).toEqual(['1,000 USDC', '998.8 USDC']);
     });
 
-    it('lays nodes out left-to-right on one row, with room for the edge pill', () => {
-      // The pill is drawn in the gap between two cards, so the gap past the card
-      // width must clear it: a "1,000 USDC" mono pill is roughly 64px wide at its 10px font.
-      expect(NODE_SPACING_X - NODE_WIDTH).toBeGreaterThanOrEqual(64);
-      // Pins the current layout so a change is deliberate.
-      expect(NODE_SPACING_X).toBe(360);
-      const { nodes } = stepsToGraph([source, bridge, swap], 0);
-      expect(nodes.map((n) => n.position)).toEqual([
-        { x: 0, y: 0 },
-        { x: NODE_SPACING_X, y: 0 },
-        { x: 2 * NODE_SPACING_X, y: 0 },
-      ]);
+    it('offers the next spot, with the amount waiting there, only while the palette is open', () => {
+      const open = stepsToGraph([source, bridge, { kind: 'action-select', tokenIn: usdcBase }], 2);
+      expect(open.next?.label).toBe('998.8 USDC');
+      expect(open.next?.position).toEqual(
+        stepsToGraph([source, bridge, deposit], 2).nodes[2].position,
+      );
+      expect(stepsToGraph([source, bridge, deposit], 2).next).toBeNull();
+    });
+
+    it('winds the trail one way, from side to side, without two places touching', () => {
+      const steps = [source, withdraw, bridge, swap, deposit];
+      for (const [run, along, aside] of [
+        ['across', 'x', 'y'],
+        ['down', 'y', 'x'],
+      ] as const) {
+        const at = stepsToGraph(steps, 0, run).nodes.map((n) => n.position);
+        for (let i = 1; i < at.length; i++) {
+          expect(at[i][along]).toBeGreaterThan(at[i - 1][along]);
+          expect(at[i][aside]).not.toBe(at[i - 1][aside]);
+        }
+      }
+      // Across, places two apart share a side, so they must clear each other.
+      const [a, , c] = stepsToGraph(steps, 0, 'across').nodes;
+      expect(c.position.x - a.position.x).toBeGreaterThan(NODE_WIDTH);
     });
   });
 
   describe('nodesToFrame', () => {
-    const DESKTOP = 776;
-    const PHONE = 335;
+    const DESKTOP = 716;
+    const PHONE = 480;
     const five = [source, withdraw, bridge, swap, deposit];
-    const frame = (steps: BuilderStep[], active: number, width: number) =>
-      nodesToFrame(stepsToGraph(steps, active).nodes, width).map((n) => n.index);
+    const frame = (steps: BuilderStep[], active: number, room: number, run?: 'across' | 'down') =>
+      nodesToFrame(stepsToGraph(steps, active, run).nodes, room, run).map((n) => n.index);
 
-    it('shows the whole row while it is legible', () => {
-      expect(frame([source, deposit], 1, DESKTOP)).toEqual([0, 1]);
+    it('shows the whole trail while it is legible', () => {
+      expect(frame([source, withdraw, bridge, deposit], 3, DESKTOP)).toEqual([0, 1, 2, 3]);
       expect(frame(five, 4, 4000)).toEqual([0, 1, 2, 3, 4]);
     });
 
-    it('always includes the active step, with its predecessor when there is room', () => {
-      expect(frame(five, 4, DESKTOP)).toEqual([3, 4]);
-      expect(frame(five, 2, DESKTOP)).toEqual([1, 2]);
-      expect(frame(five, 0, DESKTOP)).toEqual([0, 1]);
-      expect(frame(five, 2, PHONE)).toEqual([2]);
+    it('always includes the active step, with its predecessors when there is room', () => {
+      expect(frame(five, 4, DESKTOP)).toEqual([1, 2, 3, 4]);
+      expect(frame(five, 0, DESKTOP)).toEqual([0, 1, 2, 3]);
+      expect(frame(five, 4, PHONE, 'down')).toEqual([2, 3, 4]);
+      expect(frame(five, 2, 100)).toEqual([2]);
     });
 
-    it('frames the last card while the palette is open', () => {
-      expect(frame([source, withdraw, bridge, actionSelect], 3, DESKTOP)).toEqual([1, 2]);
+    it('gives up a place for the open spot', () => {
+      const open = [source, withdraw, bridge, actionSelect];
+      expect(frame(open, 3, roomBeforeSpot(DESKTOP, 'across'))).toEqual([0, 1, 2]);
+      expect(frame([...open.slice(0, 3), swap, actionSelect], 4, roomBeforeSpot(DESKTOP, 'across')))
+        // Four places and the spot do not fit, so the first drops out of view.
+        .toEqual([1, 2, 3]);
     });
 
-    it('never needs less than the minimum zoom on a desktop-sized canvas', () => {
-      for (const width of [600, DESKTOP, 1100, 1600]) {
-        const shown = frame(five, 4, width).length;
-        const rowWidth = shown * NODE_SPACING_X - (NODE_SPACING_X - NODE_WIDTH);
-        expect(width / 1.3 / rowWidth).toBeGreaterThanOrEqual(MIN_FIT_ZOOM);
+    it('never needs less than the minimum zoom', () => {
+      for (const room of [552, DESKTOP, 1100, 1600]) {
+        const shown = nodesToFrame(stepsToGraph(five, 4).nodes, room);
+        const length = shown[shown.length - 1].position.x - shown[0].position.x + NODE_WIDTH;
+        expect((room - 2 * FIT_PADDING.side) / length).toBeGreaterThanOrEqual(MIN_FIT_ZOOM);
       }
     });
   });
@@ -399,6 +412,38 @@ describe('Sequence Builder Canvas', () => {
     });
   });
 
+  describe('whatIsMissing', () => {
+    const reopened: BuilderStep = { kind: 'action-select', tokenIn: usdcArb };
+
+    it('is null exactly when the sequence can be submitted', () => {
+      for (const steps of [
+        [source, repay],
+        [source, bridge, deposit],
+        [source],
+        [emptySource],
+        [source, bridge, reopened],
+        [source, depositPlaceholder],
+        [source, withdrawPlaceholder, deposit],
+      ]) {
+        expect(whatIsMissing(steps) === null).toBe(canSubmit(steps));
+      }
+    });
+
+    it('names the first thing still to do', () => {
+      expect(whatIsMissing([emptySource])).toBe('Choose what to move');
+      expect(whatIsMissing([{ kind: 'source', tokenOut: { ...usdcArb, amount: 0 } }])).toBe(
+        'Enter an amount you hold',
+      );
+      expect(whatIsMissing([source, reopened])).toBe('End with a deposit or a repayment');
+      expect(whatIsMissing(resetStepAt([source, bridge, deposit], 1))).toBe(
+        'Choose a bridge route',
+      );
+      expect(whatIsMissing([source, depositPlaceholder])).toBe('Choose where to deposit');
+      const drained: ActionStep = { ...bridge, tokenOut: { ...usdcBase, amount: 0 } };
+      expect(whatIsMissing([source, drained])).toBe('Nothing is left after the fee');
+    });
+  });
+
   describe('initialSteps', () => {
     const [supply, loan] = mockPositions;
     const walletUsdc: Position = {
@@ -478,8 +523,8 @@ describe('Sequence Builder Canvas', () => {
 
   describe('appendStepOfKind', () => {
     // The exact placeholder each kind must produce from a supply-sourced
-    // tokenIn. Every field the per-kind config card and summarizeStep's
-    // "Configuring…" guards read is pinned here, so collapsing the switch to
+    // tokenIn. Every field the per-kind config card and describePlace
+    // read is pinned here, so collapsing the switch to
     // `{ kind, tokenIn }` fails.
     const expectedPlaceholders: Array<[ActionType, BuilderStep]> = [
       [
@@ -616,76 +661,57 @@ describe('Sequence Builder Canvas', () => {
     });
   });
 
-  describe('summarizeStep', () => {
-    it('surfaces APY and TVL for a deposit from existing destination fields', () => {
-      const summary = summarizeStep(deposit);
-      expect(summary.title).toBe('Morpho — Gauntlet USDC');
-      expect(summary.metric).toContain('6.80%');
-      expect(summary.metric).toContain('$278.80M');
-      expect(summary.chipValue.length).toBeGreaterThan(0);
-      expect(summary.configuring).toBe(false);
+  describe('describePlace', () => {
+    it('says what a source holds and where', () => {
+      expect(describePlace({ kind: 'source', tokenOut: supplyUsdcArb })).toEqual({
+        title: '1,000 USDC',
+        lines: ['$1,000.00 supplied', 'On Arbitrum One'],
+        state: 'set',
+      });
+      expect(describePlace(source as Extract<BuilderStep, { kind: 'source' }>).lines[0]).toBe(
+        '$1,000.00 in your wallet',
+      );
     });
 
-    it('surfaces the fee and destination chain for a bridge', () => {
-      const summary = summarizeStep(bridge);
-      expect(`${summary.title} ${summary.metric}`).toContain('Base');
-      expect(summary.metric).toContain('Sample quote $1.20');
-      expect(summary.chipValue).toBe('998.8 USDC');
-      expect(summary.configuring).toBe(false);
+    it('tells an unusable amount from one not chosen yet', () => {
+      const unusable = { kind: 'source', tokenOut: { ...usdcArb, amount: 0 } } as const;
+      expect(describePlace(unusable).state).toBe('invalid');
+      expect(
+        describePlace({ kind: 'source', tokenOut: { ...unusable.tokenOut, token: '' } }),
+      ).toEqual({ title: 'Source', lines: ['Choose what to move'], state: 'unset' });
+      const drained: ActionStep = { ...bridge, tokenOut: { ...usdcBase, amount: 0 } };
+      expect(describePlace(drained).state).toBe('invalid');
     });
 
-    it('surfaces the debt position chain and amount for a repay', () => {
-      expect(summarizeStep(repay)).toEqual({
-        title: 'Repay USDC',
-        subline: 'Repay',
-        metric: 'Arbitrum One',
-        chipValue: '1,000 USDC',
-        configuring: false,
+    it('names the market and its rate for a deposit', () => {
+      expect(describePlace(deposit).lines).toEqual(['Morpho — Gauntlet USDC', 'Earns 6.80%']);
+    });
+
+    it('keeps a bridge fee labelled as a sample quote', () => {
+      expect(describePlace(bridge)).toEqual({
+        title: 'Bridge to Base',
+        lines: ['Across, $1.20', 'Sample quote'],
+        state: 'set',
       });
     });
 
-    it('surfaces both legs for a repayAndWithdraw', () => {
-      expect(summarizeStep(repayAndWithdraw)).toEqual({
-        title: 'Repay USDC → WETH',
-        subline: 'Repay & Withdraw',
-        metric: 'Base',
-        chipValue: '0.4 WETH',
-        configuring: false,
+    it('says what the other steps do', () => {
+      expect(describePlace(repay).title).toBe('Repay USDC');
+      expect(describePlace(withdraw).title).toBe('Withdraw USDC');
+      expect(describePlace(repayAndWithdraw).lines).toEqual(['Frees 0.4 WETH']);
+      expect(describePlace(swap)).toMatchObject({
+        title: 'Swap to WETH',
+        lines: ['$0.50 estimated fee'],
       });
     });
 
-    it('surfaces the pair and fee for a swap', () => {
-      expect(summarizeStep(swap)).toEqual({
-        title: 'USDC → WETH',
-        subline: 'Swap',
-        metric: 'Fee $0.50',
-        chipValue: '0.4 WETH',
-        configuring: false,
-      });
-    });
-
-    it('surfaces the exited position for a withdraw', () => {
-      expect(summarizeStep(withdraw)).toEqual({
-        title: 'Withdraw USDC',
-        subline: 'Withdraw',
-        metric: 'Arbitrum One',
-        chipValue: '1,000 USDC',
-        configuring: false,
-      });
-    });
-
-    it.each(
-      ALL_ACTION_TYPES,
-    )('returns the safe "Configuring…" fallback for a fresh %s placeholder', (kind) => {
+    it.each(ALL_ACTION_TYPES)('asks for what a fresh %s step still needs', (kind) => {
       // Driven from the real placeholders so the two stay in sync.
       const placeholder = appendStepOfKind([source, actionSelect], kind)[1] as ActionStep;
-      expect(placeholder.kind).toBe(kind);
-      expect(summarizeStep(placeholder)).toEqual({
+      expect(describePlace(placeholder)).toEqual({
         title: PALETTE_METADATA[kind].label,
-        subline: 'Configuring…',
-        metric: '',
-        chipValue: '',
-        configuring: true,
+        lines: [PALETTE_METADATA[kind].missing],
+        state: 'unset',
       });
     });
   });

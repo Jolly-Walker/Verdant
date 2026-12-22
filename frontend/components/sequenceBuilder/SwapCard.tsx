@@ -12,23 +12,17 @@ interface SwapCardProps {
   tokenIn: TokenState;
   userPositions: Position[];
   selectedToToken?: string;
-  selectedFeeUsd?: number;
-  isActive: boolean;
   onSelect: (toToken: string, feeUsd: number, tokenOut: TokenState) => void;
   /** The form no longer matches the committed step, until `onSelect` commits it again. */
   onEdit: () => void;
-  onFocus: () => void;
 }
 
 export function SwapCard({
   tokenIn,
   userPositions,
   selectedToToken,
-  selectedFeeUsd,
-  isActive,
   onSelect,
   onEdit,
-  onFocus,
 }: SwapCardProps) {
   // Filter tokens available on this chain, priced, and not equal to tokenIn
   const availableTokens = Object.keys(SUPPORTED_TOKENS).filter((symbol) => {
@@ -65,81 +59,38 @@ export function SwapCard({
     });
   };
 
-  // Complete (read-only) view
-  if (!isActive && selectedToToken) {
-    const actualFeeUsd = selectedFeeUsd !== undefined ? selectedFeeUsd : feeUsd;
-    return (
-      <button
-        type="button"
-        onClick={onFocus}
-        className="w-56 min-h-48 text-left bg-floor-bank/40 border border-floor-step rounded-xl p-4 cursor-pointer hover:border-lichen transition-all flex flex-col justify-between"
-      >
-        <div>
-          <div className="text-sm text-lichen-soft mb-2">Swap</div>
-          <div className="font-semibold text-lichen text-sm leading-snug">
-            {tokenIn.token} → {selectedToToken}
-          </div>
-          <div className="text-sm text-lichen-soft mt-1">
-            1inch · <span className="font-semibold text-lichen">{formatUsd(actualFeeUsd)} fee</span>
-          </div>
-        </div>
-        <div className="mt-4 pt-2 border-t border-floor-step text-sm text-lichen-soft">
-          Rate: 1 {selectedToToken} = {formatUsd(toPrice)}
-        </div>
-      </button>
-    );
-  }
-
   return (
-    <div className="flex h-full w-full flex-col">
+    <div className="space-y-5">
       <div>
-        <div className="text-sm text-lichen-soft mb-2">
-          From: <span className="font-semibold text-lichen">{tokenIn.token}</span>
-        </div>
-
-        {/* To token selector */}
-        <div className="mb-2">
-          <label htmlFor={toTokenSelectId} className="field-label text-sm">
-            To Token
-          </label>
-          <select
-            id={toTokenSelectId}
-            value={toToken}
-            onChange={handleTokenChange}
-            className="field-input"
-          >
-            {availableTokens.map((symbol) => (
-              <option key={symbol} value={symbol}>
-                {symbol} ({SUPPORTED_TOKENS[symbol]?.name || ''})
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Route info */}
-        <div className="text-sm text-lichen-soft space-y-1 mt-3 pt-2 border-t border-floor-step/60">
-          <div className="flex justify-between">
-            <span>Routing:</span>
-            <span className="font-medium text-lichen">1inch</span>
-          </div>
-          <div className="flex justify-between">
-            <span>Est. Fee:</span>
-            <span className="text-lichen">{formatUsd(feeUsd)} (0.04%)</span>
-          </div>
-          <div className="flex justify-between">
-            <span>Est. Price:</span>
-            <span className="text-lichen">{formatUsd(toPrice)}</span>
-          </div>
-          <div className="flex justify-between mt-1 text-sm text-lichen">
-            <span>Receive:</span>
-            <span>
-              ~{formatToken(outputAmount)} {toToken}
-            </span>
-          </div>
-        </div>
+        <label htmlFor={toTokenSelectId} className="field-label">
+          To Token
+        </label>
+        <select
+          id={toTokenSelectId}
+          value={toToken}
+          onChange={handleTokenChange}
+          className="field-input"
+        >
+          {availableTokens.map((symbol) => (
+            <option key={symbol} value={symbol}>
+              {symbol} ({SUPPORTED_TOKENS[symbol]?.name || ''})
+            </option>
+          ))}
+        </select>
       </div>
 
-      <button type="button" onClick={handleConfirm} className="btn btn-primary btn-sm mt-3 w-full">
+      <div>
+        <p className="text-[15px] text-lichen-soft">You receive about</p>
+        <p className="font-display text-2xl font-extrabold leading-tight">
+          {formatToken(outputAmount)} {toToken}
+        </p>
+        <p className="mt-2 text-[15px] text-lichen-soft">
+          Estimated at {formatUsd(toPrice)} for 1 {toToken}, through 1inch, after a{' '}
+          <span className="font-semibold text-primrose">{formatUsd(feeUsd)} fee</span>.
+        </p>
+      </div>
+
+      <button type="button" onClick={handleConfirm} className="btn btn-primary w-full">
         Confirm Swap
       </button>
     </div>

@@ -1,14 +1,7 @@
 'use client';
 
 import {
-  Background,
-  BackgroundVariant,
-  BaseEdge,
-  type Edge,
-  EdgeLabelRenderer,
-  type EdgeProps,
   type Node as FlowNode,
-  getBezierPath,
   type NodeOrigin,
   ReactFlow,
   ReactFlowProvider,
@@ -17,81 +10,55 @@ import {
 import '@xyflow/react/dist/style.css';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import {
   ACTION_DRAG_MIME,
-  type GraphNode,
   isActionType,
-  isPaletteOpen,
   nodesToFrame,
+  roomBeforeSpot,
   stepsToGraph,
+  type TrailRun,
 } from '@/lib/sequenceBuilder/canvas';
 import type { ActionType, BuilderStep } from '@/lib/sequenceBuilder/types';
 import styles from './canvas.module.css';
-import { DepositNode } from './DepositNode';
-import { type CanvasNodeData, StepNode } from './StepNode';
+import { type PlaceData, PlaceNode, type SpotData, SpotNode } from './PlaceNode';
+import { Trail } from './Trail';
 import { FIT_VIEW_OPTIONS, useFitNodes } from './useFitNodes';
 
-type CanvasFlowNode = FlowNode<CanvasNodeData, 'step' | 'deposit'>;
-type LabeledFlowEdge = Edge<{ label: string }, 'labeled'>;
+type CanvasFlowNode = FlowNode<PlaceData, 'place'> | FlowNode<SpotData, 'spot'>;
 
-/** Default bezier path plus a token-amount pill drawn in DOM (design tokens, not SVG attrs). */
-function LabeledEdge({
-  id,
-  sourceX,
-  sourceY,
-  targetX,
-  targetY,
-  sourcePosition,
-  targetPosition,
-  data,
-}: EdgeProps<LabeledFlowEdge>) {
-  const [path, labelX, labelY] = getBezierPath({
-    sourceX,
-    sourceY,
-    targetX,
-    targetY,
-    sourcePosition,
-    targetPosition,
-  });
-  return (
-    <>
-      <BaseEdge id={id} path={path} />
-      {data?.label && (
-        <EdgeLabelRenderer>
-          <div
-            style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
-            className="pointer-events-none absolute rounded-full border border-floor-step bg-floor-wet px-2 py-0.5 text-sm tabular-nums text-lichen"
-          >
-            {data.label}
-          </div>
-        </EdgeLabelRenderer>
-      )}
-    </>
-  );
-}
+const SPOT_ID = 'next';
+/** A phone is too narrow for the trail to run across. */
+const WIDE_QUERY = '(min-width: 640px)';
 
 // Module-scope so React Flow never sees a fresh object identity per render.
-const nodeTypes = { step: StepNode, deposit: DepositNode };
-const edgeTypes = { labeled: LabeledEdge };
-const NODE_ORIGIN: NodeOrigin = [0, 0.5];
-// The attribution link is an external, dialog-escaping tab stop inside a modal
-// with a focus trap; React Flow is credited in SPECS §16.2 instead.
+const nodeTypes = { place: PlaceNode, spot: SpotNode };
+const NODE_ORIGIN: NodeOrigin = [0.5, 0.5];
+/** The badge is under 14px and is a tab stop with no focus style, so the credit is written below. */
 const PRO_OPTIONS = { hideAttribution: true };
 
 /**
  * Keeps the active step in view: re-frames whenever the active step, the canvas
- * width or the graph's footprint changes. The footprint covers a node added or
- * removed, but also a card that grew (placeholder → metric row → chip) without
- * changing the count. Must live under ReactFlowProvider.
+ * size or the graph's footprint changes. The footprint covers a node added or
+ * removed, but also a place that grew without changing the count. Must live
+ * under ReactFlowProvider.
  */
-function FrameActiveStep({ graphNodes }: { graphNodes: GraphNode[] }) {
+function FrameActiveStep({
+  graph,
+  run,
+}: {
+  graph: ReturnType<typeof stepsToGraph>;
+  run: TrailRun;
+}) {
   const fitNodes = useFitNodes();
-  const canvasWidth = useStore((state) => state.width);
+  const room = useStore((state) => (run === 'across' ? state.width : state.height));
   // A string, not the array: typing in SourceCard re-derives the graph on every
   // keystroke, and that must not undo the user's own panning.
-  const frameKey = nodesToFrame(graphNodes, canvasWidth)
-    .map((n) => n.id)
-    .join(' ');
+  const shown = nodesToFrame(graph.nodes, graph.next ? roomBeforeSpot(room, run) : room, run);
+  const reachesEnd = shown[shown.length - 1] === graph.nodes[graph.nodes.length - 1];
+  const frameKey = [...shown.map((n) => n.id), ...(graph.next && reachesEnd ? [SPOT_ID] : [])].join(
+    ' ',
+  );
   // Node measurement lands in the store after layout, so subscribe to the
   // measured sizes rather than the node count: adding or removing a node
   // changes the hash too, since the lookup is rebuilt on every nodes change.
@@ -104,7 +71,8 @@ function FrameActiveStep({ graphNodes }: { graphNodes: GraphNode[] }) {
       hash = (hash * 31 + (node.measured.width ?? 0)) % 1_000_003;
       hash = (hash * 31 + (node.measured.height ?? 0)) % 1_000_003;
     });
-    return hash;
+    // The canvas size counts too: on a phone the summary takes height from it.
+    return hash && ((hash * 31 + state.width) * 31 + state.height) % 1_000_003;
   });
 
   useEffect(() => {
@@ -140,13 +108,13 @@ export function SequenceCanvas({
 }: SequenceCanvasProps) {
   const [isDragOver, setIsDragOver] = useState(false);
 
-  const { nodes, edges, graphNodes } = useMemo(() => {
-    const graph = stepsToGraph(steps, activeStepIndex);
-    const paletteOpen = isPaletteOpen(steps);
-    const lastIndex = graph.nodes[graph.nodes.length - 1]?.index;
+  const run: TrailRun = useMediaQuery(WIDE_QUERY) ? 'across' : 'down';
+
+  const { nodes, graph } = useMemo(() => {
+    const graph = stepsToGraph(steps, activeStepIndex, run);
     const nodes: CanvasFlowNode[] = graph.nodes.map((n) => ({
       id: n.id,
-      type: n.isRoot ? 'deposit' : 'step',
+      type: 'place',
       position: n.position,
       draggable: false,
       selectable: false,
@@ -154,21 +122,22 @@ export function SequenceCanvas({
         step: n.step,
         index: n.index,
         selected: n.selected,
-        showAddPort: paletteOpen && n.index === lastIndex,
         onFocus: onFocusStep,
         onRemove: onRemoveStep,
-        onFocusPalette,
       },
     }));
-    const edges: LabeledFlowEdge[] = graph.edges.map((e) => ({
-      id: e.id,
-      source: e.source,
-      target: e.target,
-      type: 'labeled',
-      data: { label: e.label },
-    }));
-    return { nodes, edges, graphNodes: graph.nodes };
-  }, [steps, activeStepIndex, onFocusStep, onRemoveStep, onFocusPalette]);
+    if (graph.next) {
+      nodes.push({
+        id: SPOT_ID,
+        type: 'spot',
+        position: graph.next.position,
+        draggable: false,
+        selectable: false,
+        data: { onFocusPalette },
+      });
+    }
+    return { nodes, graph };
+  }, [steps, activeStepIndex, run, onFocusStep, onRemoveStep, onFocusPalette]);
 
   // dragenter/dragleave fire for every descendant the pointer crosses, and
   // WebKit reports `relatedTarget: null` on dragleave — count depth instead of
@@ -217,10 +186,14 @@ export function SequenceCanvas({
   return (
     <section
       aria-label="Sequence canvas"
-      className={`relative overflow-hidden rounded-2xl border transition-[box-shadow,border-color] duration-200 ${
-        isDragOver ? 'border-lichen ring-2 ring-lichen/30' : 'border-floor-step'
+      className={`relative overflow-hidden rounded-[28px] border-2 bg-floor-fern transition-colors duration-200 ${
+        isDragOver ? 'border-lichen' : 'border-floor-fern'
       } ${className}`}
     >
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute -right-0.5 -bottom-0.5 h-20 w-36 sm:h-32 sm:w-56 ${styles.growth}`}
+      />
       <ReactFlowProvider>
         <ReactFlow
           className={styles.flow}
@@ -229,9 +202,7 @@ export function SequenceCanvas({
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
           nodes={nodes}
-          edges={edges}
           nodeTypes={nodeTypes}
-          edgeTypes={edgeTypes}
           nodesDraggable={false}
           nodesConnectable={false}
           nodesFocusable={false}
@@ -252,15 +223,22 @@ export function SequenceCanvas({
           nodeOrigin={NODE_ORIGIN}
           proOptions={PRO_OPTIONS}
         >
-          <Background variant={BackgroundVariant.Dots} gap={20} size={1.5} />
-          <FrameActiveStep graphNodes={graphNodes} />
+          <Trail graph={graph} run={run} />
+          <FrameActiveStep graph={graph} run={run} />
         </ReactFlow>
       </ReactFlowProvider>
+      {/* React Flow is MIT: its credit has to stay where people can see it. */}
+      <a
+        href="https://reactflow.dev"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="absolute bottom-2 left-4 rounded-lg bg-floor-fern px-1.5 text-sm text-lichen-soft underline-offset-2 before:absolute before:inset-x-0 before:-top-4 before:-bottom-2 hover:text-lichen hover:underline"
+      >
+        Canvas by React Flow
+      </a>
       {isDragOver && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
-          <span className="rounded-full bg-floor-bank px-3 py-1 text-sm text-lichen">
-            Drop to add step
-          </span>
+        <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center">
+          <span className="rounded-xl bg-floor-bank px-4 py-2 font-semibold">Drop to add step</span>
         </div>
       )}
     </section>

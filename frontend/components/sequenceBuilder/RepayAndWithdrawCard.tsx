@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
 import { positionToken } from '@/lib/sequenceBuilder/canvas';
 import type { TokenState } from '@/lib/sequenceBuilder/types';
@@ -9,29 +8,24 @@ import { getChainDisplayName } from '@/lib/utils/chains';
 import { formatToken, formatUsd } from '@/lib/utils/formatting';
 import type { Position } from '@/types/position';
 import type { ProtocolId } from '@/types/shared';
+import { Option, Options } from './Option';
 
 interface RepayAndWithdrawCardProps {
   tokenIn: TokenState;
   userPositions: Position[];
   selectedPositionId?: string;
-  isActive: boolean;
   onSelect: (positionId: string, tokenOut: TokenState) => void;
-  onFocus: () => void;
 }
 
 export function RepayAndWithdrawCard({
   tokenIn,
   userPositions,
   selectedPositionId,
-  isActive,
   onSelect,
-  onFocus,
 }: RepayAndWithdrawCardProps) {
   const matchingBorrows = userPositions.filter(
     (p) => p.positionType === 'borrow' && p.chain === tokenIn.chain && p.asset === tokenIn.token,
   );
-
-  const [selectedId, setSelectedId] = useState<string | null>(selectedPositionId || null);
 
   const getCollateralPosition = (borrowPos: Position) => {
     const potentialCollaterals = userPositions.filter(
@@ -61,93 +55,39 @@ export function RepayAndWithdrawCard({
     };
   };
 
-  const handleRowClick = (pos: Position, freed: TokenState) => {
-    setSelectedId(pos.id);
-    onSelect(pos.id, freed);
-  };
-
-  const selectedPosition = userPositions.find((p) => p.id === selectedPositionId);
-  const selectedFreed = selectedPosition && getFreed(selectedPosition);
-
-  // Complete (read-only) view
-  if (!isActive && selectedPosition) {
+  if (matchingBorrows.length === 0) {
     return (
-      <button
-        type="button"
-        onClick={onFocus}
-        className="w-56 min-h-48 text-left bg-floor-bank/40 border border-floor-step rounded-xl p-4 cursor-pointer hover:border-lichen transition-all flex flex-col justify-between"
-      >
-        <div>
-          <div className="text-sm text-lichen-soft mb-2">Repay and withdraw</div>
-          <div className="font-semibold text-lichen text-sm leading-snug">
-            {getProtocolDisplayName(selectedPosition.protocol)} {selectedPosition.asset} debt ·{' '}
-            <span>{formatUsd(selectedPosition.amountUsd)}</span>
-          </div>
-        </div>
-        <div className="mt-4 pt-2 border-t border-floor-step">
-          {selectedFreed ? (
-            <div className="text-sm text-lichen">
-              → Frees:{' '}
-              <span className="font-semibold">
-                {formatToken(selectedFreed.amount)} {selectedFreed.token}
-              </span>{' '}
-              <span className="text-lichen-soft">({formatUsd(selectedFreed.amountUsd)})</span>
-            </div>
-          ) : (
-            <div className="text-sm text-rowan-pale">
-              Collateral position not found — proceed manually.
-            </div>
-          )}
-        </div>
-      </button>
+      <p className="text-lichen-soft">
+        You owe no {tokenIn.token} on {getChainDisplayName(tokenIn.chain)}.
+      </p>
     );
   }
 
   return (
-    <div className="flex h-full w-full flex-col">
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1 scrollbar-thin">
-          {matchingBorrows.map((pos) => {
-            const isSel = pos.id === selectedId;
-            const freed = getFreed(pos);
-            const canWithdraw = freed !== undefined && freed.amount > 0;
-            return (
-              <button
-                type="button"
-                key={pos.id}
-                disabled={!canWithdraw}
-                onClick={() => freed && handleRowClick(pos, freed)}
-                className={`w-full text-left p-2 rounded text-sm cursor-pointer border transition-colors disabled:cursor-not-allowed ${
-                  isSel
-                    ? 'bg-floor-step/50 border-lichen border-l-2'
-                    : 'border-floor-step hover:bg-floor-step/50'
-                }`}
-              >
-                <div className="font-medium text-lichen leading-snug">
-                  {getProtocolDisplayName(pos.protocol)} — {pos.asset} Debt
-                </div>
-                <div className="flex items-center justify-between mt-1 text-sm">
-                  <span className="text-lichen-soft">{getChainDisplayName(pos.chain)}</span>
-                  <span className="font-semibold text-primrose">{formatUsd(pos.amountUsd)}</span>
-                </div>
-                <div className={`mt-1 text-sm ${canWithdraw ? 'text-lichen' : 'text-lichen-soft'}`}>
-                  {canWithdraw
-                    ? `Frees ${formatToken(freed.amount)} ${freed.token}`
-                    : freed
-                      ? 'Repay more to free any collateral safely.'
-                      : 'No collateral found for this loan.'}
-                </div>
-              </button>
-            );
-          })}
-
-          {matchingBorrows.length === 0 && (
-            <div className="text-sm text-lichen-soft text-center py-6">
-              No matching debt positions on {getChainDisplayName(tokenIn.chain)}.
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
+    <Options>
+      {matchingBorrows.map((pos) => {
+        const freed = getFreed(pos);
+        const canWithdraw = freed !== undefined && freed.amount > 0;
+        return (
+          <Option
+            key={pos.id}
+            chosen={pos.id === selectedPositionId}
+            disabled={!canWithdraw}
+            onChoose={() => freed && onSelect(pos.id, freed)}
+            name={getProtocolDisplayName(pos.protocol)}
+            detail={`${pos.asset} debt`}
+            value={formatUsd(pos.amountUsd)}
+            owed
+            note={
+              canWithdraw
+                ? `Frees ${formatToken(freed.amount)} ${freed.token}`
+                : freed
+                  ? 'Repay more to free any collateral safely.'
+                  : 'No collateral found for this loan.'
+            }
+          />
+        );
+      })}
+    </Options>
   );
 }
