@@ -65,7 +65,7 @@ export default function Home() {
             ) : (
               <div className="flex shrink-0 flex-col items-start gap-2 sm:flex-row sm:items-center">
                 <ConnectButton />
-                <button type="button" onClick={enableDebug} className="btn btn-quiet">
+                <button type="button" onClick={enableDebug} className="btn btn-quiet -ml-5 sm:ml-0">
                   Enter Debug Mode
                 </button>
               </div>

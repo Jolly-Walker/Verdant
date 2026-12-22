@@ -29,11 +29,23 @@ interface HealthMeterProps {
   maxScale?: number;
   /** Sets the size. The dashboard's is `h-12`, an inline one `h-3`. */
   className?: string;
+  /** Drawn as a flat bar even on a `MossGround`, which has moss for one meter only. */
+  flat?: boolean;
 }
 
-/** Moss that thickens the further a position is from liquidation. Real moss inside a `MossGround`. */
-export function HealthMeter({ value, maxScale = FULL, className = 'h-12' }: HealthMeterProps) {
-  const place = useContext(GroundContext);
+/**
+ * Moss that thickens the further a position is from liquidation. Real moss
+ * inside a `MossGround`, for the one meter a page is about; `HealthFactor` has
+ * the small flat one.
+ */
+export function HealthMeter({
+  value,
+  maxScale = FULL,
+  className = 'h-12',
+  flat = false,
+}: HealthMeterProps) {
+  const ground = useContext(GroundContext);
+  const place = flat ? null : ground;
   const el = useRef<HTMLDivElement>(null);
   const key = useId();
   const { text, at, zone } = read(value, maxScale);
@@ -80,7 +92,7 @@ export function HealthFactor({ value, maxScale = FULL, showLabel = true }: Healt
     <div className="flex flex-col items-end gap-1">
       {showLabel && <p className="text-sm text-lichen-soft">Health factor</p>}
       <div className="flex items-center gap-2.5">
-        <HealthMeter value={value} maxScale={maxScale} className="h-3 w-24" />
+        <HealthMeter value={value} maxScale={maxScale} className="h-3 w-24" flat />
         <p
           className={`flex items-center gap-1 text-base font-bold ${zone === 'healthy' ? '' : 'text-primrose'}`}
         >

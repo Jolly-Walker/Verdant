@@ -12,7 +12,7 @@ export function ConnectButton() {
     );
   }
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2 [@media(pointer:coarse)]:[&_button]:min-h-[44px]">
       <RainbowConnectButton />
       <SolanaConnectButton />
     </div>

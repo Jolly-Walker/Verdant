@@ -55,7 +55,7 @@
     position: absolute;
     inset: 0;
     z-index: -1;
-    border-radius: 2rem;
+    border-radius: 3rem;
     background: theme("colors.floor.wet");
     box-shadow: theme("boxShadow.hollow");
     filter: url("#ragged-edge");
@@ -72,6 +72,7 @@
     font-size: 0.9375rem;
     font-weight: 700;
     line-height: 1.25rem;
+    white-space: nowrap;
     transition:
       color 0.15s ease,
       background-color 0.15s ease,

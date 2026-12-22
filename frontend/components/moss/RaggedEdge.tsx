@@ -10,10 +10,10 @@ export function RaggedEdge() {
         height="110%"
         colorInterpolationFilters="sRGB"
       >
-        <feTurbulence type="fractalNoise" baseFrequency="0.011" numOctaves="3" seed="4" />
+        <feTurbulence type="fractalNoise" baseFrequency="0.009" numOctaves="1" seed="4" />
         <feDisplacementMap
           in="SourceGraphic"
-          scale="26"
+          scale="30"
           xChannelSelector="R"
           yChannelSelector="G"
         />

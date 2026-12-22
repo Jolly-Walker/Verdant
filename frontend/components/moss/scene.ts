@@ -136,7 +136,7 @@ const FLOOR_FRAGMENT = /* glsl */ `
     vec2 up = p - vec2(9., 13.);
     vec3 above = ground(up);
     float lip = smoothstep(-16., 6., merge(above.y + ragged(up) * .35, above.z, 46.));
-    shade = max(shade, lip * step(near.y, 60.) * step(wet, 0.) * step(-6., -near.y - 6.) * .7);
+    shade = max(shade, lip * smoothstep(2., 0., hollow) * .7);
     c *= 1. - .38 * shade - .18 * close;
     c = mix(c, vec3(.045, .150, .085), smoothstep(-2., 10., d));
     // The meter's bed: a shallow trough.

@@ -140,7 +140,7 @@ export function Modal({
       <div
         aria-hidden="true"
         onClick={onClose}
-        className="absolute inset-0 animate-[fade_0.18s_ease-out] cursor-default bg-floor-bank/80"
+        className="absolute inset-0 animate-[fade_0.18s_ease-out] cursor-default bg-floor-bank/85"
       />
       <div
         ref={dialogRef}
@@ -148,7 +148,7 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`hollow flex h-dvh w-full animate-[settle_0.22s_ease-out] flex-col bg-floor-wet focus:outline-none sm:h-auto sm:max-h-[88dvh] sm:bg-transparent ${sizeMap[size]}`}
+        className={`hollow max-sm:before:hidden flex h-dvh w-full animate-[settle_0.22s_ease-out] flex-col bg-floor-wet focus:outline-none sm:h-auto sm:max-h-[88dvh] sm:bg-transparent ${sizeMap[size]}`}
       >
         {/* A dialog opened from a MossGround has no moss of its own to shape. */}
         <GroundContext.Provider value={null}>

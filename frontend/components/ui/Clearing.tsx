@@ -21,8 +21,8 @@ const NO_BANK: Planting = {};
 
 /**
  * Calm ground for content. Inside a `MossGround` it shapes the forest floor
- * where it stands; anywhere else a wet one is drawn as a plain hollow. Never
- * nest them.
+ * where it stands; anywhere else a wet one is drawn as a plain hollow. Never put
+ * a wet one inside another.
  */
 export function Clearing({
   tone = 'wet',

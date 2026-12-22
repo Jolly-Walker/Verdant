@@ -59,7 +59,7 @@ export function Row({
         </div>
       )}
       {action !== undefined && (
-        <div className="relative flex w-[102px] shrink-0 justify-end">{action}</div>
+        <div className="relative flex w-[108px] shrink-0 justify-end">{action}</div>
       )}
     </li>
   );

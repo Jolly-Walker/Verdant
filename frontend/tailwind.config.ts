@@ -39,7 +39,7 @@ export const palette = {
   // Growth: how far along, how much is there. Never "good".
   moss: {
     DEFAULT: '#6d9f3f', // a filled amount
-    shade: '#2b5a2c', // moss where none can be drawn
+    shade: '#33683a', // moss where none can be drawn
   },
 } as const;
 

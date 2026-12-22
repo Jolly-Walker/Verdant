@@ -26,7 +26,7 @@ export function Page({ onSequence, edges, wide = false, children }: PageProps) {
         tone="fern"
         bleed="top"
         flush
-        className={`mx-auto mb-[88px] w-full flex-1 px-5 pb-8 sm:px-10 ${wide ? 'max-w-[1260px]' : 'max-w-5xl'}`}
+        className={`mx-auto mb-[88px] w-full flex-1 px-5 pb-12 sm:px-10 ${wide ? 'max-w-[1260px]' : 'max-w-5xl'}`}
       >
         <main>{children}</main>
         <DemoNotice className="mt-14" />
