@@ -15,11 +15,12 @@ import { DEMO_WALLET_ADDRESS } from '@/lib/demo/wallet';
 import {
   activeStep,
   appendStepOfKind,
+  canSubmit,
   commitStep,
   removeStepAt,
   replaceStepAt,
 } from '@/lib/sequenceBuilder/canvas';
-import { builderStepsToSequencePlan, canSubmit } from '@/lib/sequenceBuilder/logic';
+import { builderStepsToSequencePlan } from '@/lib/sequenceBuilder/logic';
 import type {
   ActionType,
   BuilderStep,

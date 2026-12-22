@@ -1,6 +1,7 @@
 'use client';
 
-import { canSubmit, computeTokenDelta } from '@/lib/sequenceBuilder/logic';
+import { canSubmit } from '@/lib/sequenceBuilder/canvas';
+import { computeTokenDelta } from '@/lib/sequenceBuilder/logic';
 import type { BuilderStep } from '@/lib/sequenceBuilder/types';
 import { formatToken, formatUsd } from '@/lib/utils/formatting';
 

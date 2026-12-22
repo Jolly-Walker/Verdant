@@ -107,10 +107,13 @@ export function visiblePaletteFilters(items: PaletteItem[], filter: PaletteFilte
 /**
  * The output token a successor would act on, or `null` for terminal kinds
  * (deposit/repay) and for anything still unconfigured. Placeholders carry
- * `{} as TokenState`, so "has a token symbol" is the configured test.
+ * `{} as TokenState`, and a zero amount leaves a successor nothing to act on,
+ * so both a token symbol and a positive amount are required.
  */
 export function stepOutputToken(step: BuilderStep): TokenState | null {
-  return 'tokenOut' in step && step.tokenOut.token ? step.tokenOut : null;
+  return 'tokenOut' in step && step.tokenOut.token && step.tokenOut.amount > 0
+    ? step.tokenOut
+    : null;
 }
 
 /** True once the per-kind config card has filled the placeholder in. */
@@ -129,6 +132,18 @@ export function isStepConfigured(step: ActionStep): boolean {
     case 'swap':
       return Boolean(step.toToken) && stepOutputToken(step) !== null;
   }
+}
+
+/** True when a funded source leads through fully configured steps to a deposit or repay. */
+export function canSubmit(steps: BuilderStep[]): boolean {
+  const [source, ...actions] = steps;
+  const last = actions[actions.length - 1];
+  return (
+    source?.kind === 'source' &&
+    stepOutputToken(source) !== null &&
+    (last?.kind === 'deposit' || last?.kind === 'repay') &&
+    actions.every((s) => s.kind !== 'source' && s.kind !== 'action-select' && isStepConfigured(s))
+  );
 }
 
 // ---------------------------------------------------------------------------

@@ -3,6 +3,7 @@ import type { BridgeId, ChainId } from '@/types/shared';
 import {
   activeStep,
   appendStepOfKind,
+  canSubmit,
   commitStep,
   getPaletteItems,
   isActionType,
@@ -312,6 +313,44 @@ describe('Sequence Builder Canvas', () => {
       expect(isStepConfigured({ ...bridge, tokenOut: {} as TokenState })).toBe(false);
       expect(isStepConfigured({ ...swap, tokenOut: {} as TokenState })).toBe(false);
       expect(isStepConfigured({ ...swap, toToken: '' })).toBe(false);
+    });
+  });
+
+  describe('canSubmit', () => {
+    const usdcBaseSource: BuilderStep = { kind: 'source', tokenOut: usdcBase };
+
+    it('accepts a funded source followed by configured steps ending in deposit or repay', () => {
+      expect(canSubmit([usdcBaseSource, deposit])).toBe(true);
+      expect(canSubmit([source, repay])).toBe(true);
+      expect(canSubmit([source, bridge, deposit])).toBe(true);
+    });
+
+    it('rejects a sequence that never reaches a deposit or repay', () => {
+      expect(canSubmit([])).toBe(false);
+      expect(canSubmit([source])).toBe(false);
+      expect(canSubmit([source, bridge])).toBe(false);
+      expect(canSubmit([source, bridge, { kind: 'action-select', tokenIn: usdcBase }])).toBe(false);
+    });
+
+    it('rejects a final step that is still being configured', () => {
+      expect(canSubmit([usdcBaseSource, depositPlaceholder])).toBe(false);
+      expect(canSubmit([source, { ...repay, targetPositionId: '' }])).toBe(false);
+    });
+
+    it('rejects an unconfigured step in the middle', () => {
+      expect(canSubmit([source, withdrawPlaceholder, deposit])).toBe(false);
+    });
+
+    it('rejects a source with no token or no amount', () => {
+      expect(canSubmit([emptySource, deposit])).toBe(false);
+      expect(canSubmit([{ kind: 'source', tokenOut: { ...usdcBase, amount: 0 } }, deposit])).toBe(
+        false,
+      );
+    });
+
+    it('rejects a step whose fee consumed the whole amount', () => {
+      const drained: ActionStep = { ...bridge, tokenOut: { ...usdcBase, amount: 0 } };
+      expect(canSubmit([source, drained, deposit])).toBe(false);
     });
   });
 
