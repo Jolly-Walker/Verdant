@@ -127,7 +127,7 @@ export function RepayAndWithdrawCard({
                   {getProtocolDisplayName(pos.protocol)} — {pos.asset} Debt
                 </div>
                 <div className="flex items-center justify-between mt-1 text-[10px]">
-                  <span className="text-verdant-text-muted capitalize">{pos.chain}</span>
+                  <span className="text-verdant-text-muted">{getChainDisplayName(pos.chain)}</span>
                   <span className="font-mono font-semibold text-verdant-loss">
                     {formatUsd(pos.amountUsd)}
                   </span>

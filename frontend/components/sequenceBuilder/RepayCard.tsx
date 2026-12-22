@@ -50,8 +50,8 @@ export function RepayCard({
           <div className="font-semibold text-verdant-text-primary text-sm leading-snug">
             {getProtocolDisplayName(selectedPosition.protocol)} — {selectedPosition.asset} Debt
           </div>
-          <div className="text-xs text-verdant-text-muted mt-1 capitalize">
-            {selectedPosition.chain} ·{' '}
+          <div className="text-xs text-verdant-text-muted mt-1">
+            {getChainDisplayName(selectedPosition.chain)} ·{' '}
             <span className="font-mono text-verdant-loss font-semibold">
               {formatPercent(selectedPosition.currentApy || selectedPosition.borrowApy || 0)} APY
             </span>
@@ -85,7 +85,7 @@ export function RepayCard({
                   {getProtocolDisplayName(pos.protocol)} — {pos.asset} Debt
                 </div>
                 <div className="flex items-center justify-between mt-1 text-[10px]">
-                  <span className="text-verdant-text-muted capitalize">{pos.chain}</span>
+                  <span className="text-verdant-text-muted">{getChainDisplayName(pos.chain)}</span>
                   <span className="font-mono font-semibold text-verdant-loss">
                     {formatUsd(pos.amountUsd)}
                   </span>

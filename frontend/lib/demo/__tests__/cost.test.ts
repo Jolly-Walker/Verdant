@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { DEPOSIT_DESTINATIONS } from '@/lib/sequenceBuilder/destinations.mock';
+import { depositTargetName } from '@/lib/sequenceBuilder/fixtures';
 import type { SequencePlan, SequenceStep } from '@/types/sequencer';
 import { demoBridgeRoutes, demoPlanCost } from '../cost';
 
@@ -106,6 +108,17 @@ describe('demoPlanCost', () => {
       planOf(protocolStep('supply', { label: 'Deposit USDC into Morpho — USDC Core' })),
     );
     expect(cost.targetApyDecimal).toBe(0.062);
+  });
+
+  it('uses the APY of the market the builder deposits into for every sample destination', () => {
+    for (const destination of DEPOSIT_DESTINATIONS) {
+      const { protocol, chain, token: asset, apy } = destination;
+      const step = protocolStep('supply', {
+        label: `Deposit ${asset} into ${depositTargetName(destination)}`,
+        buildParams: { action: 'supply', protocol, chain, asset, amount: '1', userAddress: WALLET },
+      });
+      expect(demoPlanCost(planOf(step)).targetApyDecimal, destination.id).toBe(apy);
+    }
   });
 
   it('claims no yield change for a plan that deposits nowhere', () => {

@@ -105,7 +105,9 @@ export function SourceCard({ step, isActive, userPositions, onSelect, onFocus }:
               {step.tokenOut.token}
             </span>
           </div>
-          <div className="text-xs text-verdant-text-muted capitalize">{step.tokenOut.chain}</div>
+          <div className="text-xs text-verdant-text-muted">
+            {getChainDisplayName(step.tokenOut.chain)}
+          </div>
           <div className="text-xs text-verdant-text-muted font-mono mt-1">
             {isWallet ? 'Wallet' : 'Aave supply'}
           </div>
@@ -190,8 +192,8 @@ export function SourceCard({ step, isActive, userPositions, onSelect, onFocus }:
                         <div className="font-medium text-verdant-text-primary truncate">
                           {pos.asset}
                         </div>
-                        <div className="text-[11px] text-verdant-text-muted truncate capitalize">
-                          {pos.chain}
+                        <div className="text-[11px] text-verdant-text-muted truncate">
+                          {getChainDisplayName(pos.chain)}
                         </div>
                       </div>
                     </div>

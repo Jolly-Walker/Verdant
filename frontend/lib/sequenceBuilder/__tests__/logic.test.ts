@@ -237,7 +237,7 @@ describe('Sequence Builder Logic', () => {
 
       expect(plan.steps[2]).toEqual({
         id: 'deposit-3',
-        label: 'Deposit WETH into Euler V2 — WETH',
+        label: 'Deposit WETH into Euler V2',
         chain: 'base',
         pluginId: 'euler',
         dependsOn: ['swap-2'],
@@ -322,7 +322,7 @@ describe('Sequence Builder Logic', () => {
 
       expect(plan.steps[2]).toEqual({
         id: 'deposit-2',
-        label: 'Deposit USDC into Aave V3 — USDC',
+        label: 'Deposit USDC into Aave V3',
         chain: 'arbitrum',
         pluginId: 'aave',
         dependsOn: ['withdraw-1'],

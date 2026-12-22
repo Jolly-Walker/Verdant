@@ -4,7 +4,7 @@ import { getChainDisplayName } from '@/lib/utils/chains';
 import type { Position } from '@/types/position';
 import type { SequencePlan, SequenceStep } from '@/types/sequencer';
 import type { BridgeQuoteParams, ChainId, TxBuildParams } from '@/types/shared';
-import { SAMPLE_GAS_PER_STEP_USD } from './fixtures';
+import { depositTargetName, SAMPLE_GAS_PER_STEP_USD } from './fixtures';
 import type { ActionType, BuilderStep, TokenState } from './types';
 
 // Returns which actions are valid given the current token state
@@ -263,7 +263,7 @@ export function builderStepsToSequencePlan(
         break;
       }
       case 'deposit': {
-        label = `Deposit ${step.tokenIn.token} into ${step.destination.displayName}`;
+        label = `Deposit ${step.tokenIn.token} into ${depositTargetName(step.destination)}`;
         pluginId = step.destination.protocol;
         buildParams = {
           action: 'supply',

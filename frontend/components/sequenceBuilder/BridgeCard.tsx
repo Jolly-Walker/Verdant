@@ -4,6 +4,7 @@ import type React from 'react';
 import { useId, useState } from 'react';
 import { DEMO_BRIDGE_QUOTES } from '@/lib/sequenceBuilder/fixtures';
 import type { TokenState } from '@/lib/sequenceBuilder/types';
+import { getChainDisplayName } from '@/lib/utils/chains';
 import { formatUsd } from '@/lib/utils/formatting';
 import { ALL_CHAINS, type BridgeId, type ChainId } from '@/types/shared';
 
@@ -79,8 +80,8 @@ export function BridgeCard({
       >
         <div>
           <div className="fl-eyebrow mb-2">BRIDGE</div>
-          <div className="font-semibold text-verdant-text-primary text-sm leading-snug capitalize">
-            {tokenIn.chain} → {selectedToChain}
+          <div className="font-semibold text-verdant-text-primary text-sm leading-snug">
+            {getChainDisplayName(tokenIn.chain)} → {getChainDisplayName(selectedToChain)}
           </div>
           <div className="text-xs text-verdant-text-muted mt-1 font-mono">
             {displayQuote.label} ·{' '}
@@ -114,8 +115,8 @@ export function BridgeCard({
             className="field-input"
           >
             {availableChains.map((c) => (
-              <option key={c} value={c} className="capitalize">
-                {c.charAt(0).toUpperCase() + c.slice(1)}
+              <option key={c} value={c}>
+                {getChainDisplayName(c)}
               </option>
             ))}
           </select>
