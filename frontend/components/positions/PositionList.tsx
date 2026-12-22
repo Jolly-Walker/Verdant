@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useChainMetadata } from '@/hooks/useChainMetadata';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { formatUsd } from '@/lib/utils/formatting';
+import { computePortfolioTotals } from '@/lib/utils/portfolio';
 import type { Position } from '@/types/position';
 import type { TemplateId } from '@/types/sequencer';
 import type { PositionType } from '@/types/shared';
@@ -79,12 +80,7 @@ export function PositionList({
       // Map each protocol group to summary info
       const protocolGroups = Object.entries(groupedByProtocol).map(
         ([protocolId, protocolPositions]) => {
-          const netValueUsd = protocolPositions.reduce((sum, p) => {
-            if (p.positionType === 'borrow') {
-              return sum - p.amountUsd;
-            }
-            return sum + p.amountUsd;
-          }, 0);
+          const { netUsd: netValueUsd } = computePortfolioTotals(protocolPositions);
 
           const healthFactor = protocolPositions.find(
             (p) => p.healthFactor !== undefined,

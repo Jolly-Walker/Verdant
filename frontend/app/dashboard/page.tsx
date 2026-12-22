@@ -32,7 +32,7 @@ export default function Dashboard() {
 function DashboardView() {
   const { isConnected, isMounted } = useWallet();
   const router = useRouter();
-  const { positions, isLoading, error, refetch, totalValueUsd, totalRewardsUsd } = usePositions();
+  const { positions, isLoading, error, refetch, totals } = usePositions();
   const { isOpen, options, openModal, closeModal } = useSequenceModal();
   const {
     isOpen: isBuilderOpen,
@@ -51,6 +51,17 @@ function DashboardView() {
   if (!isMounted || !isConnected) {
     return null;
   }
+
+  const portfolioStats = [
+    { label: 'Net value', usd: totals.netUsd, cls: 'text-verdant-text-primary' },
+    { label: 'Assets', usd: totals.assetsUsd, cls: 'text-verdant-text-primary' },
+    ...(totals.debtUsd > 0
+      ? [{ label: 'Debt', usd: -totals.debtUsd, cls: 'text-verdant-loss' }]
+      : []),
+    ...(totals.rewardsUsd > 1
+      ? [{ label: 'Claimable', usd: totals.rewardsUsd, cls: 'text-verdant-profit' }]
+      : []),
+  ];
 
   return (
     <div className="min-h-screen text-verdant-text-primary">
@@ -85,24 +96,16 @@ function DashboardView() {
 
           {!isLoading && positions.length > 0 && (
             <dl className="mt-5 flex flex-wrap items-end gap-x-9 gap-y-3">
-              <div>
-                <dt className="text-[11px] font-semibold uppercase tracking-widest text-verdant-text-muted">
-                  Portfolio
-                </dt>
-                <dd className="mt-1 font-mono text-[15px] font-semibold text-verdant-text-primary">
-                  {formatUsd(totalValueUsd)}
-                </dd>
-              </div>
-              {totalRewardsUsd > 1 && (
-                <div>
+              {portfolioStats.map((stat) => (
+                <div key={stat.label}>
                   <dt className="text-[11px] font-semibold uppercase tracking-widest text-verdant-text-muted">
-                    Claimable
+                    {stat.label}
                   </dt>
-                  <dd className="mt-1 font-mono text-[15px] font-semibold text-verdant-profit">
-                    {formatUsd(totalRewardsUsd)}
+                  <dd className={`mt-1 font-mono text-[15px] font-semibold ${stat.cls}`}>
+                    {formatUsd(stat.usd)}
                   </dd>
                 </div>
-              )}
+              ))}
             </dl>
           )}
 

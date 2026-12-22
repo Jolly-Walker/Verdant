@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { DEMO_POSITIONS, DEMO_TOTAL_REWARDS_USD, DEMO_TOTAL_VALUE_USD } from '@/lib/demo/positions';
+import { DEMO_POSITIONS } from '@/lib/demo/positions';
+import { computePortfolioTotals } from '@/lib/utils/portfolio';
 
 /**
  * Demo version of usePositions.
@@ -17,15 +18,14 @@ export function useDemoPositions() {
     return () => clearTimeout(t);
   }, []);
 
-  return useMemo(
-    () => ({
-      positions: isLoading ? [] : DEMO_POSITIONS,
+  return useMemo(() => {
+    const positions = isLoading ? [] : DEMO_POSITIONS;
+    return {
+      positions,
       isLoading,
       error: null,
       refetch: () => {},
-      totalValueUsd: DEMO_TOTAL_VALUE_USD,
-      totalRewardsUsd: DEMO_TOTAL_REWARDS_USD,
-    }),
-    [isLoading],
-  );
+      totals: computePortfolioTotals(positions),
+    };
+  }, [isLoading]);
 }

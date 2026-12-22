@@ -1,6 +1,7 @@
 import type { Position } from '@/types/position';
 
-// Realistic whale portfolio (~$475K) designed for the demo flow.
+// Realistic whale portfolio ($433K assets, $42K debt) designed for the demo flow.
+// APYs are decimals (0.042 = 4.2%), the unit every fetcher returns and `formatPercent` expects.
 // Position 1 (Aave USDC on Arbitrum) is the source of the cross-chain rebalance sequence.
 // Position 4 (Morpho USDC on Base) is the destination.
 
@@ -25,11 +26,11 @@ export const DEMO_POSITIONS: Position[] = [
     assetAddress: USDC_ARBITRUM,
     amount: 180000,
     amountUsd: 180000,
-    currentApy: 4.2,
+    currentApy: 0.042,
     positionType: 'supply',
     priceUsd: 1.0,
     claimableRewards: [],
-    metadata: { supplyApy: 4.2 },
+    metadata: { supplyApy: 0.042 },
   },
   {
     // 2. Aave V3 WETH supply on Ethereum
@@ -40,11 +41,11 @@ export const DEMO_POSITIONS: Position[] = [
     assetAddress: WETH_ETHEREUM,
     amount: 28.13,
     amountUsd: 95000,
-    currentApy: 1.8,
+    currentApy: 0.018,
     positionType: 'supply',
-    priceUsd: 3376.15,
+    priceUsd: 3377.18,
     claimableRewards: [],
-    metadata: { supplyApy: 1.8 },
+    metadata: { supplyApy: 0.018 },
   },
   {
     // 3. Aave V3 USDC borrow on Ethereum — triggers BorrowCard with De-leverage button
@@ -55,14 +56,14 @@ export const DEMO_POSITIONS: Position[] = [
     assetAddress: USDC_ETHEREUM,
     amount: 42000,
     amountUsd: 42000,
-    currentApy: 5.1,
+    currentApy: 0.051,
     positionType: 'borrow',
     priceUsd: 1.0,
     healthFactor: 1.82,
-    liquidationPrice: 1420,
-    borrowApy: 5.1,
+    liquidationPrice: 1855.59, // WETH price at which HF 1.82 falls to 1.0 (3377.18 / 1.82)
+    borrowApy: 0.051,
     claimableRewards: [],
-    metadata: { borrowApy: 5.1, healthFactor: 1.82 },
+    metadata: { borrowApy: 0.051, healthFactor: 1.82 },
   },
   {
     // 4. Morpho USDC supply on Base — demo sequence destination
@@ -73,11 +74,11 @@ export const DEMO_POSITIONS: Position[] = [
     assetAddress: USDC_BASE,
     amount: 67000,
     amountUsd: 67000,
-    currentApy: 6.8,
+    currentApy: 0.068,
     positionType: 'supply',
     priceUsd: 1.0,
     claimableRewards: [],
-    metadata: { supplyApy: 6.8 },
+    metadata: { supplyApy: 0.068 },
   },
   {
     // 5. Pendle PT-stETH on Ethereum — ~60d maturity, no warning shown
@@ -88,14 +89,14 @@ export const DEMO_POSITIONS: Position[] = [
     assetAddress: PT_STETH,
     amount: 11.79,
     amountUsd: 38000,
-    currentApy: 8.3,
+    currentApy: 0.083,
     positionType: 'pendle-pt',
     priceUsd: 3223.07,
-    fixedApy: 8.3,
+    fixedApy: 0.083,
     maturityDate: PENDLE_MATURITY,
     underlyingAsset: 'stETH',
     claimableRewards: [],
-    metadata: { fixedApy: 8.3, maturityDate: PENDLE_MATURITY },
+    metadata: { fixedApy: 0.083, maturityDate: PENDLE_MATURITY },
   },
   {
     // 6. Wallet ETH on Ethereum — plain balance, no protocol
@@ -121,19 +122,16 @@ export const DEMO_POSITIONS: Position[] = [
     assetAddress: USDC_BASE,
     amount: 31000,
     amountUsd: 31000,
-    currentApy: 5.9,
+    currentApy: 0.059,
     positionType: 'supply',
     priceUsd: 1.0,
     claimableRewards: [
       {
         token: 'EULER',
-        amount: '12400000000000000000', // 12.4 EULER (18 decimals)
+        amount: '12.4', // token units, like the live reward fetchers
         amountUsd: 87,
       },
     ],
-    metadata: { supplyApy: 5.9, rewardToken: EULER_TOKEN },
+    metadata: { supplyApy: 0.059, rewardToken: EULER_TOKEN },
   },
 ];
-
-export const DEMO_TOTAL_VALUE_USD = 475000;
-export const DEMO_TOTAL_REWARDS_USD = 87;

@@ -12,6 +12,7 @@ import {
 import { DEFAULT_MIN_USD_THRESHOLD } from '@/constants/settings';
 import { useDemoPositions } from '@/hooks/useDemoPositions';
 import { useWallet } from '@/hooks/useWallet';
+import { computePortfolioTotals, type PortfolioTotals } from '@/lib/utils/portfolio';
 import type { Position } from '@/types/position';
 
 // process.env.NEXT_PUBLIC_DEMO_MODE is a build-time constant — it never changes
@@ -25,8 +26,7 @@ export interface PositionsState {
   isLoading: boolean;
   error: string | null;
   refetch: () => void;
-  totalValueUsd: number;
-  totalRewardsUsd: number;
+  totals: PortfolioTotals;
 }
 
 const PositionsContext = createContext<PositionsState | null>(null);
@@ -89,22 +89,16 @@ function usePositionsFetch(): PositionsState {
     fetchData();
   }, [fetchData]);
 
-  return useMemo(() => {
-    const totalValueUsd = positions.reduce((sum, p) => sum + p.amountUsd, 0);
-    const totalRewardsUsd = positions.reduce(
-      (sum, p) => sum + p.claimableRewards.reduce((rs, r) => rs + r.amountUsd, 0),
-      0,
-    );
-
-    return {
+  return useMemo(
+    () => ({
       positions,
       isLoading,
       error,
       refetch: fetchData,
-      totalValueUsd,
-      totalRewardsUsd,
-    };
-  }, [positions, isLoading, error, fetchData]);
+      totals: computePortfolioTotals(positions),
+    }),
+    [positions, isLoading, error, fetchData],
+  );
 }
 
 function RealPositionsProvider({ children }: { children: ReactNode }) {
