@@ -1252,8 +1252,15 @@ components/
 │   ├── SequenceProgress.tsx
 │   └── SequenceComplete.tsx
 ├── sequenceBuilder/                # Freeform CUSTOM builder
-│   ├── SequenceBuilderModal.tsx
-│   ├── ActionSelectCard.tsx
+│   ├── SequenceBuilderModal.tsx    # Canvas + side panel; owns steps/activeStepIndex
+│   ├── canvas/                     # React Flow node canvas (@xyflow/react lives only here)
+│   │   ├── SequenceCanvas.tsx      # <ReactFlow> wrapper, dot grid, palette drag/drop
+│   │   ├── DepositNode.tsx         # Root "source of funds" card
+│   │   ├── StepNode.tsx            # Compact read-only summary card per step
+│   │   ├── SidePanel.tsx           # Palette ⇄ active step's config card
+│   │   ├── PalettePanel.tsx        # Filter chips + addable-action rows
+│   │   ├── PaletteRow.tsx          # One row: "+" button + drag source
+│   │   └── canvas.module.css       # React Flow theme hooks via theme()
 │   ├── SourceCard.tsx
 │   ├── BridgeCard.tsx
 │   ├── SwapCard.tsx                # 1inch same-chain swap step
@@ -1265,10 +1272,8 @@ components/
 ├── loop/
 │   └── LoopModal.tsx               # Leverage-loop builder entry point
 ├── execute/
-│   ├── AssetSelector.tsx
 │   ├── BridgeQuoteSelector.tsx     # Compare bridge options
 │   ├── CostPreview.tsx             # Multi-step cost breakdown
-│   ├── SimulationResult.tsx        # Simulation pass/fail + state changes
 │   └── StepOneBridge.tsx
 ├── harvest/
 │   ├── RewardsList.tsx
@@ -1276,11 +1281,22 @@ components/
 └── ui/
     ├── Badge.tsx
     ├── Card.tsx
+    ├── CloseButton.tsx             # Shared dismiss control (Modal header, sheets)
+    ├── FilterChip.tsx              # Toggle-style aria-pressed filter chip (positions, palette)
+    ├── Modal.tsx                   # Dialog shell: focus trap, Escape, scroll lock
+    ├── PlusIcon.tsx                # Shared "+" glyph
     ├── Spinner.tsx
     ├── Tooltip.tsx
     ├── WarningBanner.tsx
+    ├── XIcon.tsx                   # Shared "x" glyph
     └── HealthFactor.tsx            # Colour-coded health factor display
 ```
+
+The sequence canvas is built on [React Flow](https://reactflow.dev) (`@xyflow/react`, MIT). Its
+in-canvas attribution badge is disabled via `proOptions.hideAttribution` because the canvas is
+rendered inside a focus-trapped modal, where the badge's placement is a poor fit; the credit is
+carried instead by a muted "Canvas by React Flow" link in the builder modal's footer (visible to
+users, and inside the trap rather than escaping it), and repeated here.
 
 ### 16.3 Dashboard Position Display
 
@@ -1530,7 +1546,8 @@ templates. Replace existing execute flow with sequencer.
 - [x] Tenderly simulation fallback (if env var set)
 - [x] Solana `simulateTransaction` path
 - [x] `POST /api/simulate` — updated to handle all chains
-- [x] `components/execute/SimulationResult.tsx` — pass/fail + state changes display
+- [x] Simulation pass/fail + state changes display — lives in `components/sequence/SequenceStepCard.tsx`
+      (the former `components/execute/SimulationResult.tsx` was orphaned and has been removed)
 - [x] Integrate simulation gate into sequencer step state machine
 - [x] Simulation unit tests with mock RPC responses
 

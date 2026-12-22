@@ -1,4 +1,5 @@
-import type { PositionType } from '@/types/position';
+import { FilterChip } from '@/components/ui/FilterChip';
+import type { PositionType } from '@/types/shared';
 
 type FilterValue = PositionType | 'all' | 'pendle';
 
@@ -19,18 +20,9 @@ export function PositionTypeFilter({ selected, onChange }: PositionTypeFilterPro
   return (
     <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
       {types.map((t) => (
-        <button
-          type="button"
-          key={t.value}
-          onClick={() => onChange(t.value)}
-          className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors whitespace-nowrap ${
-            selected === t.value
-              ? 'bg-verdant-moss text-white'
-              : 'bg-verdant-surface text-verdant-text-muted hover:text-verdant-text-primary border border-[#E5E0D8] hover:bg-verdant-surface-accent'
-          }`}
-        >
+        <FilterChip key={t.value} pressed={selected === t.value} onClick={() => onChange(t.value)}>
           {t.label}
-        </button>
+        </FilterChip>
       ))}
     </div>
   );
