@@ -64,14 +64,10 @@ function demoStepCost(step: SequenceStep): StepCost {
 /** The APY the demo shows elsewhere for the market a withdraw or deposit step touches. */
 function demoStepApy(step: SequenceStep): number | undefined {
   if ('fromChain' in step.buildParams) return undefined;
-  const { action, protocol, chain, asset } = step.buildParams;
+  const { protocol, chain, asset } = step.buildParams;
   const markets = getDepositDestinations(asset, chain).filter((d) => d.protocol === protocol);
-  // A deposit label names its market; a protocol can list several. A withdraw
-  // earns what the held position shows on the dashboard, whatever its label says.
-  const chosen =
-    action === 'supply'
-      ? markets.find((d) => step.label.includes(depositTargetName(d)))
-      : undefined;
+  // The builder puts the chosen vault's name in the label; a protocol can list several.
+  const chosen = markets.find((d) => step.label.includes(depositTargetName(d)));
   const held = DEMO_POSITIONS.find(
     (p) =>
       p.protocol === protocol &&
@@ -82,15 +78,34 @@ function demoStepApy(step: SequenceStep): number | undefined {
   return chosen?.apy ?? held?.currentApy ?? markets[0]?.apy;
 }
 
-/** Yield before and after the plan, or `null` when it does not end in a priced deposit. */
+/**
+ * What the funds earned before a plan that has no withdraw step. A position held
+ * as a token, such as a Pendle PT, earns until it is swapped or bridged away;
+ * anything else starts as an idle wallet balance.
+ */
+function demoHeldTokenApy(plan: SequencePlan): number {
+  const first = plan.steps[0];
+  const asset =
+    'fromChain' in first.buildParams ? first.buildParams.token : first.buildParams.asset;
+  const held = DEMO_POSITIONS.find(
+    (p) => p.positionType === 'pendle-pt' && p.chain === first.chain && p.asset === asset,
+  );
+  return held?.currentApy ?? 0;
+}
+
+/**
+ * Yield before and after the plan, or `null` when the two cannot be compared: it
+ * does not end in a priced deposit, or it repays debt, whose saved interest a
+ * deposit APY does not show.
+ */
 function demoYield(plan: SequencePlan): { current: number; target: number } | null {
   const byAction = (action: string) =>
     plan.steps.find((s) => 'action' in s.buildParams && s.buildParams.action === action);
+  if (byAction('repay')) return null;
   const deposit = byAction('supply');
   const withdraw = byAction('withdraw');
   const target = deposit && demoStepApy(deposit);
-  // Funds that start in the wallet earn nothing.
-  const current = withdraw ? demoStepApy(withdraw) : 0;
+  const current = withdraw ? demoStepApy(withdraw) : demoHeldTokenApy(plan);
   return target === undefined || current === undefined ? null : { current, target };
 }
 

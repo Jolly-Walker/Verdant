@@ -15,6 +15,8 @@ interface BridgeCardProps {
   selectedFeeUsd?: number;
   isActive: boolean;
   onSelect: (toChain: ChainId, bridgeId: BridgeId, feeUsd: number, tokenOut: TokenState) => void;
+  /** The form no longer matches the committed step, until `onSelect` commits it again. */
+  onEdit: () => void;
   onFocus: () => void;
 }
 
@@ -25,6 +27,7 @@ export function BridgeCard({
   selectedFeeUsd,
   isActive,
   onSelect,
+  onEdit,
   onFocus,
 }: BridgeCardProps) {
   // Exclude current chain and solana (EVM only for now per spec)
@@ -43,6 +46,7 @@ export function BridgeCard({
     const newChain = e.target.value as ChainId;
     setToChain(newChain);
     setBridgeId(null);
+    onEdit();
   };
 
   // Handle bridge selection

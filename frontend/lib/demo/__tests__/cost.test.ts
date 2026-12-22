@@ -7,7 +7,7 @@ import { demoBridgeRoutes, demoPlanCost } from '../cost';
 const WALLET = '0xdemo';
 
 function protocolStep(
-  action: 'supply' | 'withdraw' | 'swap',
+  action: 'supply' | 'withdraw' | 'repay' | 'swap',
   overrides: Partial<SequenceStep> = {},
   extraParams?: Record<string, unknown>,
 ): SequenceStep {
@@ -129,6 +129,22 @@ describe('demoPlanCost', () => {
       });
       expect(demoPlanCost(planOf(step)).targetApyDecimal, destination.id).toBe(apy);
     }
+  });
+
+  it('counts the yield a Pendle token earned before it was swapped away', () => {
+    const swap = protocolStep('swap', { chain: 'ethereum' }, { toToken: 'USDC' });
+    const fromPt = { ...swap, buildParams: { ...swap.buildParams, asset: 'PT-stETH' } };
+    const cost = demoPlanCost(planOf(fromPt, protocolStep('supply')));
+    expect(cost.currentApyDecimal).toBe(0.083);
+    expect(cost.netUpliftDecimal).toBeLessThan(0);
+    expect(cost.breakEvenDays).toBeNull();
+  });
+
+  it('claims no yield change for a plan that repays debt', () => {
+    const cost = demoPlanCost(
+      planOf(protocolStep('repay'), protocolStep('withdraw'), protocolStep('supply')),
+    );
+    expect(cost.netUpliftDecimal).toBeNull();
   });
 
   it('claims no yield change for a plan that deposits nowhere', () => {

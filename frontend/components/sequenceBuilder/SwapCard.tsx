@@ -15,6 +15,8 @@ interface SwapCardProps {
   selectedFeeUsd?: number;
   isActive: boolean;
   onSelect: (toToken: string, feeUsd: number, tokenOut: TokenState) => void;
+  /** The form no longer matches the committed step, until `onSelect` commits it again. */
+  onEdit: () => void;
   onFocus: () => void;
 }
 
@@ -25,6 +27,7 @@ export function SwapCard({
   selectedFeeUsd,
   isActive,
   onSelect,
+  onEdit,
   onFocus,
 }: SwapCardProps) {
   // Filter tokens available on this chain, priced, and not equal to tokenIn
@@ -49,6 +52,7 @@ export function SwapCard({
   const handleTokenChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const symbol = e.target.value;
     setToToken(symbol);
+    onEdit();
   };
 
   const handleConfirm = () => {

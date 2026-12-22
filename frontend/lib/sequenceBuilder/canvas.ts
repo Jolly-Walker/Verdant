@@ -290,6 +290,19 @@ export function appendStepOfKind(steps: BuilderStep[], action: ActionType): Buil
 }
 
 /**
+ * Puts `steps[idx]` back to its unconfigured placeholder, as the new tail. Used
+ * when a form is edited but not confirmed, so the old choice cannot be executed.
+ */
+export function resetStepAt(steps: BuilderStep[], idx: number): BuilderStep[] {
+  const step = steps[idx];
+  if (step.kind === 'source' || step.kind === 'action-select') return steps;
+  return appendStepOfKind(
+    replaceStepAt(steps, idx, { kind: 'action-select', tokenIn: step.tokenIn }),
+    step.kind,
+  );
+}
+
+/**
  * Removes `steps[idx]` and everything after it by re-committing the exposed
  * predecessor: when it still has an output token the palette reopens on it,
  * otherwise (terminal or unconfigured) the pipeline is simply truncated.

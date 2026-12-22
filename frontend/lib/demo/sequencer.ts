@@ -43,7 +43,7 @@ const UNHELD_ASSET_PRICES: Record<string, number> = {
   WBTC: 65_000,
 };
 
-/** Every token the demo offers without registry metadata (DAI, PT-stETH) has 18 decimals. */
+/** The one token the demo offers without known decimals (DAI) has 18. */
 function demoDecimals(asset: string): number {
   return getTokenDecimals(asset) ?? 18;
 }
