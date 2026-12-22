@@ -7,34 +7,46 @@ interface TemplateSelectorProps {
   selectedTemplate: TemplateId | null;
   onSelect: (templateId: TemplateId) => void;
   filter?: TemplateId[];
+  /** The ground it stands on. The chosen one is pressed a shade darker. */
+  on?: 'fern' | 'wet';
 }
 
-export function TemplateSelector({ selectedTemplate, onSelect, filter }: TemplateSelectorProps) {
-  const templates = Object.values(TEMPLATE_REGISTRY).filter(
-    (t) => !filter?.includes(t.id as TemplateId),
-  );
+/** Names a template's row for a `MossPath`. */
+export const templateRowId = (id: TemplateId) => `template-${id}`;
+
+export function TemplateSelector({
+  selectedTemplate,
+  onSelect,
+  filter,
+  on = 'fern',
+}: TemplateSelectorProps) {
+  const templates = Object.values(TEMPLATE_REGISTRY).filter((t) => !filter?.includes(t.id));
+  const [chosen, hover] =
+    on === 'fern'
+      ? ['bg-floor-wet', 'hover:bg-floor-wet/40']
+      : ['bg-floor-bank', 'hover:bg-floor-bank/40'];
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-12">
-      {templates.map((template) => (
-        <button
-          type="button"
-          key={template.id}
-          className={`w-full text-left border rounded-xl p-6 cursor-pointer hover:border-lichen transition-all ${
-            selectedTemplate === template.id
-              ? 'border-lichen bg-floor-step/50'
-              : 'border-floor-step bg-floor-wet hover:bg-floor-step/50'
-          }`}
-          onClick={() => onSelect(template.id)}
-        >
-          <h3
-            className={`font-display font-bold text-lg mb-2 ${selectedTemplate === template.id ? 'text-lichen-soft' : 'text-lichen'}`}
+    <ul className="space-y-1.5">
+      {templates.map(({ id, displayName, description }) => (
+        <li key={id} id={templateRowId(id)}>
+          <button
+            type="button"
+            aria-pressed={selectedTemplate === id}
+            onClick={() => onSelect(id)}
+            className={`w-full rounded-2xl px-4 text-left transition-colors ${
+              on === 'fern' ? 'py-4' : 'py-3'
+            } ${selectedTemplate === id ? chosen : hover}`}
           >
-            {template.displayName}
-          </h3>
-          <p className="text-lichen-soft text-sm">{template.description}</p>
-        </button>
+            <span
+              className={`block font-display font-bold leading-snug ${on === 'fern' ? 'text-[22px]' : 'text-lg'}`}
+            >
+              {displayName}
+            </span>
+            <span className="mt-0.5 block text-base text-lichen-soft">{description}</span>
+          </button>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }
