@@ -21,6 +21,7 @@ import {
   initialSteps,
   removeStepAt,
   replaceStepAt,
+  resetStepAt,
 } from '@/lib/sequenceBuilder/canvas';
 import { builderStepsToSequencePlan } from '@/lib/sequenceBuilder/logic';
 import type {
@@ -211,6 +212,8 @@ function OpenSequenceBuilder({
     commitStepAndAdvance({ ...currentStep, toToken, feeUsd, tokenOut });
   };
 
+  const handleStepEdit = () => setSteps(resetStepAt(steps, activeStepIndex));
+
   const handleExecute = async () => {
     if (!canSubmit(steps)) return;
     setIsExecuting(true);
@@ -248,6 +251,7 @@ function OpenSequenceBuilder({
       onRepayAndWithdrawSelect={handleRepayAndWithdrawSelect}
       onBridgeSelect={handleBridgeSelect}
       onSwapSelect={handleSwapSelect}
+      onStepEdit={handleStepEdit}
     />
   );
 

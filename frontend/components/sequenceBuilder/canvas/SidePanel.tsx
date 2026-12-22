@@ -45,6 +45,7 @@ export interface SidePanelProps {
     tokenOut: TokenState,
   ) => void;
   onSwapSelect: (toToken: string, feeUsd: number, tokenOut: TokenState) => void;
+  onStepEdit: () => void;
 }
 
 /**
@@ -67,6 +68,7 @@ export function SidePanel({
   onRepayAndWithdrawSelect,
   onBridgeSelect,
   onSwapSelect,
+  onStepEdit,
 }: SidePanelProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -157,6 +159,7 @@ export function SidePanel({
                 selectedFeeUsd={step.feeUsd || undefined}
                 isActive
                 onSelect={onBridgeSelect}
+                onEdit={onStepEdit}
                 onFocus={focusSelf}
               />
             )}
@@ -168,6 +171,7 @@ export function SidePanel({
                 selectedFeeUsd={step.feeUsd || undefined}
                 isActive
                 onSelect={onSwapSelect}
+                onEdit={onStepEdit}
                 onFocus={focusSelf}
               />
             )}

@@ -19,6 +19,7 @@ import {
   type PaletteItem,
   removeStepAt,
   replaceStepAt,
+  resetStepAt,
   stepOutputToken,
   stepsToGraph,
   summarizeStep,
@@ -375,6 +376,14 @@ describe('Sequence Builder Canvas', () => {
 
     it('rejects an unconfigured step in the middle', () => {
       expect(canSubmit([source, withdrawPlaceholder, deposit])).toBe(false);
+    });
+
+    it('rejects a sequence whose step was edited but not confirmed', () => {
+      const edited = resetStepAt([source, bridge, deposit], 1);
+      expect(edited).toHaveLength(2);
+      expect(edited[1]).toMatchObject({ kind: 'bridge', tokenIn: bridge.tokenIn });
+      expect(isStepConfigured(edited[1] as ActionStep)).toBe(false);
+      expect(canSubmit(edited)).toBe(false);
     });
 
     it('rejects a source with no token or no amount', () => {
