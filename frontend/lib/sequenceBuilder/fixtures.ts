@@ -7,15 +7,15 @@ export const DEMO_BRIDGE_QUOTES: Record<
   { bridgeId: BridgeId; label: string; feeUsd: number; timeSeconds: number }[]
 > = {
   arbitrum: [
-    { bridgeId: 'across', label: 'Across V3', feeUsd: 1.2, timeSeconds: 45 },
+    { bridgeId: 'across', label: 'Across', feeUsd: 1.2, timeSeconds: 45 },
     { bridgeId: 'layerzero', label: 'LayerZero', feeUsd: 0.8, timeSeconds: 120 },
   ],
   base: [
-    { bridgeId: 'across', label: 'Across V3', feeUsd: 0.9, timeSeconds: 30 },
+    { bridgeId: 'across', label: 'Across', feeUsd: 0.9, timeSeconds: 30 },
     { bridgeId: 'chainlink', label: 'Chainlink CCIP', feeUsd: 1.5, timeSeconds: 900 },
   ],
   ethereum: [
-    { bridgeId: 'across', label: 'Across V3', feeUsd: 3.4, timeSeconds: 120 },
+    { bridgeId: 'across', label: 'Across', feeUsd: 3.4, timeSeconds: 120 },
     { bridgeId: 'layerzero', label: 'LayerZero', feeUsd: 2.9, timeSeconds: 180 },
   ],
 };

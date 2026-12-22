@@ -9,7 +9,7 @@ import { useBridges } from '@/hooks/useBridges';
 import { useWallet } from '@/hooks/useWallet';
 import { BRIDGE_DISPLAY_MAP } from '@/lib/plugins/bridges/metadata';
 import { getChainDisplayName } from '@/lib/utils/chains';
-import { formatAtomicToken, formatDuration } from '@/lib/utils/formatting';
+import { formatAtomicToken, formatDuration, formatUsd } from '@/lib/utils/formatting';
 import type { SerializedUnsignedTx } from '@/types/sequencer';
 import type { BridgeQuote, ChainId } from '@/types/shared';
 import { BridgeQuoteSelector } from './BridgeQuoteSelector';
@@ -217,6 +217,8 @@ export function StepOneBridge({
   }
 
   const isSigning = isBuildingTx || isSimulating;
+  const extraFeeUsd =
+    selectedQuote && plannedFeeUsd !== undefined ? selectedQuote.feeUsd - plannedFeeUsd : 0;
 
   return (
     <div className="mt-6">
@@ -226,6 +228,14 @@ export function StepOneBridge({
         onSelect={setSelectedQuote}
         amountUsd={amountUsd}
       />
+      {Math.abs(extraFeeUsd) >= 0.01 && (
+        <p role="status" className="mt-3 text-[15px]">
+          This route costs{' '}
+          <span className="font-semibold text-primrose">{formatUsd(Math.abs(extraFeeUsd))}</span>{' '}
+          {extraFeeUsd > 0 ? 'more' : 'less'} than the one in your plan. The total updates once the
+          bridge is done.
+        </p>
+      )}
       <button
         type="button"
         onClick={handleBridge}

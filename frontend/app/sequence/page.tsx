@@ -88,6 +88,14 @@ function SequenceTemplatePicker() {
             onSelect={(templateId) => {
               setSelectedTemplate(templateId);
               setError(null);
+              // Below the list the form can open out of sight.
+              if (isStacked) {
+                requestAnimationFrame(() =>
+                  document
+                    .getElementById(SETUP)
+                    ?.scrollIntoView({ behavior: still ? 'auto' : 'smooth' }),
+                );
+              }
             }}
             filter={['exitPendle']}
           />

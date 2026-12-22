@@ -58,8 +58,8 @@ export function PalettePanel({ tokenIn, userPositions, onAddAction }: PalettePan
         <p className="text-lichen-soft">No valid actions available.</p>
       )}
 
-      {/* Dragging needs a mouse. */}
-      <p className="mt-auto pt-4 text-sm text-lichen-soft [@media(pointer:coarse)]:hidden">
+      {/* Dragging needs a mouse, and the canvas beside the panel. */}
+      <p className="mt-auto pt-4 text-sm text-lichen-soft max-lg:hidden [@media(pointer:coarse)]:hidden">
         Choose one, or drag it onto the trail.
       </p>
     </div>

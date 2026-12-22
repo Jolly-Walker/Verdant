@@ -10,6 +10,7 @@ import {
   FORM_PROTOCOLS,
   isDebtTemplate,
   MAX_CYCLES,
+  READING_POSITIONS,
   type TemplateParamErrors,
   type TemplateParamValues,
 } from '@/lib/validation/templateParams';
@@ -40,11 +41,17 @@ export function TemplateParamsForm({
   setValue,
 }: TemplateParamsFormProps) {
   const errorProps = (field: keyof TemplateParamValues) => ({
-    'aria-invalid': field in errors,
+    'aria-invalid': field in errors && errors[field] !== READING_POSITIONS,
     'aria-describedby': field in errors ? `seq-${field}-error` : undefined,
   });
   const errorText = (field: keyof TemplateParamValues) =>
-    errors[field] && <FieldError id={`seq-${field}-error`}>{errors[field]}</FieldError>;
+    errors[field] === READING_POSITIONS ? (
+      <p id={`seq-${field}-error`} role="status" className="mt-1.5 text-sm text-lichen-soft">
+        {READING_POSITIONS}
+      </p>
+    ) : (
+      errors[field] && <FieldError id={`seq-${field}-error`}>{errors[field]}</FieldError>
+    );
 
   // Debt-unwind templates swap the single asset picker for a borrow/collateral pair.
   const isDebt = isDebtTemplate(templateId);

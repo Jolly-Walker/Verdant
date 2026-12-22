@@ -184,14 +184,16 @@ export function Workspace({
                   }
                 />
               )}
-              <div className="max-w-[482px] px-3 pt-6 text-sm">
-                <DemoNotice className="inline" />{' '}
-                {!isLoading &&
-                  refresh(
+              {/* After the list, not under its placeholder, or the list would push it down. */}
+              {!isLoading && (
+                <div className="max-w-[482px] px-3 pt-6 text-sm">
+                  <DemoNotice className="inline" />{' '}
+                  {refresh(
                     'Refresh',
                     'font-semibold text-lichen underline-offset-4 hover:underline [@media(pointer:coarse)]:min-h-[44px]',
                   )}
-              </div>
+                </div>
+              )}
             </Clearing>
           )}
         </div>

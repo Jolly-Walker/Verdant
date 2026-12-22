@@ -104,9 +104,14 @@ export function PositionIndex({ positions, chosen, onChoose, action }: PositionI
                         ? `${describe(p)}, ${money(rewardsUsd(p))} claimable`
                         : describe(p)}
                       {healthOf(p) && (
-                        <span className={(p.healthFactor ?? 0) < HF_WATCH ? 'text-primrose' : ''}>
-                          , health {healthOf(p)}
-                        </span>
+                        <>
+                          ,{' '}
+                          <span
+                            className={`whitespace-nowrap ${(p.healthFactor ?? 0) < HF_WATCH ? 'text-primrose' : ''}`}
+                          >
+                            health {healthOf(p)}
+                          </span>
+                        </>
                       )}
                     </>
                   }

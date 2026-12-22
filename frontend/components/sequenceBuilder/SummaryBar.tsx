@@ -20,7 +20,7 @@ export function SummaryBar({ steps, onCancel, onExecute, isExecuting = false }: 
   const missing = whatIsMissing(steps);
 
   return (
-    <div className="flex flex-col gap-4 lg:min-h-[92px] lg:flex-row lg:items-center lg:justify-between">
+    <div className="flex flex-col gap-4 lg:min-h-[92px] lg:flex-row lg:items-center lg:justify-between lg:gap-6">
       {missing === null ? (
         <Outcome steps={steps} />
       ) : (
@@ -64,7 +64,7 @@ function Outcome({ steps }: { steps: BuilderStep[] }) {
   ));
 
   return (
-    <dl className="space-y-2.5 lg:flex lg:gap-x-10 lg:space-y-0">
+    <dl className="min-w-0 space-y-2.5 lg:flex lg:flex-wrap lg:gap-x-6 lg:gap-y-2 lg:space-y-0 xl:gap-x-10">
       <Total
         label="Leaves"
         value={`${formatToken(input.amount)} ${input.token}`}
@@ -106,7 +106,7 @@ function Total({
         {/* Keyed on the figure, so a changed one settles into place. */}
         <span
           key={value}
-          className={`block whitespace-nowrap animate-[settle_0.3s_ease-out] font-display text-lg lg:text-xl font-extrabold ${owed ? 'text-primrose' : ''}`}
+          className={`block whitespace-nowrap animate-[settle_0.3s_ease-out] font-display text-lg xl:text-xl font-extrabold ${owed ? 'text-primrose' : ''}`}
         >
           {value}
         </span>

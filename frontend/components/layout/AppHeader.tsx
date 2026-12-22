@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { XIcon } from '@/components/ui/XIcon';
 import { ConnectButton } from '@/components/wallet/ConnectButton';
 import { useWallet } from '@/hooks/useWallet';
@@ -29,6 +29,18 @@ export function AppHeader({ onSequence }: { onSequence?: () => void }) {
   const canDisconnect = isConnected && !isDemoMode();
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setMenuOpen(false);
+      menuButton.current?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
 
   const navLink = (href: string, label: string, className: string) => {
     const isCurrent = pathname === href || pathname.startsWith(`${href}/`);
@@ -82,6 +94,7 @@ export function AppHeader({ onSequence }: { onSequence?: () => void }) {
         <div className={`flex items-center gap-1 ${FOLD.narrow}`}>
           {sequence}
           <button
+            ref={menuButton}
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
             aria-expanded={menuOpen}

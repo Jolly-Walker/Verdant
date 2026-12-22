@@ -93,7 +93,11 @@ export function Totals({
             </p>
           </>
         ) : (
-          <div role="status" className="mt-3 flex items-center gap-3 text-[19px] font-semibold">
+          <div
+            role="status"
+            // Loading holds the room the figure and its buttons will need.
+            className={`flex items-start gap-3 pt-3 text-[19px] font-semibold ${state === 'loading' ? 'min-h-[160px] lg:min-h-[109px] min-[1440px]:min-h-[87px]' : ''}`}
+          >
             {state === 'loading' && <Spinner size="sm" />}
             {state === 'loading' ? 'Loading your positions' : 'Not known'}
           </div>

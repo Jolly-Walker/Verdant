@@ -9,6 +9,9 @@ import type { TemplateId } from '@/types/sequencer';
 import type { ChainId, ProtocolId } from '@/types/shared';
 import { positiveAmountSchema } from './primitives';
 
+/** Blocks the form like an error does, but it is a wait and passes by itself. */
+export const READING_POSITIONS = 'Reading your positions';
+
 /** Every field the shared template-parameter form can edit. */
 export interface TemplateParamValues {
   asset: string;
@@ -91,7 +94,7 @@ export function validateTemplateParams(
       errors.cycles = `Enter between 1 and ${MAX_CYCLES} cycles.`;
     }
     if (Object.keys(errors).length > 0) return errors;
-    if (!loan) return { borrowAsset: 'Reading your positions…' };
+    if (!loan) return { borrowAsset: READING_POSITIONS };
     return checkLoan(templateId, values, loan);
   }
 
