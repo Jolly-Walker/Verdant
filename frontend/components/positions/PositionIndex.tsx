@@ -9,6 +9,7 @@ import type { ChainId } from '@/types/shared';
 import {
   canHarvest,
   describe,
+  HF_WATCH,
   isDebt,
   KIND_LABELS,
   type Kind,
@@ -17,6 +18,12 @@ import {
   rewardsUsd,
   worth,
 } from './describe';
+
+/** A debt's health factor in words, where it has one. */
+const healthOf = (p: Position) =>
+  isDebt(p) && p.healthFactor !== undefined && Number.isFinite(p.healthFactor)
+    ? p.healthFactor.toFixed(2)
+    : null;
 
 export const rowId = (p: Position) => `position-${p.id}`;
 
@@ -92,9 +99,16 @@ export function PositionIndex({ positions, chosen, onChoose, action }: PositionI
                   id={rowId(p)}
                   title={p.asset}
                   detail={
-                    canHarvest(p)
-                      ? `${describe(p)}, ${money(rewardsUsd(p))} claimable`
-                      : describe(p)
+                    <>
+                      {canHarvest(p)
+                        ? `${describe(p)}, ${money(rewardsUsd(p))} claimable`
+                        : describe(p)}
+                      {healthOf(p) && (
+                        <span className={(p.healthFactor ?? 0) < HF_WATCH ? 'text-primrose' : ''}>
+                          , health {healthOf(p)}
+                        </span>
+                      )}
+                    </>
                   }
                   value={worth(p)}
                   valueDetail={
@@ -102,7 +116,14 @@ export function PositionIndex({ positions, chosen, onChoose, action }: PositionI
                   }
                   owed={isDebt(p)}
                   select={{
-                    label: `${p.asset}, ${describe(p)}, ${money(p.amountUsd)}`,
+                    label: [
+                      p.asset,
+                      describe(p),
+                      money(p.amountUsd),
+                      healthOf(p) && `health factor ${healthOf(p)}`,
+                    ]
+                      .filter(Boolean)
+                      .join(', '),
                     pressed: on,
                     onSelect: () => onChoose(p),
                     opens: !action,

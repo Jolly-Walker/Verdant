@@ -17,13 +17,14 @@ import type { PortfolioTotals } from '@/lib/utils/portfolio';
 import type { Position } from '@/types/position';
 import {
   actionName,
+  backingOf,
   canDeleverage,
   collateralFor,
-  debtAgainst,
-  isDebt,
+  debtsBackedBy,
   type Kind,
   kindOf,
   money,
+  riskiestDebt,
 } from './describe';
 import { PositionDetail } from './PositionDetail';
 import { filterable, KindFilter, PendingRows, PositionIndex, rowId } from './PositionIndex';
@@ -80,10 +81,10 @@ export function Workspace({
   const kinds = filterable(positions);
   const kind = wantedKind && kinds.includes(wantedKind) ? wantedKind : null;
   const listed = kind ? positions.filter((p) => kindOf(p) === kind) : positions;
-  // Open on whatever needs watching: a debt first, otherwise the largest holding.
+  // Open on whatever needs watching: the riskiest debt, otherwise the largest holding.
   const chosen =
     listed.find((p) => p.id === chosenId) ??
-    listed.find(isDebt) ??
+    riskiestDebt(listed) ??
     [...listed].sort((a, b) => b.amountUsd - a.amountUsd)[0];
 
   const { opened, open, close, back } = useOpenedView(chosen, chosenId !== null);
@@ -238,8 +239,8 @@ export function Workspace({
                     <PositionDetail
                       position={chosen}
                       chainName={CHAIN_DISPLAY_MAP[chosen.chain].displayName}
-                      collateral={isDebt(chosen) ? collateralFor(chosen, positions) : undefined}
-                      debt={debtAgainst(chosen, positions)}
+                      backing={backingOf(chosen, positions)}
+                      debts={debtsBackedBy(chosen, positions)}
                       claim={claimedId === chosen.id ? harvest : NO_CLAIM}
                       isBusy={isClaiming}
                       onClaim={() => claim(chosen)}

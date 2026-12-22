@@ -7,6 +7,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { DEFAULT_MIN_USD_THRESHOLD } from '@/constants/settings';
@@ -39,6 +40,8 @@ export function usePositionsContext(): PositionsState | null {
   return useContext(PositionsContext);
 }
 
+const NONE: Position[] = [];
+
 /**
  * The `/api/positions` fetch itself. Exactly one instance should exist per
  * tree — `PositionsProvider` owns it. `/api/positions` is rate-limited to
@@ -47,18 +50,34 @@ export function usePositionsContext(): PositionsState | null {
  */
 function usePositionsFetch(): PositionsState {
   const { evmAddress, solanaAddress, isConnected, isMounted } = useWallet();
-  const [positions, setPositions] = useState<Position[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const owner =
+    isMounted && isConnected && (evmAddress || solanaAddress)
+      ? `${evmAddress ?? ''} ${solanaAddress ?? ''}`
+      : null;
+  const [loaded, setLoaded] = useState<{ owner: string | null; positions: Position[] }>({
+    owner: null,
+    positions: NONE,
+  });
+  const [isFetching, setIsFetching] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const latestRequest = useRef(0);
+
+  // One wallet's positions are never shown, or acted on, as another's.
+  const positions = loaded.owner === owner ? loaded.positions : NONE;
+  const isLoading = isFetching || (owner !== null && loaded.owner !== owner && error === null);
+
   const fetchData = useCallback(async () => {
-    if (!isMounted || (!evmAddress && !solanaAddress) || !isConnected) {
-      setPositions([]);
+    latestRequest.current += 1;
+    const request = latestRequest.current;
+    setError(null);
+    if (owner === null) {
+      setIsFetching(false);
+      setLoaded({ owner: null, positions: NONE });
       return;
     }
 
-    setIsLoading(true);
-    setError(null);
+    setIsFetching(true);
 
     try {
       const url = new URL('/api/positions', window.location.origin);
@@ -68,6 +87,7 @@ function usePositionsFetch(): PositionsState {
       const res = await fetch(url.toString());
       if (!res.ok) throw new Error(`API error: ${res.status}`);
       const data = await res.json();
+      if (request !== latestRequest.current) return;
       const allPositions = (data.positions || []) as Position[];
 
       // Filter out small balances based on threshold
@@ -75,15 +95,16 @@ function usePositionsFetch(): PositionsState {
       const filteredPositions = allPositions.filter(
         (p) => p.amountUsd >= DEFAULT_MIN_USD_THRESHOLD,
       );
-      setPositions(filteredPositions);
+      setLoaded({ owner, positions: filteredPositions });
     } catch (err) {
+      if (request !== latestRequest.current) return;
       setError('Could not load positions. Using cached data.');
       console.error(err);
       // Keep previous positions as stale data
     } finally {
-      setIsLoading(false);
+      if (request === latestRequest.current) setIsFetching(false);
     }
-  }, [evmAddress, solanaAddress, isConnected, isMounted]);
+  }, [owner, evmAddress, solanaAddress]);
 
   useEffect(() => {
     fetchData();

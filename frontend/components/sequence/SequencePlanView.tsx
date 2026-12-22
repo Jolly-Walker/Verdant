@@ -13,7 +13,7 @@ import { getTemplateDisplayName } from '@/lib/sequencer/templates';
 import type { CostPreviewResult } from '@/types/quote';
 import type { SequencePlan } from '@/types/sequencer';
 import type { BridgeQuote } from '@/types/shared';
-import { CurrentStep } from './CurrentStep';
+import { CurrentStep, type StepProblem } from './CurrentStep';
 import { SequenceComplete } from './SequenceComplete';
 import { StepTrail } from './StepTrail';
 
@@ -24,7 +24,7 @@ interface SequencePlanViewProps {
   plan: SequencePlan;
   currentStepId: string | null;
   /** Why the last attempt to simulate or sign did not go through. */
-  problem: string | null;
+  problem: StepProblem | null;
   onSign: (stepId: string) => void;
   onRetrySimulation: (stepId: string) => void;
   onBridged: (stepId: string, txHash: string, quote: BridgeQuote) => void;

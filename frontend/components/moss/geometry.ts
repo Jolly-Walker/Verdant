@@ -273,7 +273,8 @@ export function stepDown(tier: Tier, frameMs: readonly number[]): Tier | null {
   return tier === 'full' ? 'lite' : 'flat';
 }
 
-const MAX_AREA = 3_600_000;
+/** Past `MAX_PIXELS` a page gets a softer canvas, and only past this is it cut short. */
+const MAX_AREA = 7_200_000;
 const MAX_PIXELS = 9_000_000;
 
 /**

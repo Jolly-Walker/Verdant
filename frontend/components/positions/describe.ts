@@ -48,6 +48,9 @@ export function money(value: number): string {
   return formatUsd(value).replace(/\.00$/, '').replace('-', '\u2212');
 }
 
+/** Below this a health factor is a risk worth colouring. */
+export const HF_WATCH = 2;
+
 /** What a position is worth to you: a debt is negative. */
 export const worth = (p: Position) => `${isDebt(p) ? '\u2212' : ''}${money(p.amountUsd)}`;
 
@@ -67,14 +70,35 @@ export function actionName(p: Position): string {
 
 const sameMarket = (a: Position, b: Position) => a.chain === b.chain && a.protocol === b.protocol;
 
-/** The largest supply in the market a debt was taken from. */
+/** The largest supply in the market a debt was taken from: what de-leveraging starts from. */
 export function collateralFor(debt: Position, positions: readonly Position[]) {
   return positions
     .filter((p) => sameMarket(p, debt) && p.positionType === 'supply')
     .sort((a, b) => b.amountUsd - a.amountUsd)[0];
 }
 
-export function debtAgainst(supply: Position, positions: readonly Position[]) {
-  if (supply.positionType !== 'supply') return undefined;
-  return positions.find((p) => sameMarket(p, supply) && isDebt(p));
+/** Supplied, and reported by the protocol as collateral. Unreported is not a yes. */
+const isCollateral = (p: Position) =>
+  p.positionType === 'supply' && p.metadata.isCollateral === true;
+
+/** Every supply known to stand behind a debt, for saying so on screen. */
+export function backingOf(debt: Position, positions: readonly Position[]): Position[] {
+  if (!isDebt(debt)) return [];
+  return positions.filter((p) => sameMarket(p, debt) && isCollateral(p));
+}
+
+/** Every debt a supply is known to stand behind. */
+export function debtsBackedBy(supply: Position, positions: readonly Position[]): Position[] {
+  if (!isCollateral(supply)) return [];
+  return positions.filter((p) => sameMarket(p, supply) && isDebt(p));
+}
+
+/** What needs watching first: the debt nearest liquidation, or the largest where none says. */
+export function riskiestDebt(positions: readonly Position[]): Position | undefined {
+  const health = (p: Position) => p.healthFactor ?? Number.POSITIVE_INFINITY;
+  return positions
+    .filter(isDebt)
+    .sort((a, b) =>
+      health(a) < health(b) ? -1 : health(a) > health(b) ? 1 : b.amountUsd - a.amountUsd,
+    )[0];
 }

@@ -14,10 +14,10 @@ const NAV_LINKS = [
   { href: '/harvest', label: 'Harvest' },
 ];
 
-/** Real wallet buttons need far more room than the demo's label, so live mode folds sooner. */
+/** Real wallet buttons, with a balance in them, need far more room than the demo's label, so live mode folds sooner. */
 const FOLD = isDemoMode()
   ? { wide: 'md:flex', narrow: 'md:hidden' }
-  : { wide: 'xl:flex', narrow: 'xl:hidden' };
+  : { wide: 'min-[1440px]:flex', narrow: 'min-[1440px]:hidden' };
 
 /**
  * The top of every page: it stands on the open floor with no bar behind it, so

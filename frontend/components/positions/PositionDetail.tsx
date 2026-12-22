@@ -12,29 +12,31 @@ import {
   canDeleverage,
   canHarvest,
   describe,
+  HF_WATCH,
   isDebt,
   money,
   rewardsUsd,
+  riskiestDebt,
   worth,
 } from './describe';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** A maturity closer than this needs a decision soon. */
 const MATURES_SOON_DAYS = 30;
-/** Below this a health factor is a risk worth colouring. */
-const HF_WATCH = 2;
 /** Below this it is said in words too, with the same mark HealthFactor uses. */
 const HF_CRITICAL = 1.2;
+
+const sumUsd = (positions: Position[]) => positions.reduce((sum, p) => sum + p.amountUsd, 0);
 
 export type Claim = Pick<UseHarvestReturn, 'isSimulating' | 'isSigning' | 'error'>;
 
 interface PositionDetailProps {
   position: Position;
   chainName: string;
-  /** What backs it, when it is a debt. */
-  collateral?: Position;
-  /** What it backs, when it is a supply. */
-  debt?: Position;
+  /** What is known to back it, when it is a debt. */
+  backing: Position[];
+  /** The debts it is known to back, when it is a supply. */
+  debts: Position[];
   claim: Claim;
   /** Another position is being claimed. */
   isBusy: boolean;
@@ -47,8 +49,8 @@ interface PositionDetailProps {
 export function PositionDetail({
   position: p,
   chainName,
-  collateral,
-  debt,
+  backing,
+  debts,
   claim,
   isBusy,
   onClaim,
@@ -59,9 +61,11 @@ export function PositionDetail({
   const about = describe(p);
   const rewards = rewardsUsd(p);
   const harvestable = canHarvest(p);
-  const backing = owed ? collateral : p;
-  const health = owed ? p.healthFactor : debt?.healthFactor;
-  const liquidation = owed ? p.liquidationPrice : debt?.liquidationPrice;
+  const atRisk = owed ? p : riskiestDebt(debts);
+  const health = atRisk?.healthFactor;
+  // One price decides it only when one asset does.
+  const sole = owed ? (backing.length === 1 ? backing[0] : undefined) : p;
+  const liquidation = sole && atRisk?.liquidationPrice;
   // The health factor's own sentence already gives the price.
   const showPrice = !owed && p.priceUsd > 0 && p.priceUsd !== 1 && !liquidation;
 
@@ -94,14 +98,16 @@ export function PositionDetail({
             {formatPercent(p.currentApy)} a year
           </Figure>
         )}
-        {collateral && (
+        {backing.length > 0 && (
           <Figure label="Backed by">
-            {formatToken(collateral.amount)} {collateral.asset}
+            {sole
+              ? `${formatToken(sole.amount)} ${sole.asset}`
+              : `${money(sumUsd(backing))} in ${backing.length} assets`}
           </Figure>
         )}
-        {debt && (
-          <Figure label="Backs a debt of" owed>
-            {money(debt.amountUsd)}
+        {debts.length > 0 && (
+          <Figure label={debts.length === 1 ? 'Backs a debt of' : 'Backs debts of'} owed>
+            {money(sumUsd(debts))}
           </Figure>
         )}
         {p.maturityDate && <Maturity date={new Date(p.maturityDate)} />}
@@ -111,8 +117,8 @@ export function PositionDetail({
       {health !== undefined && (
         <Health
           value={health}
-          asset={backing?.asset}
-          price={backing?.priceUsd}
+          asset={sole?.asset}
+          price={sole?.priceUsd}
           liquidation={liquidation}
         />
       )}

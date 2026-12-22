@@ -45,7 +45,7 @@ export const DEMO_POSITIONS: Position[] = [
     positionType: 'supply',
     priceUsd: 3377.18,
     claimableRewards: [],
-    metadata: { supplyApy: 0.018 },
+    metadata: { supplyApy: 0.018, isCollateral: true },
   },
   {
     // 3. Aave V3 USDC borrow on Ethereum — triggers BorrowCard with De-leverage button

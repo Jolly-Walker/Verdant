@@ -6,6 +6,8 @@ export default defineConfig({
     environment: 'node',
     globals: true,
   },
+  // Next keeps JSX as it is (tsconfig `preserve`); tests need it compiled.
+  oxc: { jsx: { runtime: 'automatic' } },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './'),

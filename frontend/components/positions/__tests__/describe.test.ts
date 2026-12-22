@@ -2,12 +2,14 @@ import { expect, it, describe as suite } from 'vitest';
 import type { Position } from '@/types/position';
 import {
   actionName,
+  backingOf,
   canHarvest,
   collateralFor,
-  debtAgainst,
+  debtsBackedBy,
   describe,
   kindOf,
   money,
+  riskiestDebt,
   worth,
 } from '../describe';
 
@@ -71,9 +73,22 @@ suite('matching a debt to what backs it', () => {
     expect(collateralFor(debt, [debt, elsewhere])).toBeUndefined();
   });
 
-  it('finds the debt a supply backs, and none for a position elsewhere', () => {
-    expect(debtAgainst(small, all)).toBe(debt);
-    expect(debtAgainst(elsewhere, all)).toBeUndefined();
-    expect(debtAgainst(debt, all)).toBeUndefined();
+  it('says a supply backs every debt in its market, once it is known to be collateral', () => {
+    const weth = position({ id: 'weth', metadata: { isCollateral: true } });
+    const link = position({ id: 'link', metadata: { isCollateral: false } });
+    const second = position({ id: 'second', positionType: 'borrow' });
+    const held = [debt, second, weth, link, small, elsewhere];
+    expect(debtsBackedBy(weth, held)).toEqual([debt, second]);
+    expect(debtsBackedBy(link, held)).toEqual([]);
+    expect(debtsBackedBy(small, held)).toEqual([]);
+    expect(backingOf(debt, held)).toEqual([weth]);
+    expect(backingOf(weth, held)).toEqual([]);
+  });
+
+  it('puts the debt nearest liquidation first', () => {
+    const safe = position({ positionType: 'borrow', healthFactor: 2.6, amountUsd: 900 });
+    const close = position({ positionType: 'borrow', healthFactor: 1.05 });
+    expect(riskiestDebt([large, debt, safe, close])).toBe(close);
+    expect(riskiestDebt([large])).toBeUndefined();
   });
 });

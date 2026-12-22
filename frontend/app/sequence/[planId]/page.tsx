@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Page } from '@/components/layout/Page';
+import type { StepProblem } from '@/components/sequence/CurrentStep';
 import { SequencePlanView } from '@/components/sequence/SequencePlanView';
 import { Spinner } from '@/components/ui/Spinner';
 import { useSequenceCost } from '@/hooks/useSequenceCost';
@@ -43,7 +44,7 @@ export default function SequenceExecutionPage({ params }: { params: { planId: st
    * make clears it: a transaction can land and still fail to be recorded, and
    * the plan has moved on to the next step by the time that is known.
    */
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<StepProblem | null>(null);
 
   const simulatingStepId = useRef<string | null>(null);
 
@@ -65,9 +66,11 @@ export default function SequenceExecutionPage({ params }: { params: { planId: st
       try {
         return await simulateStep(stepId);
       } catch (err: unknown) {
-        setProblem(
-          err instanceof Error ? err.message : 'Could not reach the simulator. Please retry.',
-        );
+        setProblem({
+          stepId,
+          message:
+            err instanceof Error ? err.message : 'Could not reach the simulator. Please retry.',
+        });
         throw err;
       }
     },
@@ -140,7 +143,7 @@ export default function SequenceExecutionPage({ params }: { params: { planId: st
     try {
       await executeStep(stepId);
     } catch (err: unknown) {
-      setProblem(err instanceof Error ? err.message : 'Action failed');
+      setProblem({ stepId, message: err instanceof Error ? err.message : 'Action failed' });
     }
   };
 
@@ -149,7 +152,10 @@ export default function SequenceExecutionPage({ params }: { params: { planId: st
     try {
       await signStep(stepId, txHash, quote);
     } catch (err: unknown) {
-      setProblem(err instanceof Error ? err.message : 'Could not record the bridge transaction');
+      setProblem({
+        stepId,
+        message: err instanceof Error ? err.message : 'Could not record the bridge transaction',
+      });
     }
   };
 

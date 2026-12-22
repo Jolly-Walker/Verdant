@@ -13,11 +13,17 @@ import type { BridgeQuote, ChainId } from '@/types/shared';
 import { DoneMark } from './DoneMark';
 import type { TrailStep } from './trail';
 
+/** Why an attempt to simulate or sign did not go through, and the step it was for. */
+export interface StepProblem {
+  stepId: string;
+  message: string;
+}
+
 interface CurrentStepProps extends TrailStep {
   total: number;
   isQuoteExpired: boolean;
-  /** Why the last attempt to simulate or sign this plan did not go through. */
-  problem: string | null;
+  /** From the last attempt. It can be about the step before this one. */
+  problem: StepProblem | null;
   /** What to weigh about the plan as a whole, read before signing any step of it. */
   warnings: Warning[];
   onSign: () => void;
@@ -41,6 +47,14 @@ export function CurrentStep({
   const bridge = 'fromChain' in step.buildParams ? step.buildParams : null;
   const risks = [...(step.simulation?.warnings ?? []), ...warnings];
   const isFailed = step.status === 'failed';
+  // Failure tells its own step's story; anything else is said beside it.
+  const ownProblem = problem?.stepId === step.id ? problem.message : null;
+  const besideIt = isFailed && ownProblem ? null : problem?.message;
+  const problemBanner = besideIt && (
+    <div className="mt-5 max-w-[620px]">
+      <WarningBanner message={besideIt} variant="error" />
+    </div>
+  );
 
   return (
     <div className="max-w-[720px] 2xl:max-w-[840px]">
@@ -58,7 +72,10 @@ export function CurrentStep({
       )}
 
       {isFailed ? (
-        <Failure step={step} problem={problem} onRetry={onRetrySimulation} />
+        <>
+          {problemBanner}
+          <Failure step={step} problem={ownProblem} onRetry={onRetrySimulation} />
+        </>
       ) : (
         // A bridge step finds its routes in here, so it holds their room from the start.
         <div className={bridge ? 'min-h-[16.5rem]' : ''}>
@@ -70,11 +87,7 @@ export function CurrentStep({
               ))}
             </div>
           )}
-          {problem && (
-            <div className="mt-5 max-w-[620px]">
-              <WarningBanner message={problem} variant="error" />
-            </div>
-          )}
+          {problemBanner}
           {bridge ? (
             step.status === 'ready' && (
               <StepOneBridge
@@ -210,7 +223,7 @@ function Failure({
           <p className="mt-1 text-lichen-soft">
             {wasSent
               ? 'Nothing is confirmed on-chain. The step must pass simulation again before you can sign it.'
-              : 'Nothing was signed and no funds have moved.'}
+              : 'This step was not signed, so it has moved no funds.'}
           </p>
         </div>
       </div>
