@@ -8,7 +8,7 @@ export const DEMO_BRIDGE_QUOTES: Record<
 > = {
   arbitrum: [
     { bridgeId: 'across', label: 'Across V3', feeUsd: 1.2, timeSeconds: 45 },
-    { bridgeId: 'layerzero', label: 'LayerZero CCTP', feeUsd: 0.8, timeSeconds: 120 },
+    { bridgeId: 'layerzero', label: 'LayerZero', feeUsd: 0.8, timeSeconds: 120 },
   ],
   base: [
     { bridgeId: 'across', label: 'Across V3', feeUsd: 0.9, timeSeconds: 30 },
@@ -16,7 +16,7 @@ export const DEMO_BRIDGE_QUOTES: Record<
   ],
   ethereum: [
     { bridgeId: 'across', label: 'Across V3', feeUsd: 3.4, timeSeconds: 120 },
-    { bridgeId: 'layerzero', label: 'LayerZero CCTP', feeUsd: 2.9, timeSeconds: 180 },
+    { bridgeId: 'layerzero', label: 'LayerZero', feeUsd: 2.9, timeSeconds: 180 },
   ],
 };
 
