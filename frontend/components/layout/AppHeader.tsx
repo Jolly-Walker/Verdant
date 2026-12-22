@@ -14,9 +14,14 @@ const NAV_LINKS = [
   { href: '/harvest', label: 'Harvest' },
 ];
 
+/** Real wallet buttons need far more room than the demo's label, so live mode folds sooner. */
+const FOLD = isDemoMode()
+  ? { wide: 'md:flex', narrow: 'md:hidden' }
+  : { wide: 'xl:flex', narrow: 'xl:hidden' };
+
 /**
  * The top of every page: it stands on the open floor with no bar behind it, so
- * keep moss out of the top 80px. Below `md` the links fold into a panel. Pass
+ * keep moss out of the top 80px. On narrow screens the links fold into a panel. Pass
  * `onSequence` to show the primary action.
  */
 export function AppHeader({ onSequence }: { onSequence?: () => void }) {
@@ -58,12 +63,12 @@ export function AppHeader({ onSequence }: { onSequence?: () => void }) {
           >
             Verdant
           </Link>
-          <nav aria-label="Primary" className="hidden gap-6 text-[15px] md:flex">
+          <nav aria-label="Primary" className={`hidden gap-6 text-[15px] ${FOLD.wide}`}>
             {NAV_LINKS.map((l) => navLink(l.href, l.label, 'py-2 transition-colors'))}
           </nav>
         </div>
 
-        <div className="hidden items-center gap-4 md:flex">
+        <div className={`hidden items-center gap-4 ${FOLD.wide}`}>
           <ConnectButton />
           {canDisconnect && (
             <button type="button" onClick={() => disconnect()} className="btn btn-quiet btn-sm">
@@ -73,8 +78,8 @@ export function AppHeader({ onSequence }: { onSequence?: () => void }) {
           {sequence}
         </div>
 
-        {/* On a phone the primary action stays visible and the rest folds away. */}
-        <div className="flex items-center gap-1 md:hidden">
+        {/* On narrow screens the primary action stays visible and the rest folds away. */}
+        <div className={`flex items-center gap-1 ${FOLD.narrow}`}>
           {sequence}
           <button
             type="button"
@@ -101,7 +106,10 @@ export function AppHeader({ onSequence }: { onSequence?: () => void }) {
       </div>
 
       {menuOpen && (
-        <div id="mobile-menu" className="bg-floor-wet px-5 pb-6 pt-3 shadow-hollow md:hidden">
+        <div
+          id="mobile-menu"
+          className={`bg-floor-wet px-5 pb-6 pt-3 shadow-hollow sm:px-10 ${FOLD.narrow}`}
+        >
           <nav aria-label="Primary" className="flex flex-col">
             {NAV_LINKS.map((l) =>
               navLink(l.href, l.label, 'flex min-h-[48px] items-center text-lg'),

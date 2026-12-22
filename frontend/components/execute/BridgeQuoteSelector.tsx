@@ -2,7 +2,7 @@
 
 import { DoneMark } from '@/components/sequence/DoneMark';
 import { BRIDGE_DISPLAY_MAP } from '@/lib/plugins/bridges/metadata';
-import { formatUsd } from '@/lib/utils/formatting';
+import { formatDuration, formatUsd } from '@/lib/utils/formatting';
 import type { BridgeId, BridgeQuote } from '@/types/shared';
 
 interface BridgeQuoteSelectorProps {
@@ -50,7 +50,7 @@ export function BridgeQuoteSelector({
                     {formatUsd(quote.feeUsd)}
                   </span>
                   <span className="block text-[15px] text-lichen-soft">
-                    ~{Math.ceil(quote.estimatedTimeSeconds / 60)} mins
+                    {formatDuration(quote.estimatedTimeSeconds)}
                   </span>
                   {feePercent > 0.5 && (
                     <span className="block text-[15px] font-semibold text-primrose">

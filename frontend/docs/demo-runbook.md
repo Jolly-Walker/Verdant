@@ -25,7 +25,7 @@ The flag is read at build time, so a build made without it is not a demo build.
 
 1. **Landing page.** Choose "Open the demo dashboard".
 2. **Dashboard.** Net value is $391,000: $433,000 of assets less $42,000 of debt. $87 of rewards can be claimed.
-3. **Build a sequence.** On the Aave USDC position on Arbitrum, choose "Sequence". Add these steps:
+3. **Build a sequence.** On the Aave USDC position on Arbitrum, choose "Sequence". On a phone, tap the position first. Add these steps:
    1. Withdraw, then confirm.
    2. Bridge. Set "To Chain" to **Base** first, because it opens on Ethereum. Then choose Across ($0.90).
    3. Deposit into Morpho Gauntlet USDC.
@@ -35,9 +35,9 @@ The flag is read at build time, so a build made without it is not a demo build.
 
 ## If there is time
 
-- **De-leverage:** use the button on the WETH/USDC loan. It repays 42,000 USDC and withdraws 28.13 WETH. The dialog shows about 15.69 WETH, which is what remains after the debt. Someone may ask where the USDC comes from, because the portfolio holds none on Ethereum.
-- **Repay the loan:** choose "Repay" on the USDC loan and open the Source card. Type **42003.40**, without a comma, then choose "Choose next action". Add Withdraw, Bridge to Ethereum with Across, and Repay, then select the Aave V3 USDC debt. The $3.40 bridge fee comes out of the amount, so exactly 42,000 arrives. The default amount leaves $3.40 owing.
-- **Harvest:** claim the $87 from the dashboard or from Harvest. Both pages then show nothing left to claim.
+- **De-leverage:** open the USDC loan on Ethereum and choose "De-leverage". It repays 42,000 USDC and withdraws 28.13 WETH. The dialog shows about 15.69 WETH, which is what remains after the debt. Someone may ask where the USDC comes from, because the portfolio holds none on Ethereum.
+- **Repay the loan:** choose "Repay" on the same loan and open the Source card. Type **42003.40**, without a comma, then choose "Choose next action". Add Withdraw, Bridge to Ethereum with Across, and Repay, then select the Aave V3 USDC debt. The $3.40 bridge fee comes out of the amount, so exactly 42,000 arrives. The default amount leaves $3.40 owing.
+- **Harvest:** choose "Harvest $87" beside the net value, or "Claim rewards" on the Harvest page. The claim then disappears from both pages.
 - **Refresh during a plan:** the plan comes back at the same step. Do not refresh while a bridge is in progress, because it asks you to approve the bridge again.
 
 ## What to avoid

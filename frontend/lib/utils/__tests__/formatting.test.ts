@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   formatAtomicToken,
   formatCompactUsd,
+  formatDuration,
   formatPercent,
   formatToken,
   formatUsd,
@@ -139,5 +140,13 @@ describe('formatAtomicToken', () => {
     expect(formatAtomicToken('1000', 'UNKNOWN')).toBe('1000');
     expect(formatAtomicToken('179999.1', 'USDC')).toBe('179999.1');
     expect(formatAtomicToken('max', 'USDC')).toBe('max');
+  });
+});
+
+describe('formatDuration', () => {
+  it('uses seconds under a minute and whole minutes after', () => {
+    expect(formatDuration(30)).toBe('about 30 seconds');
+    expect(formatDuration(60)).toBe('about 1 minute');
+    expect(formatDuration(900)).toBe('about 15 minutes');
   });
 });

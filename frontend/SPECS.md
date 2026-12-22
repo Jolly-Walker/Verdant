@@ -1229,8 +1229,8 @@ app/
 There are **two distinct sequence UIs**, both POSTing to `/api/sequencer/plan`: `components/sequence/`
 is the pre-built **template** flow (launched via `SequenceModal`), and `components/sequenceBuilder/`
 is the freeform **custom** builder (launched via `SequenceBuilderModal`, includes the swap step).
-Position type is rendered inline by a type-aware `PositionCard` (there is no separate `BorrowCard`/
-`PendleCard`).
+`components/positions/describe.ts` holds the wording for each position type (there is no separate
+`BorrowCard`/`PendleCard`).
 
 ```
 components/
@@ -1249,17 +1249,22 @@ components/
 │   ├── SolanaConnectButton.tsx     # Solana wallet connect
 │   └── WalletProvider.tsx          # Wraps both EVM + Solana providers
 ├── positions/
-│   ├── PositionList.tsx            # Groups by chain, shows all types
-│   ├── PositionCard.tsx            # Type-aware display (supply/borrow/Pendle/wallet)
-│   ├── PositionSkeleton.tsx
-│   ├── PositionTypeFilter.tsx      # Filter by position type
+│   ├── Workspace.tsx               # List and detail side by side, or one at a time on a phone
+│   ├── Totals.tsx                  # Net value and the quick jobs beside it
+│   ├── PositionIndex.tsx           # The list, grouped by chain, with the type filter
+│   ├── PositionDetail.tsx          # The open position and what can be done with it
+│   ├── describe.ts                 # What each position type says (supply/borrow/Pendle/wallet)
+│   ├── PositionsProvider.tsx
 │   └── TokenIcon.tsx
 ├── sequence/                       # Pre-built TEMPLATE flow
 │   ├── SequenceModal.tsx           # Entry point — pick template + params
 │   ├── TemplateSelector.tsx
 │   ├── SequencePlanView.tsx        # Review steps; step-by-step simulate/sign
-│   ├── SequenceStepCard.tsx
-│   ├── SequenceProgress.tsx
+│   ├── CurrentStep.tsx             # The step to sign now
+│   ├── StepTrail.tsx               # Every step as a trail through the moss
+│   ├── trail.ts                    # Which steps are done, here and ahead
+│   ├── TemplateParamsForm.tsx
+│   ├── DoneMark.tsx
 │   └── SequenceComplete.tsx
 ├── sequenceBuilder/                # Freeform CUSTOM builder
 │   ├── SequenceBuilderModal.tsx    # Canvas + side panel; owns steps/activeStepIndex
@@ -1290,11 +1295,14 @@ components/
 │   ├── CostPreview.tsx             # Multi-step cost breakdown
 │   └── StepOneBridge.tsx
 ├── harvest/
-│   ├── RewardsList.tsx
-│   └── HarvestButton.tsx
+│   ├── Claims.tsx
+│   ├── HarvestHistory.tsx
+│   └── AutoCompound.tsx
 └── ui/
     ├── AlertIcon.tsx              # Triangle for a risk, octagon for an error
     ├── Badge.tsx
+    ├── BigFigure.tsx             # A figure that shrinks to fit its column
+    ├── Chevron.tsx
     ├── Clearing.tsx               # Calm ground: a hollow, or open floor that keeps moss off
     ├── CloseButton.tsx             # Shared dismiss control (Modal header, sheets)
     ├── FilterChip.tsx              # Toggle-style aria-pressed filter chip (positions, palette)
@@ -1304,7 +1312,7 @@ components/
     ├── Modal.tsx                   # Dialog shell: focus trap, Escape, scroll lock
     ├── PlusIcon.tsx                # Shared "+" glyph
     ├── Spinner.tsx
-    ├── Tooltip.tsx
+    ├── TxLink.tsx
     ├── WarningBanner.tsx
     ├── XIcon.tsx                   # Shared "x" glyph
     └── HealthFactor.tsx            # Colour-coded health factor display

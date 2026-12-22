@@ -5,7 +5,7 @@ import { useId, useState } from 'react';
 import { DEMO_BRIDGE_QUOTES } from '@/lib/sequenceBuilder/fixtures';
 import type { TokenState } from '@/lib/sequenceBuilder/types';
 import { getChainDisplayName } from '@/lib/utils/chains';
-import { formatUsd } from '@/lib/utils/formatting';
+import { formatDuration, formatUsd } from '@/lib/utils/formatting';
 import { ALL_CHAINS, type BridgeId, type ChainId } from '@/types/shared';
 import { Option, Options } from './Option';
 
@@ -16,10 +16,6 @@ interface BridgeCardProps {
   onSelect: (toChain: ChainId, bridgeId: BridgeId, feeUsd: number, tokenOut: TokenState) => void;
   /** The form no longer matches the committed step, until `onSelect` commits it again. */
   onEdit: () => void;
-}
-
-function describeDuration(seconds: number): string {
-  return seconds < 60 ? `${seconds} seconds` : `${Math.round(seconds / 60)} minutes`;
 }
 
 export function BridgeCard({
@@ -94,7 +90,7 @@ export function BridgeCard({
               name={q.label}
               detail="Sample quote"
               value={`${formatUsd(q.feeUsd)} fee`}
-              valueDetail={`about ${describeDuration(q.timeSeconds)}`}
+              valueDetail={formatDuration(q.timeSeconds)}
               owed
             />
           ))}

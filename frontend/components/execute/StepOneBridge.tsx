@@ -9,7 +9,7 @@ import { useBridges } from '@/hooks/useBridges';
 import { useWallet } from '@/hooks/useWallet';
 import { BRIDGE_DISPLAY_MAP } from '@/lib/plugins/bridges/metadata';
 import { getChainDisplayName } from '@/lib/utils/chains';
-import { formatAtomicToken } from '@/lib/utils/formatting';
+import { formatAtomicToken, formatDuration } from '@/lib/utils/formatting';
 import type { SerializedUnsignedTx } from '@/types/sequencer';
 import type { BridgeQuote, ChainId } from '@/types/shared';
 import { BridgeQuoteSelector } from './BridgeQuoteSelector';
@@ -184,7 +184,11 @@ export function StepOneBridge({
                 Bridging funds to {getChainDisplayName(toChain)}
                 {selectedQuote && ` via ${BRIDGE_DISPLAY_MAP[selectedQuote.bridgeId].displayName}`}
               </p>
-              <p className="mt-1 text-lichen-soft">This usually takes a few minutes.</p>
+              {selectedQuote && (
+                <p className="mt-1 text-lichen-soft">
+                  This usually takes {formatDuration(selectedQuote.estimatedTimeSeconds)}.
+                </p>
+              )}
               {trackingUrl && (
                 <a
                   href={trackingUrl}
