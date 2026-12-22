@@ -1,7 +1,7 @@
 'use client';
 
 import type React from 'react';
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { DEMO_BRIDGE_QUOTES } from '@/lib/sequenceBuilder/fixtures';
 import type { TokenState } from '@/lib/sequenceBuilder/types';
 import { formatUsd } from '@/lib/utils/formatting';
@@ -61,28 +61,6 @@ export function BridgeCard({
       positionType: 'wallet', // bridge funds exit in wallet
     });
   };
-
-  // Re-emit if chain changes but a valid bridge is already selected or matches
-  useEffect(() => {
-    if (bridgeId) {
-      const match = quotes.find((q) => q.bridgeId === bridgeId);
-      if (match) {
-        const priceUsd = tokenIn.amountUsd / tokenIn.amount;
-        const feeAmount = match.feeUsd / priceUsd;
-        const outputAmount = Math.max(tokenIn.amount - feeAmount, 0);
-        const outputAmountUsd = Math.max(tokenIn.amountUsd - match.feeUsd, 0);
-
-        onSelect(toChain, match.bridgeId, match.feeUsd, {
-          token: tokenIn.token,
-          chain: toChain,
-          amount: outputAmount,
-          amountUsd: outputAmountUsd,
-          positionType: 'wallet',
-        });
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [toChain]);
 
   const selectedQuote = quotes.find((q) => q.bridgeId === selectedBridgeId);
 
