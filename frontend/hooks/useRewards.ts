@@ -1,9 +1,15 @@
 'use client';
 
 import { useCallback, useState } from 'react';
+import { useDemoRewardsSource } from '@/hooks/useDemoHarvest';
 import { useWallet } from '@/hooks/useWallet';
 import { fetchWithTimeout } from '@/lib/utils/fetch';
 import type { ChainId, Reward } from '@/types/shared';
+
+// process.env.NEXT_PUBLIC_DEMO_MODE is a build-time constant — it never
+// changes between renders, so branching on it is safe and the eslint
+// rules-of-hooks suppression below is intentional and documented.
+const IS_DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
 
 export interface AggregatedReward extends Reward {
   protocol: string;
@@ -20,7 +26,25 @@ interface UseRewardsReturn {
   byProtocol: Record<string, AggregatedReward[]>;
 }
 
+type RewardsSource = Pick<UseRewardsReturn, 'rewards' | 'isLoading' | 'error' | 'refetch'>;
+
 export function useRewards(): UseRewardsReturn {
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  const source: RewardsSource = IS_DEMO ? useDemoRewardsSource() : useFetchedRewards();
+  const { rewards } = source;
+
+  const totalRewardsUsd = rewards.reduce((sum, r) => sum + r.amountUsd, 0);
+
+  const byProtocol = rewards.reduce<Record<string, AggregatedReward[]>>((acc, r) => {
+    if (!acc[r.protocol]) acc[r.protocol] = [];
+    acc[r.protocol].push(r);
+    return acc;
+  }, {});
+
+  return { ...source, totalRewardsUsd, byProtocol };
+}
+
+function useFetchedRewards(): RewardsSource {
   const { evmAddress, isConnected, isMounted } = useWallet();
   const [rewards, setRewards] = useState<AggregatedReward[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -51,20 +75,5 @@ export function useRewards(): UseRewardsReturn {
     }
   }, [evmAddress, isConnected, isMounted]);
 
-  const totalRewardsUsd = rewards.reduce((sum, r) => sum + r.amountUsd, 0);
-
-  const byProtocol = rewards.reduce<Record<string, AggregatedReward[]>>((acc, r) => {
-    if (!acc[r.protocol]) acc[r.protocol] = [];
-    acc[r.protocol].push(r);
-    return acc;
-  }, {});
-
-  return {
-    rewards,
-    totalRewardsUsd,
-    isLoading,
-    error,
-    refetch: fetchData,
-    byProtocol,
-  };
+  return { rewards, isLoading, error, refetch: fetchData };
 }
