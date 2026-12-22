@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Position } from '@/types/position';
 import type { BridgeId, ChainId } from '@/types/shared';
 import {
   activeStep,
@@ -6,6 +7,7 @@ import {
   canSubmit,
   commitStep,
   getPaletteItems,
+  initialSteps,
   isActionType,
   isPaletteOpen,
   isStepConfigured,
@@ -351,6 +353,60 @@ describe('Sequence Builder Canvas', () => {
     it('rejects a step whose fee consumed the whole amount', () => {
       const drained: ActionStep = { ...bridge, tokenOut: { ...usdcBase, amount: 0 } };
       expect(canSubmit([source, drained, deposit])).toBe(false);
+    });
+  });
+
+  describe('initialSteps', () => {
+    const [supply, loan] = mockPositions;
+    const walletUsdc: Position = {
+      ...supply,
+      id: 'wallet-usdc-arb',
+      protocol: 'wallet',
+      positionType: 'wallet',
+      amount: 200,
+      amountUsd: 200,
+    };
+
+    it('opens blank without a position', () => {
+      expect(initialSteps(mockPositions)).toEqual([emptySource]);
+    });
+
+    it('opens on the palette with a held position as the source', () => {
+      const steps = initialSteps(mockPositions, supply.id);
+      expect(steps.map((s) => s.kind)).toEqual(['source', 'action-select']);
+      expect(stepOutputToken(steps[0])).toMatchObject({
+        token: 'USDC',
+        amount: 1000,
+        sourcePositionId: supply.id,
+      });
+    });
+
+    it('repays a loan directly from a wallet balance on the same chain', () => {
+      const steps = initialSteps([supply, loan, walletUsdc], loan.id);
+      expect(stepOutputToken(steps[0])).toMatchObject({ amount: 200, positionType: 'wallet' });
+      expect(steps[1]).toMatchObject({ kind: 'repay', targetPositionId: loan.id });
+      expect(canSubmit(steps)).toBe(true);
+    });
+
+    it('funds a loan from a supply position, capped at the debt', () => {
+      const steps = initialSteps(mockPositions, loan.id);
+      expect(stepOutputToken(steps[0])).toMatchObject({
+        amount: 500,
+        amountUsd: 500,
+        sourcePositionId: supply.id,
+      });
+      expect(steps[1].kind).toBe('action-select');
+    });
+
+    it('prefers a holding on the same chain as the loan over a larger one elsewhere', () => {
+      const elsewhere: Position = { ...walletUsdc, id: 'w-base', chain: 'base', amountUsd: 9000 };
+      const steps = initialSteps([elsewhere, supply, loan], loan.id);
+      expect(stepOutputToken(steps[0])?.chain).toBe('arbitrum');
+    });
+
+    it('opens blank for a loan when no holding matches its asset', () => {
+      const weth: Position = { ...supply, id: 'weth', asset: 'WETH' };
+      expect(initialSteps([weth, loan], loan.id)).toEqual([emptySource]);
     });
   });
 

@@ -147,6 +147,65 @@ export function canSubmit(steps: BuilderStep[]): boolean {
 }
 
 // ---------------------------------------------------------------------------
+// Opening steps
+// ---------------------------------------------------------------------------
+
+/** `amount` of a held position, as the token a source step puts into the sequence. */
+export function positionToken(pos: Position, amount = pos.amount): TokenState {
+  return {
+    token: pos.asset,
+    chain: pos.chain,
+    amount,
+    amountUsd: pos.amount > 0 ? (pos.amountUsd * amount) / pos.amount : 0,
+    sourcePositionId: pos.positionType === 'wallet' ? undefined : pos.id,
+    positionType: pos.positionType === 'supply' ? 'supply' : 'wallet',
+  };
+}
+
+/**
+ * The holding to repay `loan` from: the same asset, preferring the loan's own
+ * chain (no bridge needed), then the wallet (no withdrawal needed), then size.
+ */
+function findRepaySource(loan: Position, positions: Position[]): Position | undefined {
+  const rank = (p: Position) =>
+    (p.chain === loan.chain ? 2 : 0) + (p.positionType === 'wallet' ? 1 : 0);
+  return positions
+    .filter(
+      (p) =>
+        p.asset === loan.asset &&
+        (p.positionType === 'wallet' || p.positionType === 'supply') &&
+        p.amount > 0,
+    )
+    .sort((a, b) => rank(b) - rank(a) || b.amountUsd - a.amountUsd)[0];
+}
+
+/**
+ * The steps the builder opens with. Blank without a position; a held position
+ * becomes the source; a loan is funded from a matching holding, up to the debt,
+ * and gets its repay step too when that holding can repay it directly.
+ */
+export function initialSteps(positions: Position[], positionId?: string): BuilderStep[] {
+  const opened = positions.find((p) => p.id === positionId);
+  const loan = opened?.positionType === 'borrow' ? opened : undefined;
+  const holding = loan ? findRepaySource(loan, positions) : opened;
+  if (!holding) {
+    return [
+      { kind: 'source', tokenOut: { token: '', chain: 'ethereum', amount: 0, amountUsd: 0 } },
+    ];
+  }
+
+  const tokenOut = positionToken(
+    holding,
+    loan ? Math.min(holding.amount, loan.amount) : holding.amount,
+  );
+  const source: BuilderStep = { kind: 'source', tokenOut };
+  if (loan && getEligibleActions(tokenOut, [loan]).includes('repay')) {
+    return [source, { kind: 'repay', tokenIn: tokenOut, targetPositionId: loan.id }];
+  }
+  return commitStep([], 0, source);
+}
+
+// ---------------------------------------------------------------------------
 // Step mutations
 // ---------------------------------------------------------------------------
 
