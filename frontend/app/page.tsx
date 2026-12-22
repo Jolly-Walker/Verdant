@@ -5,16 +5,20 @@ import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { ConnectButton } from '@/components/wallet/ConnectButton';
 import { useWallet } from '@/hooks/useWallet';
+import { isDemoMode } from '@/lib/demo/wallet';
 
 export default function Home() {
   const { isConnected, isMounted, enableDebug } = useWallet();
   const router = useRouter();
 
+  // The demo wallet is always connected, so redirecting on it would skip this page.
+  const isDemo = isDemoMode();
+
   useEffect(() => {
-    if (isMounted && isConnected) {
+    if (!isDemo && isMounted && isConnected) {
       router.push('/dashboard');
     }
-  }, [isConnected, isMounted, router]);
+  }, [isDemo, isConnected, isMounted, router]);
 
   if (!isMounted) return null;
 
@@ -31,19 +35,27 @@ export default function Home() {
         <hr className="fl-double-rule mx-auto mt-8 max-w-[160px]" />
 
         <div className="mt-8 flex flex-col items-center gap-4">
-          {process.env.NEXT_PUBLIC_DEMO_MODE === 'true' && (
-            <Link href="/dashboard" className="btn btn-primary btn-lg w-full max-w-xs">
-              Try Demo
-            </Link>
+          {isDemo ? (
+            <>
+              <Link href="/dashboard" className="btn btn-primary btn-lg w-full max-w-xs">
+                Open the demo dashboard
+              </Link>
+              <p className="text-sm text-verdant-text-muted">
+                Sample portfolio, simulated transactions. No wallet needed.
+              </p>
+            </>
+          ) : (
+            <>
+              <ConnectButton />
+              <button
+                type="button"
+                onClick={enableDebug}
+                className="text-sm text-verdant-text-muted underline underline-offset-4 transition-colors hover:text-verdant-text-primary"
+              >
+                Enter Debug Mode
+              </button>
+            </>
           )}
-          <ConnectButton />
-          <button
-            type="button"
-            onClick={enableDebug}
-            className="text-sm text-verdant-text-muted underline underline-offset-4 transition-colors hover:text-verdant-text-primary"
-          >
-            Enter Debug Mode
-          </button>
         </div>
       </div>
     </main>
