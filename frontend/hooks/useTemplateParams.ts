@@ -44,18 +44,30 @@ const DEFAULTS: TemplateParamValues = {
  */
 export function useTemplateParams() {
   const [values, setValues] = useState<TemplateParamValues>(DEFAULTS);
-  const { positions } = usePositions();
+  const { positions, isLoading } = usePositions();
 
-  /** The held loan the form names: the source of every health factor it shows or submits. */
+  /**
+   * The held loan the form names: the source of every health factor it shows or
+   * submits. `null` while the positions load.
+   */
   const loan = useMemo(
     () =>
-      readHeldLoan(positions, {
-        protocol: values.fromProtocol,
-        chain: values.fromChain,
-        borrowAsset: values.borrowAsset,
-        collateralAsset: values.collateralAsset,
-      }),
-    [positions, values.fromProtocol, values.fromChain, values.borrowAsset, values.collateralAsset],
+      isLoading
+        ? null
+        : readHeldLoan(positions, {
+            protocol: values.fromProtocol,
+            chain: values.fromChain,
+            borrowAsset: values.borrowAsset,
+            collateralAsset: values.collateralAsset,
+          }),
+    [
+      isLoading,
+      positions,
+      values.fromProtocol,
+      values.fromChain,
+      values.borrowAsset,
+      values.collateralAsset,
+    ],
   );
 
   const setValue = useCallback<SetTemplateParam>((key, value) => {
@@ -166,7 +178,7 @@ export function useTemplateParams() {
           totalCollateral: collateralAmount,
           // Validation blocks submit while this is unknown.
           initialHealthFactor:
-            loan.sliceHealthFactor(Number(amount), Number(collateralAmount)) ?? 0,
+            loan?.sliceHealthFactor(Number(amount), Number(collateralAmount)) ?? 0,
           cycles,
           protocol: fromProtocol,
           chain: fromChain,

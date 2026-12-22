@@ -46,12 +46,13 @@ export function isDebtTemplate(templateId: TemplateId): boolean {
 
 /**
  * Problems with the fields `templateId` uses, keyed by field. Empty when the form can submit.
- * `loan` is the held loan the values name, which debt templates are checked against.
+ * `loan` is the held loan the values name, which debt templates are checked against;
+ * `null` while the positions load.
  */
 export function validateTemplateParams(
   templateId: TemplateId,
   values: TemplateParamValues,
-  loan: HeldLoan,
+  loan: HeldLoan | null,
 ): TemplateParamErrors {
   const errors: TemplateParamErrors = {};
   const repayProtocols = REPAY_PROTOCOLS[templateId];
@@ -90,6 +91,7 @@ export function validateTemplateParams(
       errors.cycles = `Enter between 1 and ${MAX_CYCLES} cycles.`;
     }
     if (Object.keys(errors).length > 0) return errors;
+    if (!loan) return { borrowAsset: 'Reading your positions…' };
     return checkLoan(templateId, values, loan);
   }
 

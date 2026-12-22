@@ -22,7 +22,7 @@ interface TemplateParamsFormProps {
   /** Problems to show under their fields, from `validateTemplateParams`. */
   errors: TemplateParamErrors;
   /** The held loan the values name, whose health the debt templates show. */
-  loan: HeldLoan;
+  loan: HeldLoan | null;
   setValue: SetTemplateParam;
 }
 
@@ -53,7 +53,7 @@ export function TemplateParamsForm({
   const isDebt = isDebtTemplate(templateId);
   const healthAfter =
     Object.keys(errors).length === 0
-      ? loan.healthFactorAfter(Number(values.amount), Number(values.collateralAmount))
+      ? loan?.healthFactorAfter(Number(values.amount), Number(values.collateralAmount))
       : undefined;
   const isDeleverage = templateId === 'deleverageAave';
   const showToChain =
@@ -179,7 +179,7 @@ export function TemplateParamsForm({
             />
             {errorText('collateralAmount')}
           </div>
-          {loan.healthFactor !== undefined && (
+          {loan?.healthFactor !== undefined && (
             <p className="text-sm text-verdant-text-muted">
               Health factor{' '}
               <span className="font-mono font-semibold text-verdant-text-primary">

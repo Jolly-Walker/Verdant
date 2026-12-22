@@ -95,6 +95,13 @@ describe('validateTemplateParams', () => {
 });
 
 describe('validateTemplateParams against the held loan', () => {
+  it('holds back debt templates, and only those, until the positions have loaded', () => {
+    expect(Object.keys(validateTemplateParams('deleverageAave', VALID, null))).toEqual([
+      'borrowAsset',
+    ]);
+    expect(validateTemplateParams('bridgeAndDeposit', VALID, null)).toEqual({});
+  });
+
   it('needs a loan and collateral the user holds, no larger than they are', () => {
     expect(errorsFor('deleverageAave', { fromChain: 'arbitrum' })).toEqual(['borrowAsset']);
     expect(errorsFor('deleverageAave', { collateralAsset: 'wstETH' })).toEqual(['collateralAsset']);
