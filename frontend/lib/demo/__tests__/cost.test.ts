@@ -103,6 +103,16 @@ describe('demoPlanCost', () => {
     expect(cost.breakEvenDays).toBeCloseTo(2.6 / 12.82, 2);
   });
 
+  it('prices a withdraw at the APY of the held position, not of the market it names', () => {
+    const cost = demoPlanCost(
+      planOf(
+        protocolStep('withdraw', { label: 'Withdraw USDC from Aave V3 on Arbitrum One' }),
+        protocolStep('supply'),
+      ),
+    );
+    expect(cost.currentApyDecimal).toBe(0.042);
+  });
+
   it('uses the APY of the vault named in the step, not another vault of the protocol', () => {
     const cost = demoPlanCost(
       planOf(protocolStep('supply', { label: 'Deposit USDC into Morpho — USDC Core' })),

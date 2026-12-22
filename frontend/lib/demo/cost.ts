@@ -64,10 +64,14 @@ function demoStepCost(step: SequenceStep): StepCost {
 /** The APY the demo shows elsewhere for the market a withdraw or deposit step touches. */
 function demoStepApy(step: SequenceStep): number | undefined {
   if ('fromChain' in step.buildParams) return undefined;
-  const { protocol, chain, asset } = step.buildParams;
+  const { action, protocol, chain, asset } = step.buildParams;
   const markets = getDepositDestinations(asset, chain).filter((d) => d.protocol === protocol);
-  // The builder puts the chosen vault's name in the label; a protocol can list several.
-  const chosen = markets.find((d) => step.label.includes(depositTargetName(d)));
+  // A deposit label names its market; a protocol can list several. A withdraw
+  // earns what the held position shows on the dashboard, whatever its label says.
+  const chosen =
+    action === 'supply'
+      ? markets.find((d) => step.label.includes(depositTargetName(d)))
+      : undefined;
   const held = DEMO_POSITIONS.find(
     (p) =>
       p.protocol === protocol &&
