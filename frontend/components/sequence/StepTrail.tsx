@@ -107,7 +107,11 @@ function StopStep({ step, position, reached }: TrailStep & { reached: Stop['reac
             <DoneMark size={18} />
             Done
             {step.txHash && (
-              <TxLink chain={step.chain} txHash={step.txHash} className="link ml-1.5">
+              <TxLink
+                chain={step.chain}
+                txHash={step.txHash}
+                className="link -my-3 ml-1.5 inline-block py-3"
+              >
                 View transaction
               </TxLink>
             )}

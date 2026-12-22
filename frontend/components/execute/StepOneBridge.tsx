@@ -190,7 +190,7 @@ export function StepOneBridge({
                   href={trackingUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="link mt-1 inline-block"
+                  className="link -my-1.5 inline-block py-[11px]"
                 >
                   View status
                 </a>

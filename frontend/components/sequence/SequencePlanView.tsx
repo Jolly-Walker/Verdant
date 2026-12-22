@@ -143,12 +143,15 @@ export function SequencePlanView({
                     expiredStepIds={expiredStepIds}
                     onRefetch={onRefetchCost}
                   />
-                  <Link href="/dashboard" className="link mt-5 inline-block text-[15px]">
+                  <Link
+                    href="/dashboard"
+                    className="link mt-2.5 inline-block py-[11px] text-[15px]"
+                  >
                     Cancel and return to dashboard
                   </Link>
                 </div>
               )}
-              <DemoNotice className="mt-5" />
+              <DemoNotice className={isComplete ? 'mt-5' : 'mt-2.5'} />
             </motion.div>
           </div>
         </Clearing>

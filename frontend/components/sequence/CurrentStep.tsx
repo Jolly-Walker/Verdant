@@ -215,11 +215,11 @@ function Failure({
         </div>
       </div>
       {sim?.revertData && (
-        <details className="mt-4 text-[15px]">
-          <summary className="cursor-pointer select-none font-semibold text-foxglove-pale">
+        <details className="mt-1.5 text-[15px]">
+          <summary className="cursor-pointer select-none py-[11px] font-semibold text-foxglove-pale">
             Revert data
           </summary>
-          <p className="mt-2 max-h-28 overflow-auto break-all rounded-xl bg-floor-bank px-4 py-3 text-lichen-soft">
+          <p className="max-h-28 overflow-auto break-all rounded-xl bg-floor-bank px-4 py-3 text-lichen-soft">
             {sim.revertData}
           </p>
         </details>

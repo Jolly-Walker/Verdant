@@ -49,7 +49,7 @@ export function CostPreview({
         </div>
       )}
       <details className="group">
-        <summary className="inline-flex cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-1 rounded-lg text-[17px] text-lichen-soft [&::-webkit-details-marker]:hidden">
+        <summary className="-my-2 inline-flex min-h-11 py-2 cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-1 rounded-lg text-[17px] text-lichen-soft [&::-webkit-details-marker]:hidden">
           <span>
             Total cost{' '}
             <span className="text-xl font-bold text-primrose">{formatUsd(totalUsd)}</span>
