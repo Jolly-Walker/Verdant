@@ -3,11 +3,12 @@
 import { createContext, type ReactNode, useContext, useState } from 'react';
 import { StepOneBridge } from '@/components/execute/StepOneBridge';
 import { Spinner } from '@/components/ui/Spinner';
+import { TxLink } from '@/components/ui/TxLink';
 import { WarningBanner } from '@/components/ui/WarningBanner';
-import { getChainDisplayName, getExplorerTxUrl } from '@/lib/utils/chains';
+import { getChainDisplayName } from '@/lib/utils/chains';
 import { formatToken, formatUsd } from '@/lib/utils/formatting';
 import type { SequenceStep, StateChange } from '@/types/sequencer';
-import type { ChainId } from '@/types/shared';
+import type { BridgeQuote, ChainId } from '@/types/shared';
 
 /**
  * Actions a step card needs but cannot reach on its own.
@@ -21,8 +22,8 @@ import type { ChainId } from '@/types/shared';
 export interface SequenceStepActions {
   /** Re-run the mandatory simulation gate for a step. */
   simulateStep: (stepId: string) => Promise<unknown>;
-  /** Record an out-of-band transaction (the bridge widget) as confirmed. */
-  completeStep: (stepId: string, txHash: string) => Promise<void>;
+  /** Record an out-of-band transaction (the bridge widget) and its route as confirmed. */
+  completeStep: (stepId: string, txHash: string, quote: BridgeQuote) => Promise<void>;
 }
 
 function noProvider(): never {
@@ -271,18 +272,18 @@ export function SequenceStepCard({
   };
 
   const renderAction = () => {
-    if (isBridgeStep && isCurrent && step.status === 'ready') {
-      // @ts-expect-error - bridge params structure
-      const { fromChain, toChain, token, amount, amountUsd } = step.buildParams;
+    if ('fromChain' in step.buildParams && isCurrent && step.status === 'ready') {
+      const { fromChain, toChain, token, amount, feeUsd } = step.buildParams;
       return (
         <StepOneBridge
-          fromChain={fromChain as ChainId}
-          toChain={toChain as ChainId}
-          token={token as string}
-          amount={amount as string}
-          amountUsd={amountUsd as number}
-          onComplete={(hash) => {
-            completeStep(step.id, hash).catch((err: unknown) => {
+          fromChain={fromChain}
+          toChain={toChain}
+          token={token}
+          amount={amount}
+          plannedBridgeId={step.pluginId}
+          plannedFeeUsd={feeUsd}
+          onComplete={(hash, quote) => {
+            completeStep(step.id, hash, quote).catch((err: unknown) => {
               setError(
                 err instanceof Error ? err.message : 'Could not record the bridge transaction',
               );
@@ -302,14 +303,13 @@ export function SequenceStepCard({
           <div className="flex shrink-0 items-center gap-2 text-verdant-profit">
             <span className="text-sm font-medium">Complete</span>
             {step.txHash && (
-              <a
-                href={getExplorerTxUrl(step.chain, step.txHash)}
-                target="_blank"
-                rel="noopener noreferrer"
+              <TxLink
+                chain={step.chain}
+                txHash={step.txHash}
                 className="font-mono text-xs underline-offset-2 hover:underline"
               >
                 explorer
-              </a>
+              </TxLink>
             )}
           </div>
         ) : step.status === 'failed' ? (

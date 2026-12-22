@@ -32,7 +32,8 @@ export function SequencePlanView({
     (acc, step) => acc + (step.simulation?.gasCostUsd || 0),
     0,
   );
-  const estCost = plan.totalCostUsd || totalGasCost;
+  // The receipt below itemizes `costResult`, so the header must quote the same total.
+  const estCost = costResult?.totalCostUsd ?? (plan.totalCostUsd || totalGasCost);
   const confirmedCount = plan.steps.filter((s) => s.status === 'confirmed').length;
 
   const meta: { label: string; value: string; mono?: boolean }[] = [

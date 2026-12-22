@@ -1,156 +1,115 @@
 'use client';
 
 import { useCallback, useMemo, useRef, useState } from 'react';
-import {
-  buildDemoPlan,
-  DEMO_SIMULATION_RESULT,
-  DEMO_WALLET_ADDRESS,
-  setLastDemoPlan,
-} from '@/lib/demo/sequencer';
+import { buildDemoPlan, demoSimulation, saveDemoPlan, updateDemoStep } from '@/lib/demo/sequencer';
+import { delay, demoTxHash } from '@/lib/demo/simulate';
 import { deserializeSequencePlan, getActiveStep } from '@/lib/sequencer/engine';
 import type {
   SequencePlan,
+  SequenceStep,
   SerializedSequencePlan,
   SimulationResult,
   TemplateId,
   TemplateParams,
 } from '@/types/sequencer';
+import type { BridgeQuote } from '@/types/shared';
 
 /**
  * Demo version of useSequencer.
- * Identical return signature but backed entirely by local state and artificial
+ * Identical return signature but backed by sessionStorage and artificial
  * delays — no API calls, no wallet, no blockchain.
  */
 export function useDemoSequencer() {
-  const [plan, setPlan] = useState<SequencePlan | null>(null);
+  const [plan, setPlanState] = useState<SequencePlan | null>(null);
   const [isSimulating, setIsSimulating] = useState(false);
 
+  // Written only by `commit`, so a step action always reads the latest plan.
   const planRef = useRef<SequencePlan | null>(null);
-  planRef.current = plan;
 
   const currentStep = useMemo(() => (plan ? getActiveStep(plan) : null), [plan]);
 
-  const createPlan = useCallback(async (templateId: TemplateId, params: TemplateParams) => {
-    if (templateId === 'custom') {
+  /** Every plan change goes through here so storage can never lag the screen. */
+  const commit = useCallback((next: SequencePlan | null) => {
+    planRef.current = next;
+    setPlanState(next);
+    if (next) saveDemoPlan(next);
+  }, []);
+
+  const updateStep = useCallback(
+    (stepId: string, update: Partial<SequenceStep>) => {
+      if (planRef.current) commit(updateDemoStep(planRef.current, stepId, update));
+    },
+    [commit],
+  );
+
+  const createPlan = useCallback(
+    async (templateId: TemplateId, params: TemplateParams) => {
       await delay(600);
-      const customPlan = (params as { customPlan: SequencePlan }).customPlan;
-      const newPlan: SequencePlan = {
-        ...customPlan,
-        id: crypto.randomUUID(),
-        walletAddress: DEMO_WALLET_ADDRESS,
-        createdAt: new Date(),
-        status: 'draft',
-      };
-      setPlan(newPlan);
-      setLastDemoPlan(newPlan);
+      const newPlan = buildDemoPlan(templateId, params);
+      commit(newPlan);
       return newPlan;
-    }
+    },
+    [commit],
+  );
 
-    // Ignore the actual params — always build the demo plan
-    await delay(600);
-    const newPlan = buildDemoPlan(DEMO_WALLET_ADDRESS);
-    setPlan(newPlan);
-    setLastDemoPlan(newPlan);
-    return newPlan;
-  }, []);
+  const simulateStep = useCallback(
+    async (stepId: string): Promise<SimulationResult> => {
+      const step = findStep(planRef.current, stepId);
 
-  const simulateStep = useCallback(async (stepId: string): Promise<SimulationResult> => {
-    const currentPlan = planRef.current;
-    if (!currentPlan) throw new Error('No active plan');
+      setIsSimulating(true);
+      updateStep(stepId, { status: 'simulating' });
+      await delay(1400); // feel like a real simulation
 
-    setIsSimulating(true);
-    setPlan((prev) =>
-      prev
-        ? {
-            ...prev,
-            steps: prev.steps.map((s) => (s.id === stepId ? { ...s, status: 'simulating' } : s)),
-          }
-        : null,
-    );
+      const simulation = demoSimulation(step);
+      updateStep(stepId, { status: 'ready', simulation });
+      setIsSimulating(false);
+      return simulation;
+    },
+    [updateStep],
+  );
 
-    await delay(1400); // feel like a real simulation
+  const executeStep = useCallback(
+    async (stepId: string): Promise<string> => {
+      if (findStep(planRef.current, stepId).status !== 'ready') throw new Error('Step not ready');
 
-    const simulationResult: SimulationResult = {
-      ...DEMO_SIMULATION_RESULT,
-      simulatedAt: new Date(),
-    };
+      updateStep(stepId, { status: 'signing' });
+      await delay(800); // fake wallet confirmation delay
 
-    setPlan((prev) =>
-      prev
-        ? {
-            ...prev,
-            steps: prev.steps.map((s) =>
-              s.id === stepId
-                ? { ...s, status: 'ready' as const, simulation: simulationResult }
-                : s,
-            ),
-          }
-        : null,
-    );
+      const txHash = demoTxHash(stepId);
+      updateStep(stepId, { status: 'confirmed', txHash });
+      return txHash;
+    },
+    [updateStep],
+  );
 
-    setIsSimulating(false);
-    return simulationResult;
-  }, []);
+  /** A bridge step also records the route the user picked, so its cost follows. */
+  const signStep = useCallback(
+    async (stepId: string, txHash: string, quote?: BridgeQuote): Promise<void> => {
+      const { buildParams } = findStep(planRef.current, stepId);
+      const route =
+        quote && 'fromChain' in buildParams
+          ? {
+              pluginId: quote.bridgeId,
+              buildParams: { ...buildParams, feeUsd: quote.feeUsd },
+            }
+          : {};
+      updateStep(stepId, { status: 'confirmed', txHash, ...route });
+    },
+    [updateStep],
+  );
 
-  const executeStep = useCallback(async (stepId: string): Promise<string> => {
-    const currentPlan = planRef.current;
-    if (!currentPlan) throw new Error('No active plan');
+  const reset = useCallback(() => commit(null), [commit]);
 
-    const step = currentPlan.steps.find((s) => s.id === stepId);
-    if (step?.status !== 'ready') throw new Error('Step not ready');
-
-    // Signing state
-    setPlan((prev) =>
-      prev
-        ? {
-            ...prev,
-            steps: prev.steps.map((s) => (s.id === stepId ? { ...s, status: 'signing' } : s)),
-          }
-        : null,
-    );
-
-    await delay(800); // fake wallet confirmation delay
-
-    const fakeTxHash = `0xdemo${stepId.replace(/-/g, '')}${Date.now().toString(16)}`;
-
-    setPlan((prev) =>
-      prev
-        ? {
-            ...prev,
-            steps: prev.steps.map((s) =>
-              s.id === stepId ? { ...s, status: 'confirmed', txHash: fakeTxHash } : s,
-            ),
-          }
-        : null,
-    );
-
-    return fakeTxHash;
-  }, []);
-
-  const signStep = useCallback(async (stepId: string, txHash: string): Promise<void> => {
-    setPlan((prev) =>
-      prev
-        ? {
-            ...prev,
-            steps: prev.steps.map((s) =>
-              s.id === stepId ? { ...s, status: 'confirmed', txHash } : s,
-            ),
-          }
-        : null,
-    );
-  }, []);
-
-  const reset = useCallback(() => setPlan(null), []);
-
-  const stableSetPlan = useCallback((newPlan: SequencePlan | SerializedSequencePlan | null) => {
-    if (!newPlan) {
-      setPlan(null);
-    } else if ('createdAt' in newPlan && typeof newPlan.createdAt === 'string') {
-      setPlan(deserializeSequencePlan(newPlan as SerializedSequencePlan));
-    } else {
-      setPlan(newPlan as SequencePlan);
-    }
-  }, []);
+  const setPlan = useCallback(
+    (newPlan: SequencePlan | SerializedSequencePlan | null) => {
+      if (newPlan && typeof newPlan.createdAt === 'string') {
+        commit(deserializeSequencePlan(newPlan as SerializedSequencePlan));
+      } else {
+        commit(newPlan as SequencePlan | null);
+      }
+    },
+    [commit],
+  );
 
   return {
     plan,
@@ -161,10 +120,12 @@ export function useDemoSequencer() {
     executeStep,
     signStep,
     reset,
-    setPlan: stableSetPlan,
+    setPlan,
   };
 }
 
-function delay(ms: number) {
-  return new Promise<void>((resolve) => setTimeout(resolve, ms));
+function findStep(plan: SequencePlan | null, stepId: string): SequenceStep {
+  const step = plan?.steps.find((s) => s.id === stepId);
+  if (!step) throw new Error('No active plan');
+  return step;
 }

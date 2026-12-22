@@ -1,11 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useAccount, useSendTransaction } from 'wagmi';
 import { Spinner } from '@/components/ui/Spinner';
+import { TxLink } from '@/components/ui/TxLink';
 import { WarningBanner } from '@/components/ui/WarningBanner';
 import { useBridges } from '@/hooks/useBridges';
-import { getChainDisplayName, getExplorerTxUrl } from '@/lib/utils/chains';
+import { useWallet } from '@/hooks/useWallet';
+import { getChainDisplayName } from '@/lib/utils/chains';
+import { formatAtomicToken } from '@/lib/utils/formatting';
 import type { SerializedUnsignedTx } from '@/types/sequencer';
 import type { BridgeQuote, ChainId } from '@/types/shared';
 import { BridgeQuoteSelector } from './BridgeQuoteSelector';
@@ -14,9 +16,13 @@ interface StepOneBridgeProps {
   fromChain: ChainId;
   toChain: ChainId;
   token: string;
+  /** Atomic units, as every bridge plugin expects. */
   amount: string;
-  amountUsd: number;
-  onComplete: (txHash: string) => void;
+  amountUsd?: number;
+  /** See `BridgeQuotesRequest`: the route and fee the plan step already carries. */
+  plannedBridgeId?: string;
+  plannedFeeUsd?: number;
+  onComplete: (txHash: string, quote: BridgeQuote) => void;
 }
 
 export function StepOneBridge({
@@ -25,10 +31,12 @@ export function StepOneBridge({
   token,
   amount,
   amountUsd,
+  plannedBridgeId,
+  plannedFeeUsd,
   onComplete,
 }: StepOneBridgeProps) {
-  const { address } = useAccount();
-  const { getQuotes, pollStatus, buildTransaction } = useBridges();
+  const { evmAddress: address } = useWallet();
+  const { getQuotes, pollStatus, buildTransaction, sendTransaction } = useBridges();
   const [quotes, setQuotes] = useState<BridgeQuote[]>([]);
   const [selectedQuote, setSelectedQuote] = useState<BridgeQuote | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -39,12 +47,6 @@ export function StepOneBridge({
   const [isBuildingTx, setIsBuildingTx] = useState(false);
   const [serializedTx, setSerializedTx] = useState<SerializedUnsignedTx | null>(null);
   const [isSimulating, setIsSimulating] = useState(false);
-
-  // NOTE: This uses sendTransactionAsync directly outside of useSequencer.ts.
-  // This is a known exception for the pre-M5 legacy single-step bridge-only flow
-  // that exists alongside the sequencer.
-  // TODO: Consolidate by routing all bridge-only flows through the sequencer as a single-step plan.
-  const { sendTransactionAsync, isPending } = useSendTransaction();
 
   useEffect(() => {
     async function fetchQuotes() {
@@ -59,6 +61,8 @@ export function StepOneBridge({
           amount,
           recipientAddress: address,
           slippagePercent: 0.5,
+          plannedBridgeId,
+          plannedFeeUsd,
         });
         setQuotes(results);
         if (results.length > 0) {
@@ -74,7 +78,7 @@ export function StepOneBridge({
     }
 
     fetchQuotes();
-  }, [fromChain, toChain, token, amount, getQuotes, address]);
+  }, [fromChain, toChain, token, amount, getQuotes, address, plannedBridgeId, plannedFeeUsd]);
 
   useEffect(() => {
     async function simulateSelectedQuote() {
@@ -121,7 +125,7 @@ export function StepOneBridge({
 
       if (status.status === 'complete') {
         setBridgeStatus('complete');
-        onComplete(txHash);
+        onComplete(txHash, selectedQuote);
         clearInterval(interval);
       } else if (status.status === 'failed') {
         setBridgeStatus('failed');
@@ -139,14 +143,7 @@ export function StepOneBridge({
     setIsBuildingTx(true);
     setError(null);
     try {
-      const hash = await sendTransactionAsync({
-        to: serializedTx.to as `0x${string}`,
-        data: serializedTx.data as `0x${string}`,
-        value: BigInt(serializedTx.value),
-        chainId: Number(serializedTx.chainId),
-      });
-
-      setTxHash(hash);
+      setTxHash(await sendTransaction(serializedTx));
     } catch (err: unknown) {
       console.error('[StepOneBridge] Bridge failed:', err);
       setError(err instanceof Error ? err.message : 'Bridge transaction failed');
@@ -168,7 +165,7 @@ export function StepOneBridge({
     return <WarningBanner message={error} variant="error" />;
   }
 
-  const isSigning = isBuildingTx || isPending || isSimulating;
+  const isSigning = isBuildingTx || isSimulating;
 
   return (
     <div className="space-y-6 mt-4">
@@ -191,7 +188,7 @@ export function StepOneBridge({
               ? 'Simulating route...'
               : isSigning
                 ? 'Waiting for Wallet...'
-                : `Approve & Bridge ${amount} ${token}`}
+                : `Approve & Bridge ${formatAtomicToken(amount, token)} ${token}`}
           </button>
         </>
       ) : (
@@ -224,15 +221,10 @@ export function StepOneBridge({
             )}
           </div>
 
-          <div className="flex gap-2">
-            <a
-              href={getExplorerTxUrl(fromChain, txHash)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn btn-primary flex-1"
-            >
+          <div className="flex items-center gap-2">
+            <TxLink chain={fromChain} txHash={txHash} className="btn btn-primary flex-1">
               View Transaction
-            </a>
+            </TxLink>
             <button type="button" onClick={() => setTxHash(null)} className="btn btn-ghost">
               Cancel
             </button>

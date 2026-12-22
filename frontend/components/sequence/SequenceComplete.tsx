@@ -1,7 +1,8 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { getChainDisplayName, getExplorerTxUrl } from '@/lib/utils/chains';
+import { TxLink } from '@/components/ui/TxLink';
+import { getChainDisplayName } from '@/lib/utils/chains';
 import { formatUsd } from '@/lib/utils/formatting';
 import type { SequencePlan } from '@/types/sequencer';
 
@@ -43,7 +44,7 @@ export function SequenceComplete({ plan }: { plan: SequencePlan }) {
           <div className="flex items-center justify-between px-6 py-4">
             <span className="text-sm text-verdant-text-muted">Total switching cost</span>
             <span className="font-mono text-base font-semibold text-verdant-text-primary tabular-nums">
-              {formatUsd(totalGasCost)}
+              {formatUsd(plan.totalCostUsd || totalGasCost)}
             </span>
           </div>
           <hr className="fl-double-rule mx-6" />
@@ -62,14 +63,13 @@ export function SequenceComplete({ plan }: { plan: SequencePlan }) {
                   </div>
                 </div>
                 {step.txHash && (
-                  <a
-                    href={getExplorerTxUrl(step.chain, step.txHash)}
-                    target="_blank"
-                    rel="noreferrer"
+                  <TxLink
+                    chain={step.chain}
+                    txHash={step.txHash}
                     className="shrink-0 font-mono text-xs font-medium text-verdant-profit underline-offset-2 hover:underline"
                   >
                     View tx
-                  </a>
+                  </TxLink>
                 )}
               </li>
             ))}

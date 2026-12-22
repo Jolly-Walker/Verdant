@@ -10,7 +10,7 @@ import { Spinner } from '@/components/ui/Spinner';
 import { useSequenceCost } from '@/hooks/useSequenceCost';
 import { useSequencer } from '@/hooks/useSequencer';
 import { useWallet } from '@/hooks/useWallet';
-import { getLastDemoPlan } from '@/lib/demo/sequencer';
+import { loadDemoPlan } from '@/lib/demo/sequencer';
 import { getFocusedStep } from '@/lib/sequencer/engine';
 import { fetchWithTimeout } from '@/lib/utils/fetch';
 
@@ -76,10 +76,9 @@ export default function SequenceExecutionPage({ params }: { params: { planId: st
   );
 
   useEffect(() => {
-    // Demo mode keeps plans in client state only; rehydrate the one just created
-    // on the dashboard rather than hitting the real API (which has no demo plan).
+    // Demo plans live in sessionStorage; the real API has no record of them.
     if (IS_DEMO) {
-      const demoPlan = getLastDemoPlan();
+      const demoPlan = loadDemoPlan(params.planId);
       if (demoPlan) {
         setPlan(demoPlan);
       } else {

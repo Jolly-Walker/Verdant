@@ -173,7 +173,10 @@ export function CostPreview({
                       </div>
                       <span className="text-verdant-text-primary font-mono tabular-nums tracking-tight shrink-0">
                         {formatUsd(
-                          step.gasCostUsd + (step.bridgeFeeUsd || 0) + (step.slippageUsd || 0),
+                          step.gasCostUsd +
+                            (step.bridgeFeeUsd || 0) +
+                            (step.swapFeeUsd || 0) +
+                            (step.slippageUsd || 0),
                         )}
                       </span>
                     </div>
@@ -187,6 +190,11 @@ export function CostPreview({
                       {step.bridgeFeeUsd != null && step.bridgeFeeUsd > 0 && (
                         <span className="font-mono tabular-nums">
                           • Fee: {formatUsd(step.bridgeFeeUsd)}
+                        </span>
+                      )}
+                      {step.swapFeeUsd != null && step.swapFeeUsd > 0 && (
+                        <span className="font-mono tabular-nums">
+                          • Fee: {formatUsd(step.swapFeeUsd)}
                         </span>
                       )}
                       {step.slippageUsd != null && step.slippageUsd > 0 && (
@@ -215,6 +223,14 @@ export function CostPreview({
                   <span>Total Bridge Fees</span>
                   <span className="font-mono tabular-nums">
                     {formatUsd(result.totalBridgeFeeUsd)}
+                  </span>
+                </div>
+              )}
+              {result.totalSwapFeeUsd != null && result.totalSwapFeeUsd > 0 && (
+                <div className="flex justify-between text-xs text-verdant-text-muted">
+                  <span>Total Swap Fees</span>
+                  <span className="font-mono tabular-nums">
+                    {formatUsd(result.totalSwapFeeUsd)}
                   </span>
                 </div>
               )}

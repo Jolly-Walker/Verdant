@@ -1,90 +1,235 @@
-import { BRIDGE_QUOTE_TTL_MS } from '@/constants/bridges';
-import { buildCrossChainRebalancePlan } from '@/lib/sequencer/templates';
-import type { CostPreviewResult } from '@/types/quote';
-import type { SequencePlan, SimulationResult } from '@/types/sequencer';
+import { parseUnits } from 'viem';
+import { DEFAULT_MIN_USD_THRESHOLD } from '@/constants/settings';
+import { getTokenDecimals, SUPPORTED_TOKENS } from '@/constants/tokens';
+import {
+  applyStepUpdate,
+  computePlanStatus,
+  deserializeSequencePlan,
+  serializeSequencePlan,
+} from '@/lib/sequencer/engine';
+import {
+  buildBridgeAndDepositPlan,
+  buildCrossChainRebalancePlan,
+  buildDeleverageAavePlan,
+  buildExitPendlePlan,
+  buildRepayAndWithdrawPlan,
+} from '@/lib/sequencer/templates';
+import type {
+  BridgeAndDepositParams,
+  CrossChainRebalanceParams,
+  DeleverageAaveParams,
+  ExitPendleParams,
+  RepayAndWithdrawParams,
+  SequencePlan,
+  SequenceStep,
+  SerializedSequencePlan,
+  SimulationResult,
+  StateChange,
+  TemplateId,
+  TemplateParams,
+} from '@/types/sequencer';
+import { demoPlanCost, demoStepGasUsd } from './cost';
+import { DEMO_POSITIONS } from './positions';
+import { readSession, writeSession } from './session';
 import { DEMO_WALLET_ADDRESS } from './wallet';
 
-export { DEMO_WALLET_ADDRESS };
+const DEMO_SLIPPAGE_PERCENT = 0.5;
 
-// Demo plans live only in client state, but navigating to /sequence/[planId]
-// remounts a fresh hook (state lost) and that route otherwise fetches the real
-// API. This module-level handoff lets the plan view rehydrate the just-created
-// demo plan across that client-side navigation.
-let lastDemoPlan: SequencePlan | null = null;
-export function setLastDemoPlan(plan: SequencePlan): void {
-  lastDemoPlan = plan;
-}
-export function getLastDemoPlan(): SequencePlan | null {
-  return lastDemoPlan;
-}
-
-export function buildDemoPlan(walletAddress: string): SequencePlan {
-  return buildCrossChainRebalancePlan({
-    asset: 'USDC',
-    amount: '180000000000', // 180,000 USDC in base units (6 decimals)
-    fromProtocol: 'aave',
-    fromChain: 'arbitrum',
-    toProtocol: 'morpho',
-    toChain: 'base',
-    slippagePercent: 0.5,
-    walletAddress,
-    amountUsd: 180000,
-  });
-}
-
-export const DEMO_SIMULATION_RESULT: SimulationResult = {
-  success: true,
-  gasEstimate: BigInt(185000),
-  gasCostUsd: 3.4,
-  simulatedAt: new Date(),
-  stateChanges: [
-    {
-      type: 'balance',
-      asset: 'USDC',
-      assetAddress: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831',
-      change: '-180000000000',
-      decimals: 6,
-      chainId: 'arbitrum',
-    },
-  ],
-  warnings: [],
+/** Prices for template-form assets the demo portfolio does not hold. */
+const UNHELD_ASSET_PRICES: Record<string, number> = {
+  USDT: 1,
+  DAI: 1,
+  wstETH: 4060,
+  WBTC: 65_000,
 };
 
-export const DEMO_COST_RESULT: CostPreviewResult = {
-  steps: [
-    {
-      stepLabel: 'Withdraw USDC from Aave',
-      chain: 'arbitrum',
-      gasCostUsd: 3.4,
-      bridgeFeeUsd: 0,
-      slippageUsd: 0,
-    },
-    {
-      stepLabel: 'Bridge USDC via Across',
-      chain: 'arbitrum',
-      gasCostUsd: 1.2,
-      bridgeFeeUsd: 54.0, // 0.03% of $180k
-      slippageUsd: 9.0, // 0.005%
-      quoteExpiresAt: new Date(Date.now() + BRIDGE_QUOTE_TTL_MS).toISOString(),
-    },
-    {
-      stepLabel: 'Deposit USDC into Morpho',
-      chain: 'base',
-      gasCostUsd: 2.8,
-      bridgeFeeUsd: 0,
-      slippageUsd: 0,
-    },
-  ],
-  totalCostUsd: 70.4,
-  totalGasUsd: 7.4,
-  totalBridgeFeeUsd: 54.0,
-  totalSlippageUsd: 9.0,
-  currentApyDecimal: 0.042, // 4.2%
-  targetApyDecimal: 0.068, // 6.8%
-  netUpliftDecimal: 0.026, // 2.6%
-  dailyYieldGainUsd: 12.82, // ($180k × 2.6%) / 365
-  breakEvenDays: 5.5,
-  targetUtilisationDecimal: null,
-  quoteFetchedAt: new Date(),
-  warnings: [],
-};
+/** Every token the demo offers without registry metadata (DAI, PT-stETH) has 18 decimals. */
+function demoDecimals(asset: string): number {
+  return getTokenDecimals(asset) ?? 18;
+}
+
+function toAtomic(amount: string, asset: string): string {
+  // toFixed first: builder amounts are stringified floats and may use exponents.
+  return parseUnits(Number(amount).toFixed(8), demoDecimals(asset)).toString();
+}
+
+function demoUsdValue(amount: string, asset: string): number {
+  const price =
+    DEMO_POSITIONS.find((p) => p.asset === asset)?.priceUsd ?? UNHELD_ASSET_PRICES[asset];
+  if (price === undefined) throw new Error(`The demo has no price for ${asset}.`);
+  const usd = Number(amount) * price;
+  if (!(usd >= DEFAULT_MIN_USD_THRESHOLD)) {
+    throw new Error(`Minimum transaction size of $${DEFAULT_MIN_USD_THRESHOLD} USD required.`);
+  }
+  return usd;
+}
+
+/** Bridges take atomic amounts, while the forms and protocol steps use token units. */
+function withAtomicBridgeAmounts(plan: SequencePlan): SequencePlan {
+  return {
+    ...plan,
+    steps: plan.steps.map((step) =>
+      'fromChain' in step.buildParams
+        ? {
+            ...step,
+            buildParams: {
+              ...step.buildParams,
+              amount: toAtomic(step.buildParams.amount, step.buildParams.token),
+            },
+          }
+        : step,
+    ),
+  };
+}
+
+function buildTemplatePlan(templateId: TemplateId, params: TemplateParams): SequencePlan {
+  const walletAddress = DEMO_WALLET_ADDRESS;
+
+  // Each case casts to the params type its template is submitted with
+  // (`useTemplateParams.buildParams`, `LoopModal`, `SequenceBuilderModal`).
+  switch (templateId) {
+    case 'bridgeAndDeposit': {
+      const p = params as BridgeAndDepositParams;
+      const amountUsd = demoUsdValue(p.amount, p.asset);
+      return withAtomicBridgeAmounts(
+        buildBridgeAndDepositPlan({
+          ...p,
+          slippagePercent: DEMO_SLIPPAGE_PERCENT,
+          walletAddress,
+          amountUsd,
+        }),
+      );
+    }
+    case 'crossChainRebalance': {
+      const p = params as CrossChainRebalanceParams;
+      const amountUsd = demoUsdValue(p.amount, p.asset);
+      return withAtomicBridgeAmounts(
+        buildCrossChainRebalancePlan({
+          ...p,
+          slippagePercent: DEMO_SLIPPAGE_PERCENT,
+          walletAddress,
+          amountUsd,
+        }),
+      );
+    }
+    case 'repayAndWithdraw': {
+      const p = params as RepayAndWithdrawParams;
+      demoUsdValue(p.collateralAmount, p.collateralAsset);
+      const amountUsd = demoUsdValue(p.borrowAmount, p.borrowAsset);
+      return buildRepayAndWithdrawPlan({ ...p, walletAddress, amountUsd });
+    }
+    case 'deleverageAave': {
+      const p = params as DeleverageAaveParams;
+      // LoopModal sends USD values with atomic amounts; the template form sends
+      // neither, only the token amounts the user typed.
+      if (p.totalDebtUsd !== undefined) return buildDeleverageAavePlan({ ...p, walletAddress });
+      const totalDebtUsd = demoUsdValue(p.totalDebt, p.borrowAsset);
+      return buildDeleverageAavePlan({
+        ...p,
+        totalDebt: toAtomic(p.totalDebt, p.borrowAsset),
+        totalCollateral: toAtomic(p.totalCollateral, p.collateralAsset),
+        totalDebtUsd,
+        totalCollateralUsd: demoUsdValue(p.totalCollateral, p.collateralAsset),
+        amountUsd: totalDebtUsd,
+        walletAddress,
+      });
+    }
+    case 'exitPendle': {
+      const p = params as ExitPendleParams;
+      const amountUsd = demoUsdValue(p.amount, p.underlyingAsset);
+      return buildExitPendlePlan(
+        {
+          ...p,
+          amount: toAtomic(p.amount, p.ptAsset),
+          slippagePercent: DEMO_SLIPPAGE_PERCENT,
+          walletAddress,
+          amountUsd,
+        },
+        // Sample redemption at par, in place of Pendle's server-side quote.
+        toAtomic(p.amount, p.underlyingAsset),
+      );
+    }
+    case 'custom':
+      return withAtomicBridgeAmounts((params as { customPlan: SequencePlan }).customPlan);
+  }
+}
+
+/** Builds the plan the user configured, with the same template builders as the live route. */
+export function buildDemoPlan(templateId: TemplateId, params: TemplateParams): SequencePlan {
+  const plan: SequencePlan = {
+    ...buildTemplatePlan(templateId, params),
+    id: crypto.randomUUID(),
+    walletAddress: DEMO_WALLET_ADDRESS,
+    createdAt: new Date(),
+    status: 'draft',
+    templateId,
+  };
+  return { ...plan, totalCostUsd: demoPlanCost(plan).totalCostUsd };
+}
+
+/** Applies a step change and re-derives everything on the plan that depends on its steps. */
+export function updateDemoStep(
+  plan: SequencePlan,
+  stepId: string,
+  update: Partial<SequenceStep>,
+): SequencePlan {
+  const next = applyStepUpdate(plan, stepId, update);
+  return {
+    ...next,
+    status: computePlanStatus(next),
+    totalCostUsd: demoPlanCost(next).totalCostUsd,
+  };
+}
+
+function demoStateChange(step: SequenceStep): StateChange {
+  const p = step.buildParams;
+  const isBridge = 'fromChain' in p;
+  const asset = isBridge ? p.token : p.asset;
+  const isAtomic = isBridge || p.extraParams?.isWei === true;
+  const isInflow = !isBridge && p.action === 'withdraw';
+  const atomic = isAtomic ? p.amount : toAtomic(p.amount, asset);
+  return {
+    type: 'balance',
+    asset,
+    assetAddress: SUPPORTED_TOKENS[asset]?.addresses[step.chain] ?? '',
+    change: isInflow ? atomic : `-${atomic}`,
+    decimals: demoDecimals(asset),
+    chainId: step.chain,
+  };
+}
+
+export function demoSimulation(step: SequenceStep): SimulationResult {
+  return {
+    success: true,
+    gasEstimate: 185_000n,
+    gasCostUsd: demoStepGasUsd(step),
+    simulatedAt: new Date(),
+    stateChanges: [demoStateChange(step)],
+    warnings: [],
+  };
+}
+
+const planKey = (planId: string) => `verdant:demo-plan:${planId}`;
+
+export function saveDemoPlan(plan: SequencePlan): void {
+  writeSession(planKey(plan.id), serializeSequencePlan(plan));
+}
+
+/**
+ * Restores a plan after a refresh. A step caught mid-simulation or mid-signature
+ * lost the timer that would have finished it, so it goes back to where the user
+ * can start that action again.
+ */
+export function loadDemoPlan(planId: string): SequencePlan | null {
+  const saved = readSession<SerializedSequencePlan>(planKey(planId));
+  if (!saved) return null;
+  const plan = deserializeSequencePlan(saved);
+  return {
+    ...plan,
+    steps: plan.steps.map((step) => {
+      if (step.status === 'simulating') return { ...step, status: 'pending' };
+      if (step.status === 'signing') return { ...step, status: 'ready' };
+      return step;
+    }),
+  };
+}

@@ -26,7 +26,8 @@ interface BridgeQuoteSelectorProps {
   quotes: BridgeQuote[];
   selectedId: BridgeId | null;
   onSelect: (quote: BridgeQuote) => void;
-  amountUsd: number;
+  /** Transfer value, for the high-fee flag; without it no quote is flagged. */
+  amountUsd?: number;
 }
 
 export function BridgeQuoteSelector({
@@ -49,7 +50,7 @@ export function BridgeQuoteSelector({
       {quotes.map((quote) => {
         const metadata = BRIDGE_METADATA[quote.bridgeId];
         const isSelected = selectedId === quote.bridgeId;
-        const feePercent = (quote.feeUsd / amountUsd) * 100;
+        const feePercent = amountUsd ? (quote.feeUsd / amountUsd) * 100 : 0;
         const isHighFee = feePercent > 0.5;
 
         return (
