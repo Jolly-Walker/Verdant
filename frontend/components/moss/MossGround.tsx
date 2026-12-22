@@ -45,7 +45,7 @@ export function MossGround({ edges = EDGES, className = '', children, ...rest }:
     <div
       ref={host}
       data-moss={drawn}
-      className={`relative isolate overflow-clip bg-floor-fern ${className}`}
+      className={`relative isolate flow-root overflow-clip bg-floor-fern ${className}`}
       {...rest}
     >
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
