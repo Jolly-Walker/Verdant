@@ -1,6 +1,8 @@
 /**
  * Formatting utilities for USD, token amounts, percentages, and addresses.
  */
+import { formatUnits } from 'viem';
+import { getTokenDecimals } from '@/constants/tokens';
 
 /**
  * Format a number as USD currency. Sub-cent values keep four decimals so they
@@ -31,6 +33,18 @@ export function formatToken(value: number, decimals: number = 4): string {
     minimumFractionDigits: 0,
     maximumFractionDigits: decimals,
   }).format(value);
+}
+
+/**
+ * Format an atomic-unit amount string in token units. An amount that is not an
+ * integer string, or a token with unknown decimals, is returned unchanged
+ * rather than scaled by a guess.
+ * @example formatAtomicToken("180000000000", "USDC") => "180,000"
+ */
+export function formatAtomicToken(amount: string, symbol: string): string {
+  const decimals = getTokenDecimals(symbol);
+  if (decimals === undefined || !/^\d+$/.test(amount)) return amount;
+  return formatToken(Number(formatUnits(BigInt(amount), decimals)), 6);
 }
 
 /**

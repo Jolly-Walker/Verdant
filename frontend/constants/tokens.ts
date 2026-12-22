@@ -110,3 +110,9 @@ export const SUPPORTED_TOKENS: Record<string, TokenConfig> = {
 };
 
 export const SUPPORTED_ASSET_SYMBOLS = Object.keys(SUPPORTED_TOKENS);
+
+const NATIVE_TOKEN_DECIMALS: Record<string, number> = { ETH: 18, SOL: 9 };
+
+export function getTokenDecimals(symbol: string): number | undefined {
+  return SUPPORTED_TOKENS[symbol]?.decimals ?? NATIVE_TOKEN_DECIMALS[symbol];
+}

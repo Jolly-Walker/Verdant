@@ -57,6 +57,12 @@ describe('buildDeleverageAavePlan', () => {
     }
   });
 
+  it('labels steps in token units while the amounts stay atomic', () => {
+    const plan = buildDeleverageAavePlan(baseParams);
+    expect(getStep(plan, 'repay-0').label).toBe('Cycle 1: Repay 1,500 USDC');
+    expect(txParams(getStep(plan, 'repay-0')).amount).toBe('1500000000');
+  });
+
   it('unwinds the whole position in a single cycle: repay all debt, withdraw all collateral', () => {
     const plan = buildDeleverageAavePlan({ ...baseParams, cycles: 1 });
     expect(plan.steps).toHaveLength(2);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatAtomicToken,
   formatCompactUsd,
   formatPercent,
   formatToken,
@@ -124,5 +125,19 @@ describe('formatCompactUsd', () => {
     // Documents current behaviour, not desired behaviour: large losses render in full.
     expect(formatCompactUsd(-1_500_000)).toBe('-$1,500,000.00');
     expect(formatCompactUsd(-2_500)).toBe('-$2,500.00');
+  });
+});
+
+describe('formatAtomicToken', () => {
+  it('scales atomic amounts by the token decimals', () => {
+    expect(formatAtomicToken('180000000000', 'USDC')).toBe('180,000');
+    expect(formatAtomicToken('28130000000000000000', 'WETH')).toBe('28.13');
+    expect(formatAtomicToken('1500000000000000000', 'ETH')).toBe('1.5');
+  });
+
+  it('leaves an amount it cannot scale safely as it is', () => {
+    expect(formatAtomicToken('1000', 'UNKNOWN')).toBe('1000');
+    expect(formatAtomicToken('179999.1', 'USDC')).toBe('179999.1');
+    expect(formatAtomicToken('max', 'USDC')).toBe('max');
   });
 });

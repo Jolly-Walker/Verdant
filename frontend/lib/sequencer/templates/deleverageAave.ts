@@ -1,3 +1,4 @@
+import { formatAtomicToken } from '@/lib/utils/formatting';
 import type { DeleverageAaveParams, SequencePlan } from '@/types/sequencer';
 
 // The health-factor floor every intermediate cycle must stay above; also the
@@ -118,7 +119,7 @@ export function buildDeleverageAavePlan(params: DeleverageAaveParams): SequenceP
 
     plan.steps.push({
       id: repayId,
-      label: `Cycle ${i + 1}: Repay ${repayAmount} ${params.borrowAsset}`,
+      label: `Cycle ${i + 1}: Repay ${formatAtomicToken(repayAmount, params.borrowAsset)} ${params.borrowAsset}`,
       chain: params.chain,
       pluginId: params.protocol,
       dependsOn: previousStepId ? [previousStepId] : [],
@@ -150,7 +151,7 @@ export function buildDeleverageAavePlan(params: DeleverageAaveParams): SequenceP
     // 3. Withdraw step (decreases HF)
     plan.steps.push({
       id: withdrawId,
-      label: `Cycle ${i + 1}: Withdraw ${withdrawAmount} ${params.collateralAsset}`,
+      label: `Cycle ${i + 1}: Withdraw ${formatAtomicToken(withdrawAmount, params.collateralAsset)} ${params.collateralAsset}`,
       chain: params.chain,
       pluginId: params.protocol,
       dependsOn: [repayId],
