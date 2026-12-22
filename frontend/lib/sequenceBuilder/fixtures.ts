@@ -19,6 +19,9 @@ export const DEMO_BRIDGE_QUOTES: Record<
   ],
 };
 
+/** Flat gas estimate per transaction, shared by the builder summary and the demo receipt. */
+export const SAMPLE_GAS_PER_STEP_USD = 1.3;
+
 export function estimateDemoSwapFee(amountUsd: number): number {
   return Math.min(amountUsd * 0.0004, 20);
 }

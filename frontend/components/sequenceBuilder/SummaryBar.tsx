@@ -1,7 +1,7 @@
 'use client';
 
 import { canSubmit } from '@/lib/sequenceBuilder/canvas';
-import { computeTokenDelta } from '@/lib/sequenceBuilder/logic';
+import { computeTokenDelta, estimateGasUsd } from '@/lib/sequenceBuilder/logic';
 import type { BuilderStep } from '@/lib/sequenceBuilder/types';
 import { getChainDisplayName } from '@/lib/utils/chains';
 import { formatToken, formatUsd } from '@/lib/utils/formatting';
@@ -16,18 +16,7 @@ interface SummaryBarProps {
 export function SummaryBar({ steps, onCancel, onExecute, isExecuting = false }: SummaryBarProps) {
   const isComplete = canSubmit(steps);
   const delta = computeTokenDelta(steps);
-
-  // Calculate gas fee: flat $1.30 per non-bridge transaction step
-  const gasStepCount = steps.filter(
-    (s) =>
-      s.kind === 'deposit' ||
-      s.kind === 'repay' ||
-      s.kind === 'withdraw' ||
-      s.kind === 'repayAndWithdraw' ||
-      s.kind === 'swap',
-  ).length;
-  const gasFee = gasStepCount * 1.3;
-
+  const gasFee = estimateGasUsd(steps);
   const totalFeeWithGas = delta.totalFeeUsd + gasFee;
 
   return (

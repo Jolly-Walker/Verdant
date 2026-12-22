@@ -1,17 +1,14 @@
 import { getDepositDestinations } from '@/lib/sequenceBuilder/destinations.mock';
-import { DEMO_BRIDGE_QUOTES } from '@/lib/sequenceBuilder/fixtures';
+import { DEMO_BRIDGE_QUOTES, SAMPLE_GAS_PER_STEP_USD } from '@/lib/sequenceBuilder/fixtures';
 import { detectWarnings } from '@/lib/utils/warnings';
 import type { CostPreviewResult, StepCost } from '@/types/quote';
 import type { SequencePlan, SequenceStep } from '@/types/sequencer';
 import type { BridgeId } from '@/types/shared';
 import { DEMO_POSITIONS } from './positions';
 
-/** Matches the flat per-step gas estimate the custom builder's summary quotes. */
-const DEMO_GAS_PER_STEP_USD = 1.3;
-
 /** Bridge steps carry no separate gas: the sample bridge fee is all-in. */
 export function demoStepGasUsd(step: SequenceStep): number {
-  return 'fromChain' in step.buildParams ? 0 : DEMO_GAS_PER_STEP_USD;
+  return 'fromChain' in step.buildParams ? 0 : SAMPLE_GAS_PER_STEP_USD;
 }
 
 /** The fee recorded on the step itself, where bridge and swap steps keep it. */

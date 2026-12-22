@@ -4,6 +4,7 @@ import { getChainDisplayName } from '@/lib/utils/chains';
 import type { Position } from '@/types/position';
 import type { SequencePlan, SequenceStep } from '@/types/sequencer';
 import type { BridgeQuoteParams, ChainId, TxBuildParams } from '@/types/shared';
+import { SAMPLE_GAS_PER_STEP_USD } from './fixtures';
 import type { ActionType, BuilderStep, TokenState } from './types';
 
 // Returns which actions are valid given the current token state
@@ -118,6 +119,11 @@ function plannedTransactions(steps: BuilderStep[]): string[] {
   return steps.flatMap((s) =>
     s.kind === 'source' || s.kind === 'action-select' ? [] : STEP_TRANSACTIONS[s.kind],
   );
+}
+
+/** Flat gas estimate. Bridges carry none: their sample fee is all-in. */
+export function estimateGasUsd(steps: BuilderStep[]): number {
+  return plannedTransactions(steps).filter((t) => t !== 'bridge').length * SAMPLE_GAS_PER_STEP_USD;
 }
 
 /** Names a custom plan after what it does, e.g. "Withdraw, bridge, and deposit USDC". */

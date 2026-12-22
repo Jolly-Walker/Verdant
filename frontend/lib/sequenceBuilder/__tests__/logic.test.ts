@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { builderStepsToSequencePlan, computeTokenDelta, getEligibleActions } from '../logic';
+import { demoPlanCost } from '@/lib/demo/cost';
+import type { ChainId } from '@/types/shared';
+import {
+  builderStepsToSequencePlan,
+  computeTokenDelta,
+  estimateGasUsd,
+  getEligibleActions,
+} from '../logic';
 import type { BuilderStep, DepositDestination, TokenState } from '../types';
 import { mockPositions } from './fixtures';
 
@@ -103,6 +110,45 @@ describe('Sequence Builder Logic', () => {
         { label: 'Bridge fee (sample quote)', feeUsd: 1.2 },
         { label: 'Swap fee', feeUsd: 0.4 },
       ]);
+    });
+  });
+
+  describe('estimateGasUsd', () => {
+    const usdc = (chain: ChainId): TokenState => ({
+      token: 'USDC',
+      chain,
+      amount: 500,
+      amountUsd: 500,
+    });
+    const source: BuilderStep = { kind: 'source', tokenOut: usdc('arbitrum') };
+    const repayAndWithdraw: BuilderStep = {
+      kind: 'repayAndWithdraw',
+      tokenIn: usdc('arbitrum'),
+      targetPositionId: 'aave-borrow-usdc-arb',
+      tokenOut: usdc('arbitrum'),
+    };
+    const bridge: BuilderStep = {
+      kind: 'bridge',
+      tokenIn: usdc('arbitrum'),
+      toChain: 'base',
+      bridgeId: 'across',
+      feeUsd: 0.9,
+      tokenOut: usdc('base'),
+    };
+
+    it.each<[string, BuilderStep[], number]>([
+      ['charges both transactions of a repay and withdraw', [source, repayAndWithdraw], 2.6],
+      ['charges no gas for a bridge', [source, bridge], 0],
+    ])('%s', (_, steps, expected) => {
+      expect(estimateGasUsd(steps)).toBeCloseTo(expected);
+    });
+
+    it('quotes the same total in the builder as on the demo receipt', () => {
+      const steps = [source, repayAndWithdraw, bridge];
+      const receipt = demoPlanCost(builderStepsToSequencePlan(steps, '0xwallet', mockPositions));
+      expect(computeTokenDelta(steps).totalFeeUsd + estimateGasUsd(steps)).toBeCloseTo(
+        receipt.totalCostUsd,
+      );
     });
   });
 
