@@ -60,10 +60,6 @@ function DashboardView() {
         onRefresh={refetch}
         onOpenBuilder={(positionId) => openBuilder(positionId ? { positionId } : undefined)}
         onOpenLoop={openLoop}
-        notice={
-          process.env.NEXT_PUBLIC_DEMO_MODE === 'true' &&
-          'Demo mode. Positions and transactions are simulated. No wallet connected, no real funds.'
-        }
       />
 
       <SequenceModal

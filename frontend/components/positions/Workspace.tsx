@@ -1,10 +1,14 @@
 'use client';
 
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import Link from 'next/link';
-import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { MossBed, type MossLayout } from '@/components/moss/MossBed';
-import type { Box } from '@/components/moss/scene';
+import { useMemo, useState } from 'react';
+import { AppHeader } from '@/components/layout/AppHeader';
+import { DemoNotice } from '@/components/layout/DemoNotice';
+import { MossGround, MossPath } from '@/components/moss/MossGround';
+import { Clearing } from '@/components/ui/Clearing';
+import { Figure } from '@/components/ui/Figure';
+import { HealthMeter } from '@/components/ui/HealthFactor';
+import { Row } from '@/components/ui/Row';
 import { DEFAULT_MIN_USD_THRESHOLD } from '@/constants/settings';
 import { useChainMetadata } from '@/hooks/useChainMetadata';
 import { useHarvest } from '@/hooks/useHarvest';
@@ -13,15 +17,10 @@ import { formatPercent, formatToken, formatUsd } from '@/lib/utils/formatting';
 import { computePortfolioTotals, type PortfolioTotals } from '@/lib/utils/portfolio';
 import type { Position } from '@/types/position';
 
-/** Right edge of the list's open ground, and where the clearing starts, in px. */
-const COLUMN = 566;
-const CLEARING_LEFT = 652;
-const CLEARING_TOP = 92;
-const CLEARING_RIGHT = 'clamp(28px, 100vw - 1376px, 64px)';
+const DETAIL = 'position-detail';
+const rowId = (p: Position) => `position-${p.id}`;
 
-/** Health factor scale: growth starts at liquidation and is full at 3. */
-const HF_BARE = 1;
-const HF_FULL = 3;
+/** Below this a health factor is a risk worth colouring. */
 const HF_WATCH = 2;
 
 /** Whole dollars when there are no cents to show; every cent when there are. */
@@ -48,7 +47,6 @@ interface WorkspaceProps {
   onRefresh: () => void;
   onOpenBuilder: (positionId?: string) => void;
   onOpenLoop: (position: Position, collateral?: Position) => void;
-  notice?: ReactNode;
 }
 
 export function Workspace({
@@ -58,7 +56,6 @@ export function Workspace({
   onRefresh,
   onOpenBuilder,
   onOpenLoop,
-  notice,
 }: WorkspaceProps) {
   const { chainIds, getChainMetadata } = useChainMetadata();
   const still = useReducedMotion() ?? false;
@@ -95,77 +92,20 @@ export function Workspace({
       ? onOpenLoop(p, collateralFor(p))
       : onOpenBuilder(p.id);
 
-  // ---------- tell the moss where the ground is open ----------
-  const frame = useRef<HTMLDivElement>(null);
-  const rows = useRef(new Map<string, HTMLElement>());
-  const detail = useRef<HTMLDivElement>(null);
-  const [layout, setLayout] = useState<MossLayout | null>(null);
-  const chosenKey = chosen?.id;
-
-  useLayoutEffect(() => {
-    const host = frame.current;
-    const panel = detail.current;
-    const row = chosenKey ? rows.current.get(chosenKey) : undefined;
-    if (!host || !panel || !row) return;
-    const measure = () => {
-      const origin = host.getBoundingClientRect();
-      const boxOf = (el: Element): Box => {
-        const r = el.getBoundingClientRect();
-        return [r.left - origin.left, r.top - origin.top, r.width, r.height];
-      };
-      const content = panel.querySelector<HTMLElement>(`[data-detail="${chosenKey}"]`);
-      const bed = content?.querySelector('[data-meter]');
-      setLayout({
-        column: COLUMN,
-        clearing: [CLEARING_LEFT, CLEARING_TOP, panel.offsetWidth, content?.offsetHeight ?? 400],
-        row: boxOf(row),
-        meter: bed
-          ? [
-              // offset* ignores the entrance transform, so the bed lands where the panel settles.
-              panel.offsetLeft + offsetWithin(bed as HTMLElement, panel).x,
-              panel.offsetTop + offsetWithin(bed as HTMLElement, panel).y,
-              (bed as HTMLElement).offsetWidth,
-              (bed as HTMLElement).offsetHeight,
-            ]
-          : [0, 0, 0, 0],
-        meterTo: bed ? Number((bed as HTMLElement).dataset.meter) : 0,
-      });
-    };
-    measure();
-    const watch = new ResizeObserver(measure);
-    watch.observe(host);
-    watch.observe(panel);
-    return () => watch.disconnect();
-  }, [chosenKey]);
-
   return (
-    <div
-      ref={frame}
-      className="relative min-h-screen w-full overflow-hidden bg-floor-fern text-lichen tabular-nums"
-    >
-      <MossBed frame={frame} layout={layout} />
+    <MossGround edges={{ bottom: 190 }} className="min-h-dvh">
+      <AppHeader onSequence={() => onOpenBuilder()} />
+      {chosen && <MossPath from={rowId(chosen)} to={DETAIL} />}
 
-      <div className="relative min-h-screen">
+      <div className="flex min-h-[calc(100dvh-80px)]">
         {/* ---------- the list, on open ground ---------- */}
-        <div className="flex min-h-screen flex-col px-7 pb-16 pt-6" style={{ width: COLUMN - 14 }}>
-          <div className="flex items-baseline gap-8 pl-3">
-            <Link href="/dashboard" className="font-display text-[26px] font-black tracking-tight">
-              Verdant
-            </Link>
-            <nav aria-label="Primary" className="flex gap-6 text-[15px] font-medium">
-              <Link href="/dashboard" aria-current="page" className="font-bold">
-                Positions
-              </Link>
-              <Link href="/sequence" className="text-lichen-soft hover:text-lichen">
-                Sequences
-              </Link>
-              <Link href="/harvest" className="text-lichen-soft hover:text-lichen">
-                Harvest
-              </Link>
-            </nav>
-          </div>
-
-          <div className="mt-8 pl-3">
+        <Clearing
+          tone="fern"
+          bleed="top left"
+          flush
+          className="mb-10 w-[566px] shrink-0 pb-6 pl-7 pr-3.5 pt-2"
+        >
+          <div className="pl-3">
             <h1 className="text-[15px] font-medium text-lichen-soft">Net value</h1>
             <p className="font-display text-[60px] font-black leading-[1.05] tracking-[-0.015em]">
               {money(totals.netUsd)}
@@ -198,54 +138,37 @@ export function Workspace({
                 </div>
                 <ul>
                   {chain.held.map((p) => {
-                    const on = p.id === chosenKey;
+                    const on = p.id === chosen?.id;
                     return (
-                      <li
+                      <Row
                         key={p.id}
-                        ref={(el) => {
-                          if (el) rows.current.set(p.id, el);
-                          else rows.current.delete(p.id);
+                        id={rowId(p)}
+                        title={p.asset}
+                        detail={describe(p)}
+                        value={`${isDebt(p) ? '\u2212' : ''}${money(p.amountUsd)}`}
+                        valueDetail={
+                          p.positionType === 'wallet'
+                            ? `${formatToken(p.amount)} ${p.asset}`
+                            : `${isDebt(p) ? 'costs' : 'earns'} ${formatPercent(p.currentApy)}`
+                        }
+                        owed={isDebt(p)}
+                        select={{
+                          label: `${p.asset}, ${describe(p)}, ${money(p.amountUsd)}`,
+                          pressed: on,
+                          onSelect: () => setChosenId(p.id),
                         }}
-                        className={`relative flex h-[58px] items-center rounded-2xl px-3 transition-colors ${on ? '' : 'hover:bg-floor-step/50'}`}
-                      >
-                        <button
-                          type="button"
-                          aria-pressed={on}
-                          aria-label={`${p.asset}, ${describe(p)}, ${money(p.amountUsd)}`}
-                          onClick={() => setChosenId(p.id)}
-                          className="absolute inset-0 rounded-2xl focus-visible:outline-lichen"
-                        />
-                        <div className="pointer-events-none min-w-0 flex-1 leading-tight">
-                          <span className="block text-[16px] font-semibold">{p.asset}</span>
-                          <span className="block text-[14px] font-medium text-lichen-soft">
-                            {describe(p)}
-                          </span>
-                        </div>
-                        <div className="pointer-events-none text-right leading-tight">
-                          <span
-                            className={`block text-[17px] font-semibold ${isDebt(p) ? 'text-primrose' : ''}`}
-                          >
-                            {isDebt(p) && '\u2212'}
-                            {money(p.amountUsd)}
-                          </span>
-                          <span className="block text-[14px] font-medium text-lichen-soft">
-                            {p.positionType === 'wallet'
-                              ? `${formatToken(p.amount)} ${p.asset}`
-                              : `${isDebt(p) ? 'costs' : 'earns'} ${formatPercent(p.currentApy)}`}
-                          </span>
-                        </div>
-                        <div className="relative flex w-[114px] justify-end">
-                          {!on && (
+                        action={
+                          !on && (
                             <button
                               type="button"
                               onClick={() => act(p)}
-                              className="rounded-lg px-2.5 py-1.5 text-[14px] font-semibold text-foxglove-deep hover:bg-foxglove hover:text-foxglove-ink focus-visible:outline-lichen"
+                              className="btn btn-quiet btn-sm"
                             >
                               {actionName(p)}
                             </button>
-                          )}
-                        </div>
-                      </li>
+                          )
+                        }
+                      />
                     );
                   })}
                 </ul>
@@ -253,8 +176,8 @@ export function Workspace({
             ))}
           </div>
 
-          <p className="max-w-[470px] pl-3 pt-6 text-[14px] leading-snug text-lichen-soft">
-            {notice}{' '}
+          <div className="max-w-[470px] pl-3 pt-6 text-sm">
+            <DemoNotice className="inline" />{' '}
             <button
               type="button"
               onClick={onRefresh}
@@ -263,69 +186,54 @@ export function Workspace({
             >
               {isRefreshing ? 'Refreshing' : 'Refresh'}
             </button>
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => onOpenBuilder()}
-          className="absolute right-16 top-6 rounded-xl bg-foxglove px-5 py-2.5 text-[15px] font-bold text-foxglove-ink transition-colors hover:bg-foxglove-deep focus-visible:outline-lichen"
-        >
-          New sequence
-        </button>
+          </div>
+        </Clearing>
 
         {/* ---------- the chosen position, in its clearing ---------- */}
-        <div
-          ref={detail}
-          aria-live="polite"
-          className="absolute"
-          style={{ left: CLEARING_LEFT, top: CLEARING_TOP, right: CLEARING_RIGHT }}
-        >
-          <AnimatePresence mode="popLayout" initial={false}>
-            {chosen && (
-              <motion.div
-                key={chosen.id}
-                data-detail={chosen.id}
-                initial={still ? false : { opacity: 0, x: -56, scale: 0.97 }}
-                animate={{ opacity: 1, x: 0, scale: 1 }}
-                exit={{ opacity: 0, transition: { duration: 0.12 } }}
-                transition={{ type: 'spring', stiffness: 170, damping: 24 }}
-                style={{ transformOrigin: 'left center' }}
-              >
-                <Detail
-                  position={chosen}
-                  chainName={getChainMetadata(chosen.chain).displayName}
-                  collateral={isDebt(chosen) ? collateralFor(chosen) : undefined}
-                  debt={
-                    chosen.positionType === 'supply'
-                      ? positions.find(
-                          (p) =>
-                            isDebt(p) && p.chain === chosen.chain && p.protocol === chosen.protocol,
-                        )
-                      : undefined
-                  }
-                  onAct={() => act(chosen)}
-                  onBuild={() => onOpenBuilder(chosen.id)}
-                />
-              </motion.div>
-            )}
-          </AnimatePresence>
+        <div className="flex min-w-0 flex-1 flex-col pb-[140px] pl-[86px]">
+          <Clearing
+            id={DETAIL}
+            bleed="top right"
+            bank={{ left: 104, 'bottom right': 262 }}
+            flush
+            aria-live="polite"
+            className="relative flex-1"
+          >
+            <AnimatePresence mode="popLayout" initial={false}>
+              {chosen && (
+                <motion.div
+                  key={chosen.id}
+                  initial={still ? false : { opacity: 0, x: -56, scale: 0.97 }}
+                  animate={{ opacity: 1, x: 0, scale: 1 }}
+                  exit={{ opacity: 0, transition: { duration: 0.12 } }}
+                  transition={{ type: 'spring', stiffness: 170, damping: 24 }}
+                  style={{ transformOrigin: 'left center' }}
+                >
+                  <Detail
+                    position={chosen}
+                    chainName={getChainMetadata(chosen.chain).displayName}
+                    collateral={isDebt(chosen) ? collateralFor(chosen) : undefined}
+                    debt={
+                      chosen.positionType === 'supply'
+                        ? positions.find(
+                            (p) =>
+                              isDebt(p) &&
+                              p.chain === chosen.chain &&
+                              p.protocol === chosen.protocol,
+                          )
+                        : undefined
+                    }
+                    onAct={() => act(chosen)}
+                    onBuild={() => onOpenBuilder(chosen.id)}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </Clearing>
         </div>
       </div>
-    </div>
+    </MossGround>
   );
-}
-
-function offsetWithin(el: HTMLElement, ancestor: HTMLElement) {
-  let x = 0;
-  let y = 0;
-  let at: HTMLElement | null = el;
-  while (at && at !== ancestor) {
-    x += at.offsetLeft;
-    y += at.offsetTop;
-    at = at.offsetParent as HTMLElement | null;
-  }
-  return { x, y };
 }
 
 function actionName(p: Position): string {
@@ -333,11 +241,6 @@ function actionName(p: Position): string {
   if (isDebt(p)) return p.healthFactor !== undefined ? 'De-leverage' : 'Repay';
   return isPendle(p) ? 'Exit' : 'Sequence';
 }
-
-const PRIMARY =
-  'rounded-xl bg-foxglove px-7 py-3.5 text-[17px] font-bold text-foxglove-ink transition-colors hover:bg-foxglove-deep focus-visible:outline-lichen disabled:opacity-60';
-const SECONDARY =
-  'rounded-xl bg-floor-step px-7 py-3.5 text-[17px] font-bold text-lichen transition-colors hover:bg-[#3a7d58] focus-visible:outline-lichen';
 
 function Detail({
   position: p,
@@ -361,22 +264,22 @@ function Detail({
   const health = owed ? p.healthFactor : debt?.healthFactor;
 
   return (
-    <article className="px-14 pb-12 pt-12">
-      <h2 className="font-display text-[24px] font-bold">
+    <article className="px-14 pb-10 pt-10">
+      <h2 className="font-display text-[28px] font-bold">
         {p.asset}{' '}
         <span className="font-medium text-lichen-soft">
           {describe(p).charAt(0).toLowerCase() + describe(p).slice(1)}, {chainName}
         </span>
       </h2>
       <p
-        className={`mt-2 font-display whitespace-nowrap text-[clamp(84px,12.5vw-56px,124px)] font-black leading-[1] tracking-normal ${owed ? '-ml-2 text-primrose' : ''}`}
+        className={`mt-2 font-display whitespace-nowrap text-[clamp(84px,14vw-56px,152px)] font-black leading-[1] tracking-normal ${owed ? '-ml-2 text-primrose' : ''}`}
       >
         {owed && '\u2212'}
         {money(p.amountUsd)}
       </p>
 
-      <dl className="mt-6 flex gap-x-[3.9vw] whitespace-nowrap text-[16px] min-[1440px]:gap-x-14">
-        <Fact
+      <dl className="mt-9 flex gap-x-[3.9vw] whitespace-nowrap text-[16px] min-[1440px]:gap-x-14">
+        <Figure
           label={
             owed
               ? 'You owe'
@@ -386,32 +289,32 @@ function Detail({
           }
         >
           {formatToken(p.amount)} {p.asset}
-        </Fact>
+        </Figure>
         {p.positionType !== 'wallet' && (
-          <Fact label={owed ? 'Costs' : isPendle(p) ? 'Earns, fixed' : 'Earns'}>
+          <Figure label={owed ? 'Costs' : isPendle(p) ? 'Earns, fixed' : 'Earns'}>
             {formatPercent(p.currentApy)} a year
-          </Fact>
+          </Figure>
         )}
         {collateral && (
-          <Fact label="Backed by">
+          <Figure label="Backed by">
             {formatToken(collateral.amount)} {collateral.asset}
-          </Fact>
+          </Figure>
         )}
         {debt && (
-          <Fact label="Backs a debt of">
+          <Figure label="Backs a debt of">
             <span className="text-primrose">{money(debt.amountUsd)}</span>
-          </Fact>
+          </Figure>
         )}
         {matures && (
-          <Fact label="Matures">
+          <Figure label="Matures">
             {matures.toLocaleDateString('en-US', {
               month: 'short',
               day: 'numeric',
               year: 'numeric',
             })}
-          </Fact>
+          </Figure>
         )}
-        {rewardsUsd > 0 && <Fact label="Claimable">{money(rewardsUsd)}</Fact>}
+        {rewardsUsd > 0 && <Figure label="Claimable">{money(rewardsUsd)}</Figure>}
       </dl>
 
       {health !== undefined && (
@@ -423,11 +326,11 @@ function Detail({
         />
       )}
 
-      <div className="mt-9 flex gap-3">
+      <div className="mt-12 flex gap-3">
         {rewardsUsd >= DEFAULT_MIN_USD_THRESHOLD && (
           <button
             type="button"
-            className={PRIMARY}
+            className="btn btn-primary btn-lg"
             disabled={isSimulating || isSigning}
             onClick={() => {
               // useHarvest keeps the message; it renders under the buttons.
@@ -439,13 +342,13 @@ function Detail({
         )}
         <button
           type="button"
-          className={rewardsUsd >= DEFAULT_MIN_USD_THRESHOLD ? SECONDARY : PRIMARY}
+          className={`btn btn-lg ${rewardsUsd >= DEFAULT_MIN_USD_THRESHOLD ? 'btn-secondary' : 'btn-primary'}`}
           onClick={onAct}
         >
           {actionName(p)}
         </button>
         {owed && p.healthFactor !== undefined && (
-          <button type="button" className={SECONDARY} onClick={onBuild}>
+          <button type="button" className="btn btn-secondary btn-lg" onClick={onBuild}>
             Repay
           </button>
         )}
@@ -456,15 +359,6 @@ function Detail({
         </p>
       )}
     </article>
-  );
-}
-
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div>
-      <dt className="text-[15px] text-lichen-soft">{label}</dt>
-      <dd className="mt-0.5 text-[20px] font-semibold">{children}</dd>
-    </div>
   );
 }
 
@@ -480,32 +374,22 @@ function Health({
   price?: number;
   liquidation?: number;
 }) {
-  const to = Math.min(1, Math.max(0, (value - HF_BARE) / (HF_FULL - HF_BARE)));
   const shown = Number.isFinite(value) ? value.toFixed(2) : 'No debt';
   return (
-    <div className="mt-8 flex items-center gap-8">
+    <div className="mt-11 flex items-center gap-9">
       <div className="shrink-0">
         <p className="text-[15px] text-lichen-soft">Health factor</p>
         <p
-          className={`font-display text-[56px] font-black leading-none tracking-[-0.01em] ${value < HF_WATCH ? 'text-primrose' : ''}`}
+          className={`font-display text-[68px] font-black leading-none tracking-[-0.01em] ${value < HF_WATCH ? 'text-primrose' : ''}`}
         >
           {shown}
         </p>
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-3 text-[15px] text-lichen-soft">
-          <span aria-hidden="true">{HF_BARE.toFixed(2)}</span>
-          {/* biome-ignore lint/a11y/useSemanticElements: the moss is the fill, which a native <meter> cannot show */}
-          <div
-            data-meter={to}
-            role="meter"
-            aria-label="Health factor"
-            aria-valuemin={0}
-            aria-valuemax={HF_FULL}
-            aria-valuenow={Number.isFinite(value) ? value : HF_FULL}
-            className="h-[48px] min-w-0 flex-1"
-          />
-          <span aria-hidden="true">{HF_FULL.toFixed(2)}</span>
+          <span aria-hidden="true">1.00</span>
+          <HealthMeter value={value} className="h-14 flex-1" />
+          <span aria-hidden="true">3.00</span>
         </div>
         <p className="mt-2 text-[15px] text-lichen-soft">
           {liquidation && asset && price ? (
