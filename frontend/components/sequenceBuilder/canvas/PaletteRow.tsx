@@ -20,23 +20,23 @@ export function PaletteRow({ item, onAdd }: PaletteRowProps) {
     <li
       draggable
       onDragStart={handleDragStart}
-      className="group flex cursor-grab items-center gap-3 rounded-xl border border-transparent py-1.5 pr-1 pl-2 transition-colors duration-150 hover:border-verdant-rule hover:bg-verdant-paper active:cursor-grabbing"
+      className="group flex cursor-grab items-center gap-3 rounded-xl border border-transparent py-1.5 pr-1 pl-2 transition-colors duration-150 hover:border-floor-step hover:bg-floor-step/50 active:cursor-grabbing"
     >
       <span
         aria-hidden="true"
-        className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-verdant-surface-accent font-mono text-sm text-verdant-moss"
+        className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-floor-bank/40 text-sm text-lichen"
       >
         {item.glyph}
       </span>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-semibold text-verdant-text-primary">{item.label}</div>
-        <div className="truncate text-xs text-verdant-text-muted">{item.description}</div>
+        <div className="truncate text-sm font-semibold text-lichen">{item.label}</div>
+        <div className="truncate text-sm text-lichen-soft">{item.description}</div>
       </div>
       <button
         type="button"
         onClick={() => onAdd(item.action)}
         aria-label={`Add ${item.label} step`}
-        className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-verdant-moss transition-colors duration-150 hover:bg-verdant-moss hover:text-white"
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-foxglove-pale transition-colors duration-150 hover:bg-foxglove hover:text-foxglove-ink"
       >
         <PlusIcon />
       </button>

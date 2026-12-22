@@ -60,7 +60,7 @@ function LabeledEdge({
         <EdgeLabelRenderer>
           <div
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
-            className="pointer-events-none absolute rounded-full border border-verdant-rule bg-verdant-surface px-2 py-0.5 font-mono text-[10px] tabular-nums text-verdant-text-primary shadow-organic"
+            className="pointer-events-none absolute rounded-full border border-floor-step bg-floor-wet px-2 py-0.5 text-sm tabular-nums text-lichen"
           >
             {data.label}
           </div>
@@ -218,7 +218,7 @@ export function SequenceCanvas({
     <section
       aria-label="Sequence canvas"
       className={`relative overflow-hidden rounded-2xl border transition-[box-shadow,border-color] duration-200 ${
-        isDragOver ? 'border-verdant-moss ring-2 ring-verdant-moss/30' : 'border-verdant-rule'
+        isDragOver ? 'border-lichen ring-2 ring-lichen/30' : 'border-floor-step'
       } ${className}`}
     >
       <ReactFlowProvider>
@@ -258,7 +258,7 @@ export function SequenceCanvas({
       </ReactFlowProvider>
       {isDragOver && (
         <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
-          <span className="rounded-full bg-verdant-pine px-3 py-1 font-mono text-[11px] text-verdant-glacial shadow-organic">
+          <span className="rounded-full bg-floor-bank px-3 py-1 text-sm text-lichen">
             Drop to add step
           </span>
         </div>

@@ -45,10 +45,8 @@ export function PalettePanel({ tokenIn, userPositions, onAddAction }: PalettePan
       </fieldset>
 
       <div className="flex items-center justify-between px-4 pt-4 pb-2">
-        <span className="fl-eyebrow">Actions</span>
-        <span className="font-mono text-[11px] tabular-nums text-verdant-text-muted">
-          {visible.length}
-        </span>
+        <span className="text-sm text-lichen-soft">Actions</span>
+        <span className="text-sm tabular-nums text-lichen-soft">{visible.length}</span>
       </div>
 
       {visible.length > 0 ? (
@@ -58,14 +56,13 @@ export function PalettePanel({ tokenIn, userPositions, onAddAction }: PalettePan
           ))}
         </ul>
       ) : (
-        <p className="px-4 py-8 text-center text-xs text-verdant-text-muted">
+        <p className="px-4 py-8 text-center text-sm text-lichen-soft">
           No valid actions available.
         </p>
       )}
 
-      <p className="border-t border-verdant-rule px-4 py-2.5 text-[11px] text-verdant-text-muted">
-        Press <span className="font-semibold text-verdant-text-primary">+</span> or drag a row onto
-        the canvas.
+      <p className="border-t border-floor-step px-4 py-2.5 text-sm text-lichen-soft">
+        Press <span className="font-semibold text-lichen">+</span> or drag a row onto the canvas.
       </p>
     </div>
   );

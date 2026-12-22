@@ -1,11 +1,4 @@
-/* ============================================================
-   FIELD LEDGER — the living execution spine
-   Growth metaphor for step progress, used by SequenceProgress.
-   The shared signatures (grain, .fl-serif, .fl-numeral,
-   .fl-double-rule, .fl-eyebrow) live app-wide in app/globals.css.
-   Colors resolve through theme() so tailwind.config.ts stays the
-   single source of truth.
-   ============================================================ */
+/* The stem that grows down the list of steps in SequenceProgress. */
 
 /* ---------- The execution spine ---------- */
 .spine {
@@ -20,7 +13,7 @@
   left: 15px;
   width: 2px;
   border-radius: 2px;
-  background-image: linear-gradient(theme("colors.verdant.rule.strong") 55%, transparent 0);
+  background-image: linear-gradient(theme("colors.lichen.soft") 55%, transparent 0);
   background-size: 2px 9px;
   background-repeat: repeat-y;
 }
@@ -35,9 +28,9 @@
   transform-origin: top;
   background: linear-gradient(
     180deg,
-    theme("colors.verdant.pine.DEFAULT"),
-    theme("colors.verdant.moss.DEFAULT") 72%,
-    theme("colors.verdant.glacial")
+    theme("colors.floor.step"),
+    theme("colors.moss.DEFAULT") 72%,
+    theme("colors.moss.DEFAULT")
   );
 }
 
@@ -56,23 +49,22 @@
   width: 14px;
   height: 14px;
   border-radius: 999px;
-  background: theme("colors.verdant.paper.DEFAULT");
-  border: 2px solid theme("colors.verdant.rule.strong");
-  /* paper ring masks the stem passing behind the marker */
-  box-shadow: 0 0 0 5px theme("colors.verdant.paper.DEFAULT");
+  background: theme("colors.floor.fern");
+  border: 2px solid theme("colors.lichen.soft");
+  /* ring of floor masks the stem passing behind the marker */
+  box-shadow: 0 0 0 5px theme("colors.floor.fern");
 }
 .nodeConfirmed .nodeDot {
-  background: theme("colors.verdant.moss.DEFAULT");
-  border-color: theme("colors.verdant.pine.DEFAULT");
+  background: theme("colors.moss.DEFAULT");
+  border-color: theme("colors.floor.step");
 }
 .nodeActive .nodeDot {
-  background: theme("colors.white");
-  border-color: theme("colors.verdant.moss.DEFAULT");
+  background: theme("colors.lichen.DEFAULT");
+  border-color: theme("colors.moss.DEFAULT");
 }
 .nodeFailed .nodeDot {
-  background: theme("colors.verdant.loss.bright");
-  /* loss.bright darkened for the ring; deliberately not a token */
-  border-color: #9f3b3b;
+  background: theme("colors.rowan.DEFAULT");
+  border-color: theme("colors.rowan.pale");
 }
 
 /* budding glow on the active node */
@@ -82,7 +74,7 @@
   z-index: 1;
   inset: -3px;
   border-radius: 999px;
-  background: radial-gradient(circle, theme("colors.verdant.glacial / 60%"), transparent 68%);
+  background: radial-gradient(circle, theme("colors.moss.DEFAULT / 60%"), transparent 68%);
   animation: budPulse 2.6s ease-in-out infinite;
 }
 .nodeBud {
@@ -91,7 +83,7 @@
   width: 6px;
   height: 6px;
   border-radius: 999px;
-  background: theme("colors.verdant.moss.DEFAULT");
+  background: theme("colors.moss.DEFAULT");
   animation: budCore 2.6s ease-in-out infinite;
 }
 

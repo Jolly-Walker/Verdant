@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
-import { AppHeader } from '@/components/layout/AppHeader';
+import { Page } from '@/components/layout/Page';
 import { PositionsProvider } from '@/components/positions/PositionsProvider';
 import { TemplateParamsForm } from '@/components/sequence/TemplateParamsForm';
 import { TemplateSelector } from '@/components/sequence/TemplateSelector';
@@ -71,15 +71,17 @@ function SequenceTemplatePicker() {
       />
 
       {selectedTemplate === 'exitPendle' && !values.ptAddress ? (
-        <div className="mx-auto mt-8 max-w-xl rounded-xl border border-verdant-loss/25 bg-verdant-loss/10 p-8 text-center">
-          <p className="font-semibold text-verdant-loss">
+        <div className="mx-auto mt-8 max-w-xl rounded-xl border border-rowan-pale/60 bg-rowan/40 p-8 text-center">
+          <p className="font-semibold text-rowan-pale">
             Please use the Exit button from your Pendle position.
           </p>
         </div>
       ) : (
         selectedTemplate && (
-          <div className="mx-auto mt-8 max-w-xl rounded-xl border border-verdant-rule bg-verdant-surface p-8 shadow-organic">
-            <h2 className="fl-serif mb-6 text-xl text-verdant-pine">Configure Parameters</h2>
+          <div className="mx-auto mt-8 max-w-xl rounded-xl border border-floor-step bg-floor-wet p-8">
+            <h2 className="font-display font-bold mb-6 text-xl text-lichen">
+              Configure Parameters
+            </h2>
 
             <TemplateParamsForm
               templateId={selectedTemplate}
@@ -112,27 +114,16 @@ function SequenceTemplatePicker() {
 
 export default function SequencePage() {
   return (
-    <div className="min-h-screen text-verdant-text-primary">
-      <AppHeader />
+    <Page>
+      <h1 className="mb-8 mt-4 font-display text-4xl font-black md:text-5xl">Choose a sequence</h1>
 
-      <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
-        {/* ---------- Ledger masthead ---------- */}
-        <header className="mb-8">
-          <p className="fl-eyebrow">Transaction sequence</p>
-          <h1 className="fl-serif mt-2 text-3xl text-verdant-pine md:text-4xl">
-            Choose a sequence
-          </h1>
-          <hr className="fl-double-rule mt-6" />
-        </header>
-
-        {/* useSearchParams() needs a Suspense boundary or the whole route
+      {/* useSearchParams() needs a Suspense boundary or the whole route
             deopts to client-side rendering and `next build` fails. */}
-        <Suspense fallback={null}>
-          <PositionsProvider>
-            <SequenceTemplatePicker />
-          </PositionsProvider>
-        </Suspense>
-      </main>
-    </div>
+      <Suspense fallback={null}>
+        <PositionsProvider>
+          <SequenceTemplatePicker />
+        </PositionsProvider>
+      </Suspense>
+    </Page>
   );
 }

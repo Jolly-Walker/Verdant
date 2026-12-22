@@ -72,21 +72,18 @@ export function SwapCard({
       <button
         type="button"
         onClick={onFocus}
-        className="w-56 min-h-48 text-left bg-verdant-paper border border-verdant-rule rounded-xl p-4 cursor-pointer hover:border-verdant-moss transition-all flex flex-col justify-between"
+        className="w-56 min-h-48 text-left bg-floor-bank/40 border border-floor-step rounded-xl p-4 cursor-pointer hover:border-lichen transition-all flex flex-col justify-between"
       >
         <div>
-          <div className="fl-eyebrow mb-2">SWAP</div>
-          <div className="font-semibold text-verdant-text-primary text-sm leading-snug">
+          <div className="text-sm text-lichen-soft mb-2">Swap</div>
+          <div className="font-semibold text-lichen text-sm leading-snug">
             {tokenIn.token} → {selectedToToken}
           </div>
-          <div className="text-xs text-verdant-text-muted mt-1 font-mono">
-            1inch ·{' '}
-            <span className="font-semibold text-verdant-text-primary">
-              {formatUsd(actualFeeUsd)} fee
-            </span>
+          <div className="text-sm text-lichen-soft mt-1">
+            1inch · <span className="font-semibold text-lichen">{formatUsd(actualFeeUsd)} fee</span>
           </div>
         </div>
-        <div className="mt-4 pt-2 border-t border-verdant-rule font-mono text-xs text-verdant-text-muted">
+        <div className="mt-4 pt-2 border-t border-floor-step text-sm text-lichen-soft">
           Rate: 1 {selectedToToken} = {formatUsd(toPrice)}
         </div>
       </button>
@@ -96,16 +93,13 @@ export function SwapCard({
   return (
     <div className="flex h-full w-full flex-col">
       <div>
-        <div className="text-xs text-verdant-text-muted mb-2">
-          From: <span className="font-semibold text-verdant-text-primary">{tokenIn.token}</span>
+        <div className="text-sm text-lichen-soft mb-2">
+          From: <span className="font-semibold text-lichen">{tokenIn.token}</span>
         </div>
 
         {/* To token selector */}
         <div className="mb-2">
-          <label
-            htmlFor={toTokenSelectId}
-            className="field-label text-[9px] uppercase tracking-wider"
-          >
+          <label htmlFor={toTokenSelectId} className="field-label text-sm">
             To Token
           </label>
           <select
@@ -123,20 +117,20 @@ export function SwapCard({
         </div>
 
         {/* Route info */}
-        <div className="text-[10px] text-verdant-text-muted space-y-1 mt-3 pt-2 border-t border-verdant-rule/60">
+        <div className="text-sm text-lichen-soft space-y-1 mt-3 pt-2 border-t border-floor-step/60">
           <div className="flex justify-between">
             <span>Routing:</span>
-            <span className="font-medium text-verdant-text-primary">1inch</span>
+            <span className="font-medium text-lichen">1inch</span>
           </div>
           <div className="flex justify-between">
             <span>Est. Fee:</span>
-            <span className="font-mono text-verdant-text-primary">{formatUsd(feeUsd)} (0.04%)</span>
+            <span className="text-lichen">{formatUsd(feeUsd)} (0.04%)</span>
           </div>
           <div className="flex justify-between">
             <span>Est. Price:</span>
-            <span className="font-mono text-verdant-text-primary">{formatUsd(toPrice)}</span>
+            <span className="text-lichen">{formatUsd(toPrice)}</span>
           </div>
-          <div className="flex justify-between mt-1 font-mono text-[9px] text-verdant-profit">
+          <div className="flex justify-between mt-1 text-sm text-lichen">
             <span>Receive:</span>
             <span>
               ~{formatToken(outputAmount)} {toToken}

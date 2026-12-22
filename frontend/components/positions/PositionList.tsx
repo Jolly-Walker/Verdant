@@ -124,8 +124,8 @@ export function PositionList({
       .join(', ');
 
     return (
-      <div className="flex flex-col items-center justify-center py-16 bg-verdant-surface border border-verdant-rule border-dashed rounded-xl shadow-organic">
-        <div className="h-12 w-12 rounded-full bg-verdant-surface-accent flex items-center justify-center mb-4">
+      <div className="flex flex-col items-center justify-center py-16 bg-floor-wet border border-floor-step border-dashed rounded-xl">
+        <div className="h-12 w-12 rounded-full bg-floor-bank/40 flex items-center justify-center mb-4">
           <svg
             aria-hidden="true"
             width="24"
@@ -136,7 +136,7 @@ export function PositionList({
             strokeWidth="2"
             strokeLinecap="round"
             strokeLinejoin="round"
-            className="text-verdant-text-muted"
+            className="text-lichen-soft"
           >
             <circle cx="12" cy="12" r="10"></circle>
             <path d="M16 16s-1.5-2-4-2-4 2-4 2"></path>
@@ -144,8 +144,8 @@ export function PositionList({
             <line x1="15" y1="9" x2="15.01" y2="9"></line>
           </svg>
         </div>
-        <h3 className="text-verdant-text-primary font-medium text-lg mb-1">No active positions</h3>
-        <p className="text-verdant-text-muted text-sm max-w-sm text-center">
+        <h3 className="text-lichen font-medium text-lg mb-1">No active positions</h3>
+        <p className="text-lichen-soft text-sm max-w-sm text-center">
           You don&apos;t have any positions on supported protocols across{' '}
           {supportedChains || 'supported chains'}.
         </p>
@@ -154,9 +154,9 @@ export function PositionList({
   }
 
   const getHealthFactorColor = (hf: number) => {
-    if (hf < 1.5) return 'text-verdant-loss';
-    if (hf < 2.0) return 'text-verdant-caution';
-    return 'text-verdant-profit';
+    if (hf < 1.5) return 'text-primrose';
+    if (hf < 2.0) return 'text-primrose';
+    return 'text-lichen';
   };
 
   return (
@@ -167,10 +167,10 @@ export function PositionList({
         {positionsByChain.map((group) => (
           <section key={group.chainId}>
             <div className="flex items-center gap-3 mb-6">
-              <h2 className="fl-serif text-xl text-verdant-pine">{group.displayName}</h2>
+              <h2 className="font-display font-bold text-xl text-lichen">{group.displayName}</h2>
               {group.family === 'solana' && <Badge>Solana</Badge>}
-              <div className="h-px flex-1 bg-verdant-rule"></div>
-              <p className="text-xs text-verdant-text-muted font-mono uppercase">
+              <div className="h-px flex-1 bg-floor-step"></div>
+              <p className="text-sm text-lichen-soft">
                 {group.totalPositionsCount}{' '}
                 {group.totalPositionsCount === 1 ? 'position' : 'positions'}
               </p>
@@ -179,15 +179,15 @@ export function PositionList({
             {group.protocolGroups.map((protoGroup) => (
               <div
                 key={protoGroup.protocolId}
-                className="bg-verdant-surface border border-verdant-rule rounded-xl shadow-organic overflow-hidden mb-6 last:mb-0"
+                className="bg-floor-wet border border-floor-step rounded-xl overflow-hidden mb-6 last:mb-0"
               >
                 {/* Sub-header */}
-                <div className="bg-verdant-canvas border-b border-verdant-rule/40 px-4 sm:px-5 py-3.5 flex items-center justify-between flex-wrap gap-4">
+                <div className="bg-floor-bank/40 border-b border-floor-step/40 px-4 sm:px-5 py-3.5 flex items-center justify-between flex-wrap gap-4">
                   <div className="flex items-center gap-3">
-                    <span className="font-semibold text-verdant-text-primary text-sm tracking-wide">
+                    <span className="font-semibold text-lichen text-sm">
                       {protoGroup.displayName}
                     </span>
-                    <span className="text-[10px] bg-verdant-surface-accent text-verdant-moss font-semibold px-2 py-0.5 rounded font-mono">
+                    <span className="text-sm bg-floor-bank/40 text-lichen font-semibold px-2 py-0.5 rounded">
                       {protoGroup.positions.length}{' '}
                       {protoGroup.positions.length === 1 ? 'asset' : 'assets'}
                     </span>
@@ -197,9 +197,9 @@ export function PositionList({
                     {/* Health Factor if exists */}
                     {protoGroup.healthFactor !== undefined && (
                       <div className="flex items-center gap-1.5">
-                        <span className="text-xs text-verdant-text-muted">Health Factor:</span>
+                        <span className="text-sm text-lichen-soft">Health Factor:</span>
                         <span
-                          className={`font-mono text-xs font-bold ${getHealthFactorColor(protoGroup.healthFactor)}`}
+                          className={`text-sm font-bold ${getHealthFactorColor(protoGroup.healthFactor)}`}
                         >
                           {protoGroup.healthFactor.toFixed(2)}
                         </span>
@@ -208,9 +208,9 @@ export function PositionList({
 
                     {/* Net Value */}
                     <div className="flex items-center gap-2">
-                      <span className="text-xs text-verdant-text-muted">Net Value:</span>
+                      <span className="text-sm text-lichen-soft">Net Value:</span>
                       <span
-                        className={`font-mono text-sm font-bold ${protoGroup.netValueUsd < 0 ? 'text-verdant-loss' : 'text-verdant-text-primary'}`}
+                        className={`text-sm font-bold ${protoGroup.netValueUsd < 0 ? 'text-primrose' : 'text-lichen'}`}
                       >
                         {protoGroup.netValueUsd < 0 ? '-' : ''}
                         {formatUsd(Math.abs(protoGroup.netValueUsd))}
@@ -220,24 +220,22 @@ export function PositionList({
                 </div>
 
                 {isDesktop ? (
-                  /* Desktop: ledger table */
+                  /* Desktop: table */
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse">
                       <thead>
-                        <tr className="border-b border-verdant-rule/40 bg-verdant-canvas/30">
-                          <th className="px-5 py-3 text-xs font-bold text-verdant-text-muted uppercase tracking-wider">
-                            Asset
-                          </th>
-                          <th className="px-5 py-3 text-xs font-bold text-verdant-text-muted uppercase tracking-wider text-right">
+                        <tr className="border-b border-floor-step/40 bg-floor-bank/20">
+                          <th className="px-5 py-3 text-sm font-bold text-lichen-soft">Asset</th>
+                          <th className="px-5 py-3 text-sm font-bold text-lichen-soft text-right">
                             Price
                           </th>
-                          <th className="px-5 py-3 text-xs font-bold text-verdant-text-muted uppercase tracking-wider text-right">
+                          <th className="px-5 py-3 text-sm font-bold text-lichen-soft text-right">
                             Balance
                           </th>
-                          <th className="px-5 py-3 text-xs font-bold text-verdant-text-muted uppercase tracking-wider text-right">
+                          <th className="px-5 py-3 text-sm font-bold text-lichen-soft text-right">
                             APY
                           </th>
-                          <th className="px-5 py-3 text-xs font-bold text-verdant-text-muted uppercase tracking-wider text-right">
+                          <th className="px-5 py-3 text-sm font-bold text-lichen-soft text-right">
                             Action
                           </th>
                         </tr>
@@ -276,8 +274,8 @@ export function PositionList({
         ))}
 
         {positionsByChain.length === 0 && (
-          <div className="py-12 text-center border border-verdant-rule rounded-xl bg-verdant-surface-accent">
-            <p className="text-verdant-text-muted">No positions match the selected filter.</p>
+          <div className="py-12 text-center border border-floor-step rounded-xl bg-floor-bank/40">
+            <p className="text-lichen-soft">No positions match the selected filter.</p>
           </div>
         )}
       </div>

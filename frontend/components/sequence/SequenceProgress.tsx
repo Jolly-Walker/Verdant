@@ -3,7 +3,7 @@
 import { motion, useReducedMotion } from 'framer-motion';
 import { getChainDisplayName } from '@/lib/utils/chains';
 import type { SequencePlan, SequenceStep, StepStatus } from '@/types/sequencer';
-import fl from './fieldLedger.module.css';
+import fl from './progress.module.css';
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 
@@ -17,10 +17,10 @@ function nodeKind(status: StepStatus, isActive: boolean): NodeKind {
 }
 
 const PILL: Record<NodeKind, { label: string; cls: string }> = {
-  confirmed: { label: 'Confirmed', cls: 'text-verdant-profit bg-verdant-profit/10' },
-  failed: { label: 'Failed', cls: 'text-verdant-loss bg-verdant-loss/10' },
-  active: { label: 'Active', cls: 'text-verdant-moss bg-verdant-moss/10' },
-  pending: { label: 'Queued', cls: 'text-verdant-text-muted bg-verdant-rule/50' },
+  confirmed: { label: 'Confirmed', cls: 'text-lichen bg-floor-step/50' },
+  failed: { label: 'Failed', cls: 'text-rowan-pale bg-rowan/40' },
+  active: { label: 'Active', cls: 'text-lichen bg-floor-step/50' },
+  pending: { label: 'Queued', cls: 'text-lichen-soft bg-floor-step/50' },
 };
 
 const NODE_CLS: Record<NodeKind, string> = {
@@ -39,7 +39,7 @@ function activeLabel(status: StepStatus): string {
 }
 
 /**
- * The execution spine — the Field Ledger signature. A living vertical stem
+ * The execution spine: a living vertical stem
  * threads the steps: completed steps are "grown" (solid green), the active
  * step is a budding node, pending steps are dormant rings on a dashed stem.
  */
@@ -106,8 +106,8 @@ export function SequenceProgress({
               </span>
 
               <span
-                className={`fl-numeral w-7 shrink-0 pt-0.5 text-2xl ${
-                  kind === 'pending' ? 'text-verdant-rule-strong' : 'text-verdant-pine'
+                className={`font-display font-black tabular-nums w-7 shrink-0 pt-0.5 text-2xl ${
+                  kind === 'pending' ? 'text-lichen-soft' : 'text-lichen'
                 }`}
                 aria-hidden
               >
@@ -117,21 +117,19 @@ export function SequenceProgress({
               <div className="min-w-0 flex-1 pt-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <h3
-                    className={`fl-serif text-[15px] ${
-                      kind === 'pending' ? 'text-verdant-text-muted' : 'text-verdant-text-primary'
+                    className={`font-display font-bold text-[15px] ${
+                      kind === 'pending' ? 'text-lichen-soft' : 'text-lichen'
                     }`}
                   >
                     {step.label}
                   </h3>
                   <span
-                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide ${pill.cls}`}
+                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-sm font-semibold ${pill.cls}`}
                   >
                     {pill.label}
                   </span>
                 </div>
-                <p className="mt-1 font-mono text-[10px] uppercase tracking-wide text-verdant-text-muted">
-                  {getChainDisplayName(step.chain)}
-                </p>
+                <p className="mt-1 text-sm text-lichen-soft">{getChainDisplayName(step.chain)}</p>
               </div>
             </motion.li>
           );

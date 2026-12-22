@@ -28,22 +28,20 @@ export function SummaryBar({ steps, onCancel, onExecute, isExecuting = false }: 
         {isComplete && delta.input && delta.output ? (
           <div className="flex-1">
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="font-mono text-verdant-text-primary">
+              <span className="text-lichen">
                 -{formatToken(delta.input.amount)} {delta.input.token} (
                 {getChainDisplayName(delta.input.chain)})
               </span>
-              <span className="text-verdant-text-muted">→</span>
-              <span className="font-mono font-bold text-verdant-profit">
+              <span className="text-lichen-soft">→</span>
+              <span className="font-bold text-lichen">
                 +{formatToken(delta.output.amount)} {delta.output.token} (
                 {getChainDisplayName(delta.output.chain)})
               </span>
             </div>
 
-            <div className="text-xs text-verdant-text-muted mt-1">
+            <div className="text-sm text-lichen-soft mt-1">
               Est. fees:{' '}
-              <span className="font-mono font-semibold text-verdant-text-primary">
-                {formatUsd(totalFeeWithGas)}
-              </span>{' '}
+              <span className="font-semibold text-lichen">{formatUsd(totalFeeWithGas)}</span>{' '}
               <span className="font-sans">
                 ({delta.feeBreakdown.map((f) => `${f.label} ${formatUsd(f.feeUsd)}`).join(' · ')}
                 {delta.feeBreakdown.length > 0 ? ' · ' : ''}
@@ -52,15 +50,15 @@ export function SummaryBar({ steps, onCancel, onExecute, isExecuting = false }: 
             </div>
           </div>
         ) : (
-          <div className="text-sm text-verdant-text-muted italic py-1">
+          <div className="text-sm text-lichen-soft italic py-1">
             Complete your sequence to see the full summary.
           </div>
         )}
       </div>
 
       {/* 2. Action buttons */}
-      <div className="flex items-center justify-between gap-3 border-t border-verdant-rule/60 pt-3">
-        <button type="button" onClick={onCancel} disabled={isExecuting} className="btn btn-ghost">
+      <div className="flex items-center justify-between gap-3 border-t border-floor-step/60 pt-3">
+        <button type="button" onClick={onCancel} disabled={isExecuting} className="btn btn-quiet">
           Cancel
         </button>
 
@@ -74,7 +72,7 @@ export function SummaryBar({ steps, onCancel, onExecute, isExecuting = false }: 
             <>
               <svg
                 aria-hidden="true"
-                className="animate-spin h-4 w-4 text-white"
+                className="animate-spin h-4 w-4 text-foxglove-ink"
                 fill="none"
                 viewBox="0 0 24 24"
               >

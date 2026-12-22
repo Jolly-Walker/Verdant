@@ -43,21 +43,21 @@ export function RepayCard({
       <button
         type="button"
         onClick={onFocus}
-        className="w-56 min-h-48 text-left bg-verdant-paper border border-verdant-rule rounded-xl p-4 cursor-pointer hover:border-verdant-moss transition-all flex flex-col justify-between"
+        className="w-56 min-h-48 text-left bg-floor-bank/40 border border-floor-step rounded-xl p-4 cursor-pointer hover:border-lichen transition-all flex flex-col justify-between"
       >
         <div>
-          <div className="fl-eyebrow mb-2">REPAY</div>
-          <div className="font-semibold text-verdant-text-primary text-sm leading-snug">
+          <div className="text-sm text-lichen-soft mb-2">Repay</div>
+          <div className="font-semibold text-lichen text-sm leading-snug">
             {getProtocolDisplayName(selectedPosition.protocol)} — {selectedPosition.asset} Debt
           </div>
-          <div className="text-xs text-verdant-text-muted mt-1">
+          <div className="text-sm text-lichen-soft mt-1">
             {getChainDisplayName(selectedPosition.chain)} ·{' '}
-            <span className="font-mono text-verdant-loss font-semibold">
+            <span className="text-primrose font-semibold">
               {formatPercent(selectedPosition.currentApy || selectedPosition.borrowApy || 0)} APY
             </span>
           </div>
         </div>
-        <div className="mt-4 pt-2 border-t border-verdant-rule font-mono text-xs text-verdant-loss font-semibold">
+        <div className="mt-4 pt-2 border-t border-floor-step text-sm text-primrose font-semibold">
           {formatUsd(selectedPosition.amountUsd)} owed
         </div>
       </button>
@@ -75,22 +75,20 @@ export function RepayCard({
                 type="button"
                 key={pos.id}
                 onClick={() => handleRowClick(pos)}
-                className={`w-full text-left p-2 rounded text-xs cursor-pointer border transition-colors ${
+                className={`w-full text-left p-2 rounded text-sm cursor-pointer border transition-colors ${
                   isSel
-                    ? 'bg-verdant-moss/10 border-verdant-moss border-l-2'
-                    : 'border-verdant-rule hover:bg-verdant-paper'
+                    ? 'bg-floor-step/50 border-lichen border-l-2'
+                    : 'border-floor-step hover:bg-floor-step/50'
                 }`}
               >
-                <div className="font-medium text-verdant-text-primary leading-snug">
+                <div className="font-medium text-lichen leading-snug">
                   {getProtocolDisplayName(pos.protocol)} — {pos.asset} Debt
                 </div>
-                <div className="flex items-center justify-between mt-1 text-[10px]">
-                  <span className="text-verdant-text-muted">{getChainDisplayName(pos.chain)}</span>
-                  <span className="font-mono font-semibold text-verdant-loss">
-                    {formatUsd(pos.amountUsd)}
-                  </span>
+                <div className="flex items-center justify-between mt-1 text-sm">
+                  <span className="text-lichen-soft">{getChainDisplayName(pos.chain)}</span>
+                  <span className="font-semibold text-primrose">{formatUsd(pos.amountUsd)}</span>
                 </div>
-                <div className="text-[9px] text-verdant-text-muted mt-0.5">
+                <div className="text-sm text-lichen-soft mt-0.5">
                   {formatPercent(pos.currentApy || pos.borrowApy || 0)} borrow APY
                 </div>
               </button>
@@ -98,7 +96,7 @@ export function RepayCard({
           })}
 
           {matchingBorrows.length === 0 && (
-            <div className="text-xs text-verdant-text-muted text-center py-6">
+            <div className="text-sm text-lichen-soft text-center py-6">
               No matching debt positions on {getChainDisplayName(tokenIn.chain)}.
             </div>
           )}

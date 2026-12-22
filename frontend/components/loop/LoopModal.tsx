@@ -156,7 +156,7 @@ export function LoopModal({ isOpen, onClose, position, collateralPosition }: Loo
 
   const footer = (
     <div className="flex items-center justify-end gap-3">
-      <button type="button" onClick={onClose} disabled={isExecuting} className="btn btn-ghost">
+      <button type="button" onClick={onClose} disabled={isExecuting} className="btn btn-quiet">
         Cancel
       </button>
       <button
@@ -174,7 +174,7 @@ export function LoopModal({ isOpen, onClose, position, collateralPosition }: Loo
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      eyebrow="De-leverage"
+      subtitle="De-leverage"
       title="Unwind borrow position"
       size="md"
       footer={footer}
@@ -182,13 +182,11 @@ export function LoopModal({ isOpen, onClose, position, collateralPosition }: Loo
       <div className="space-y-5">
         {/* Position — straight from the position payload */}
         <section>
-          <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-verdant-text-muted">
-            Position
-          </h3>
-          <div className="space-y-2 rounded-xl border border-verdant-rule bg-verdant-paper p-4 text-sm">
+          <h3 className="mb-2 text-sm font-bold text-lichen-soft">Position</h3>
+          <div className="space-y-2 rounded-xl border border-floor-step bg-floor-bank/40 p-4 text-sm">
             <div className="flex items-center justify-between gap-3">
-              <span className="text-verdant-text-muted">Debt</span>
-              <span className="font-mono font-semibold text-verdant-loss">
+              <span className="text-lichen-soft">Debt</span>
+              <span className="font-semibold text-primrose">
                 {formatToken(position.amount)} {position.asset} (
                 {formatPercent(position.borrowApy ?? position.currentApy)} APY)
               </span>
@@ -196,8 +194,8 @@ export function LoopModal({ isOpen, onClose, position, collateralPosition }: Loo
 
             {collateralPosition && (
               <div className="flex items-center justify-between gap-3">
-                <span className="text-verdant-text-muted">Collateral</span>
-                <span className="font-mono font-medium text-verdant-text-primary">
+                <span className="text-lichen-soft">Collateral</span>
+                <span className="font-medium text-lichen">
                   {formatToken(collateralPosition.amount)} {collateralPosition.asset} (
                   {formatUsd(collateralPosition.amountUsd)})
                 </span>
@@ -205,13 +203,13 @@ export function LoopModal({ isOpen, onClose, position, collateralPosition }: Loo
             )}
 
             <div className="flex items-center justify-between gap-3">
-              <span className="text-verdant-text-muted">Market</span>
-              <span className="font-medium text-verdant-text-primary">{marketLabel}</span>
+              <span className="text-lichen-soft">Market</span>
+              <span className="font-medium text-lichen">{marketLabel}</span>
             </div>
 
             {typeof healthFactor === 'number' && (
-              <div className="flex items-center justify-between gap-3 border-t border-verdant-rule/60 pt-2">
-                <span className="text-verdant-text-muted">Health Factor</span>
+              <div className="flex items-center justify-between gap-3 border-t border-floor-step/60 pt-2">
+                <span className="text-lichen-soft">Health Factor</span>
                 <HealthFactor value={healthFactor} showLabel={false} />
               </div>
             )}
@@ -220,12 +218,10 @@ export function LoopModal({ isOpen, onClose, position, collateralPosition }: Loo
 
         {/* Unwind settings */}
         <section>
-          <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-verdant-text-muted">
-            Unwind settings
-          </h3>
+          <h3 className="mb-2 text-sm font-bold text-lichen-soft">Unwind settings</h3>
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-3">
-              <label htmlFor="loop-cycles" className="text-sm text-verdant-text-primary">
+              <label htmlFor="loop-cycles" className="text-sm text-lichen">
                 Repay / withdraw cycles
               </label>
               <select
@@ -233,7 +229,7 @@ export function LoopModal({ isOpen, onClose, position, collateralPosition }: Loo
                 value={effectiveCycles}
                 onChange={(e) => setCycles(parseInt(e.target.value, 10))}
                 disabled={blockedReason !== null}
-                className="rounded-lg border border-verdant-rule bg-verdant-surface px-3 py-1.5 font-mono text-xs text-verdant-text-primary focus:border-verdant-moss focus:outline-none disabled:opacity-50"
+                className="rounded-lg border border-floor-step bg-floor-wet px-3 py-1.5 text-sm text-lichen focus:border-lichen focus:outline-none disabled:opacity-50"
               >
                 {cycleOptions.map((c) => (
                   <option key={c} value={c}>
@@ -243,7 +239,7 @@ export function LoopModal({ isOpen, onClose, position, collateralPosition }: Loo
               </select>
             </div>
             {liquidationThreshold !== null && (
-              <p className="text-xs text-verdant-text-muted">
+              <p className="text-sm text-lichen-soft">
                 {minCycles === 1
                   ? `One cycle already clears this position without the health factor dropping below ${SAFE_TARGET_HF}.`
                   : `At least ${minCycles} cycles are needed to keep the health factor above ${SAFE_TARGET_HF} at every step, so lower counts are not offered.`}
@@ -254,18 +250,16 @@ export function LoopModal({ isOpen, onClose, position, collateralPosition }: Loo
 
         {/* After unwind — equity released, derived from the two positions */}
         {collateralPosition && (
-          <section className="space-y-2 rounded-xl border border-verdant-moss/20 bg-verdant-surface-accent p-4 text-sm">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-verdant-moss">
-              After unwind
-            </h3>
+          <section className="space-y-2 rounded-xl border border-lichen/20 bg-floor-bank/40 p-4 text-sm">
+            <h3 className="text-sm font-bold text-lichen">After unwind</h3>
             <div className="flex items-center justify-between gap-3">
-              <span className="text-verdant-text-muted">Freed collateral</span>
-              <span className="font-mono font-semibold text-verdant-profit">
+              <span className="text-lichen-soft">Freed collateral</span>
+              <span className="font-semibold text-lichen">
                 ~{formatToken(freedCollateralAmount)} {collateralPosition.asset} (~
                 {formatUsd(freedCollateralUsd)})
               </span>
             </div>
-            <p className="text-xs leading-relaxed text-verdant-text-muted">
+            <p className="text-sm leading-relaxed text-lichen-soft">
               The sequence repays the full {formatToken(position.amount)} {position.asset} debt in
               equal shares across {effectiveCycles} {effectiveCycles === 1 ? 'cycle' : 'cycles'} and
               withdraws the collateral behind it, so what is left over is the position&apos;s equity
@@ -274,7 +268,7 @@ export function LoopModal({ isOpen, onClose, position, collateralPosition }: Loo
           </section>
         )}
 
-        <p className="text-xs leading-relaxed text-verdant-text-muted">
+        <p className="text-sm leading-relaxed text-lichen-soft">
           Every step is simulated and itemized — gas, bridge, and yield impact — on the next screen,
           before you sign anything.
         </p>

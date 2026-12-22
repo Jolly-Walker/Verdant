@@ -40,18 +40,16 @@ export function WithdrawCard({
       <button
         type="button"
         onClick={onFocus}
-        className="w-56 min-h-48 text-left bg-verdant-paper border border-verdant-rule rounded-xl p-4 cursor-pointer hover:border-verdant-moss transition-all flex flex-col justify-between"
+        className="w-56 min-h-48 text-left bg-floor-bank/40 border border-floor-step rounded-xl p-4 cursor-pointer hover:border-lichen transition-all flex flex-col justify-between"
       >
         <div>
-          <div className="fl-eyebrow mb-2">WITHDRAW</div>
-          <div className="font-semibold text-verdant-text-primary text-sm leading-snug">
+          <div className="text-sm text-lichen-soft mb-2">Withdraw</div>
+          <div className="font-semibold text-lichen text-sm leading-snug">
             {protocolLabel} {tokenIn.token}
           </div>
-          <div className="text-xs text-verdant-text-muted mt-1 font-mono">
-            {getChainDisplayName(tokenIn.chain)}
-          </div>
+          <div className="text-sm text-lichen-soft mt-1">{getChainDisplayName(tokenIn.chain)}</div>
         </div>
-        <div className="mt-4 pt-2 border-t border-verdant-rule font-mono text-xs text-verdant-text-primary font-bold">
+        <div className="mt-4 pt-2 border-t border-floor-step text-sm text-lichen font-bold">
           {formatUsd(tokenIn.amountUsd)} → {formatToken(tokenIn.amount)} {tokenIn.token}
         </div>
       </button>
@@ -61,29 +59,23 @@ export function WithdrawCard({
   return (
     <div className="flex h-full w-full flex-col">
       <div>
-        <div className="text-xs text-verdant-text-primary mb-2">
-          Confirm exit from supply position:
-        </div>
+        <div className="text-sm text-lichen mb-2">Confirm exit from supply position:</div>
 
-        <div className="space-y-1 text-[11px] text-verdant-text-muted mt-2">
+        <div className="space-y-1 text-sm text-lichen-soft mt-2">
           <div>
-            Protocol: <span className="font-medium text-verdant-text-primary">{protocolLabel}</span>
+            Protocol: <span className="font-medium text-lichen">{protocolLabel}</span>
           </div>
           <div>
             Chain:{' '}
-            <span className="font-medium text-verdant-text-primary">
-              {getChainDisplayName(tokenIn.chain)}
-            </span>
+            <span className="font-medium text-lichen">{getChainDisplayName(tokenIn.chain)}</span>
           </div>
           <div>
-            Asset: <span className="font-medium text-verdant-text-primary">{tokenIn.token}</span>
+            Asset: <span className="font-medium text-lichen">{tokenIn.token}</span>
           </div>
-          <div className="pt-2 font-mono font-bold text-verdant-text-primary text-xs">
+          <div className="pt-2 font-bold text-lichen text-sm">
             {formatToken(tokenIn.amount)} {tokenIn.token}
           </div>
-          <div className="font-mono text-[10px] text-verdant-text-muted">
-            ({formatUsd(tokenIn.amountUsd)})
-          </div>
+          <div className="text-sm text-lichen-soft">({formatUsd(tokenIn.amountUsd)})</div>
         </div>
       </div>
 

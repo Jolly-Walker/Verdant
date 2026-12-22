@@ -61,34 +61,24 @@ export function SequencePlanView({
   const currentCard = stepCards.find((s) => s.isCurrent)?.card;
   const otherCards = stepCards.filter((s) => !s.isCurrent).map((s) => s.card);
 
-  const sectionHeading =
-    'mb-4 text-[11px] font-semibold uppercase tracking-[0.2em] text-verdant-text-muted';
+  const sectionHeading = 'mb-4 text-sm font-semibold text-lichen-soft';
 
   return (
-    <main className="mx-auto max-w-[1180px] px-4 py-6 sm:px-6 lg:py-10">
+    <div className="pt-4">
       {/* ---------- Masthead ---------- */}
       <header>
-        <p className="fl-eyebrow">Transaction sequence</p>
-        <h1 className="fl-serif mt-2 text-balance text-2xl leading-tight text-verdant-pine sm:text-3xl lg:text-4xl">
+        <h1 className="font-display font-black text-3xl leading-tight sm:text-4xl lg:text-5xl">
           {plan.description}
         </h1>
 
         <dl className="mt-5 grid grid-cols-2 gap-x-9 gap-y-3 sm:flex sm:flex-wrap sm:items-end">
           {meta.map((m) => (
             <div key={m.label}>
-              <dt className="text-[11px] font-semibold uppercase tracking-widest text-verdant-text-muted">
-                {m.label}
-              </dt>
-              <dd
-                className={`mt-1 text-[15px] text-verdant-text-primary ${m.mono ? 'font-mono' : ''}`}
-              >
-                {m.value}
-              </dd>
+              <dt className="text-sm font-semibold text-lichen-soft">{m.label}</dt>
+              <dd className="mt-1 text-[15px] text-lichen">{m.value}</dd>
             </div>
           ))}
         </dl>
-
-        <hr className="fl-double-rule mt-6" />
       </header>
 
       {/* ---------- Body: spine rail + active column ----------
@@ -104,11 +94,11 @@ export function SequencePlanView({
           )}
 
           {hasExpiredQuotes && (
-            <div className="flex flex-col gap-3 rounded-xl border border-verdant-loss/30 bg-verdant-loss/10 p-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-sm text-verdant-loss">
+            <div className="flex flex-col gap-3 rounded-xl border border-rowan-pale/60 bg-rowan/40 p-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm text-rowan-pale">
                 Bridge quote expired — refresh before signing
               </p>
-              <button type="button" onClick={onRefetchCost} className="btn btn-danger btn-sm">
+              <button type="button" onClick={onRefetchCost} className="btn btn-secondary btn-sm">
                 Refresh Quotes
               </button>
             </div>
@@ -120,17 +110,15 @@ export function SequencePlanView({
           ))}
 
           <details className="group">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-xl border border-verdant-rule bg-verdant-surface px-5 py-4 shadow-organic [&::-webkit-details-marker]:hidden">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-xl border border-floor-step bg-floor-wet px-5 py-4 [&::-webkit-details-marker]:hidden">
               <span>
-                <span className="block text-sm font-semibold text-verdant-text-primary">
-                  Total cost
-                </span>
-                <span className="block text-xs text-verdant-text-muted">
+                <span className="block text-sm font-semibold text-lichen">Total cost</span>
+                <span className="block text-sm text-lichen-soft">
                   <span className="group-open:hidden">Show itemized receipt</span>
                   <span className="hidden group-open:inline">Hide itemized receipt</span>
                 </span>
               </span>
-              <span className="font-mono text-xl font-bold tabular-nums text-verdant-text-primary">
+              <span className="text-xl font-bold tabular-nums text-lichen">
                 {costLoading && !costResult ? 'Calculating…' : formatUsd(estCost)}
               </span>
             </summary>
@@ -156,17 +144,17 @@ export function SequencePlanView({
           <button
             type="button"
             onClick={onEdit}
-            className="text-sm text-verdant-text-muted underline-offset-4 transition-colors hover:text-verdant-text-primary hover:underline"
+            className="text-sm text-lichen-soft underline-offset-4 transition-colors hover:text-lichen hover:underline"
           >
             Cancel and return to dashboard
           </button>
         </div>
 
-        <aside className="lg:sticky lg:top-24 lg:order-first lg:self-start">
+        <aside className="lg:sticky lg:top-8 lg:order-first lg:self-start">
           <h2 className={sectionHeading}>Execution spine</h2>
           <SequenceProgress plan={plan} currentStepId={currentStepId} />
         </aside>
       </div>
-    </main>
+    </div>
   );
 }

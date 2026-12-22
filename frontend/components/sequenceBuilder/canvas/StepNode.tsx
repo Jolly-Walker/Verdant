@@ -49,7 +49,7 @@ export function AddPort({ onClick }: { onClick: () => void }) {
       aria-label="Add step"
       className="pointer-events-auto absolute top-1/2 -right-6 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full"
     >
-      <span className="grid h-7 w-7 place-items-center rounded-full bg-verdant-moss text-white shadow-organic transition-transform duration-150 hover:scale-110">
+      <span className="grid h-7 w-7 place-items-center rounded-full bg-foxglove text-foxglove-ink transition-transform duration-150 hover:scale-110">
         <PlusIcon size={14} />
       </span>
     </button>
@@ -68,10 +68,10 @@ const CARD_STYLE = { width: NODE_WIDTH };
 
 export function cardFrame(selected: boolean) {
   return {
-    className: `pointer-events-auto relative rounded-2xl border bg-verdant-surface p-4 shadow-organic transition-[border-color,box-shadow] duration-200 ${
+    className: `pointer-events-auto relative rounded-2xl border bg-floor-wet p-4  transition-[border-color,box-shadow] duration-200 ${
       selected
-        ? 'border-verdant-moss ring-2 ring-verdant-moss/20'
-        : 'border-verdant-rule hover:border-verdant-rule-strong'
+        ? 'border-lichen ring-2 ring-lichen/20'
+        : 'border-floor-step hover:border-lichen-soft/40'
     }`,
     style: CARD_STYLE,
   };
@@ -130,12 +130,10 @@ export function StepNode({ data }: NodeProps<StepFlowNode>) {
         <div className="flex items-start gap-3 pr-6">
           <TokenIcon symbol={data.step.tokenIn.token} className="h-9 w-9 shrink-0" />
           <div className="min-w-0">
-            <div className="truncate text-sm font-semibold text-verdant-text-primary">
-              {summary.title}
-            </div>
+            <div className="truncate text-sm font-semibold text-lichen">{summary.title}</div>
             <div
-              className={`truncate text-xs ${
-                summary.configuring ? 'italic text-verdant-teak' : 'text-verdant-text-muted'
+              className={`truncate text-sm ${
+                summary.configuring ? 'italic text-lichen-soft' : 'text-lichen-soft'
               }`}
             >
               {summary.subline}
@@ -144,17 +142,15 @@ export function StepNode({ data }: NodeProps<StepFlowNode>) {
         </div>
 
         {summary.metric && (
-          <div className="truncate font-mono text-[11px] tabular-nums text-verdant-text-muted">
-            {summary.metric}
-          </div>
+          <div className="truncate text-sm tabular-nums text-lichen-soft">{summary.metric}</div>
         )}
 
         {summary.configuring ? (
-          <div className="self-start rounded-lg border border-dashed border-verdant-rule-strong px-2.5 py-1 font-mono text-[11px] text-verdant-text-muted">
+          <div className="self-start rounded-lg border border-dashed border-lichen-soft/40 px-2.5 py-1 text-sm text-lichen-soft">
             Awaiting details
           </div>
         ) : (
-          <div className="self-start rounded-lg bg-verdant-pine px-2.5 py-1 font-mono text-xs tabular-nums text-verdant-glacial">
+          <div className="self-start rounded-lg bg-floor-bank px-2.5 py-1 text-sm tabular-nums text-lichen">
             {summary.chipValue}
           </div>
         )}
@@ -167,9 +163,9 @@ export function StepNode({ data }: NodeProps<StepFlowNode>) {
           data.onRemove(data.index);
         }}
         aria-label="Remove step"
-        className="absolute -top-2 -right-2 grid h-11 w-11 place-items-center rounded-full focus-visible:outline-verdant-loss"
+        className="absolute -top-2 -right-2 grid h-11 w-11 place-items-center rounded-full focus-visible:outline-rowan-pale"
       >
-        <span className="grid h-6 w-6 place-items-center rounded-full border border-verdant-rule bg-verdant-surface text-verdant-text-muted shadow-organic transition-colors duration-150 hover:border-verdant-loss hover:text-verdant-loss">
+        <span className="grid h-6 w-6 place-items-center rounded-full border border-floor-step bg-floor-wet text-lichen-soft transition-colors duration-150 hover:border-rowan-pale hover:text-rowan-pale">
           <XIcon size={11} strokeWidth={2.5} />
         </span>
       </button>

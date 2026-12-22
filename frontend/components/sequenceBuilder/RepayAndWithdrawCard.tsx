@@ -75,28 +75,26 @@ export function RepayAndWithdrawCard({
       <button
         type="button"
         onClick={onFocus}
-        className="w-56 min-h-48 text-left bg-verdant-paper border border-verdant-rule rounded-xl p-4 cursor-pointer hover:border-verdant-moss transition-all flex flex-col justify-between"
+        className="w-56 min-h-48 text-left bg-floor-bank/40 border border-floor-step rounded-xl p-4 cursor-pointer hover:border-lichen transition-all flex flex-col justify-between"
       >
         <div>
-          <div className="fl-eyebrow mb-2">REPAY & WITHDRAW</div>
-          <div className="font-semibold text-verdant-text-primary text-sm leading-snug">
+          <div className="text-sm text-lichen-soft mb-2">Repay and withdraw</div>
+          <div className="font-semibold text-lichen text-sm leading-snug">
             {getProtocolDisplayName(selectedPosition.protocol)} {selectedPosition.asset} debt ·{' '}
-            <span className="font-mono">{formatUsd(selectedPosition.amountUsd)}</span>
+            <span>{formatUsd(selectedPosition.amountUsd)}</span>
           </div>
         </div>
-        <div className="mt-4 pt-2 border-t border-verdant-rule">
+        <div className="mt-4 pt-2 border-t border-floor-step">
           {selectedFreed ? (
-            <div className="text-xs text-verdant-text-primary">
+            <div className="text-sm text-lichen">
               → Frees:{' '}
-              <span className="font-mono font-semibold">
+              <span className="font-semibold">
                 {formatToken(selectedFreed.amount)} {selectedFreed.token}
               </span>{' '}
-              <span className="text-verdant-text-muted">
-                ({formatUsd(selectedFreed.amountUsd)})
-              </span>
+              <span className="text-lichen-soft">({formatUsd(selectedFreed.amountUsd)})</span>
             </div>
           ) : (
-            <div className="text-xs text-verdant-loss">
+            <div className="text-sm text-rowan-pale">
               Collateral position not found — proceed manually.
             </div>
           )}
@@ -119,24 +117,20 @@ export function RepayAndWithdrawCard({
                 key={pos.id}
                 disabled={!canWithdraw}
                 onClick={() => freed && handleRowClick(pos, freed)}
-                className={`w-full text-left p-2 rounded text-xs cursor-pointer border transition-colors disabled:cursor-not-allowed ${
+                className={`w-full text-left p-2 rounded text-sm cursor-pointer border transition-colors disabled:cursor-not-allowed ${
                   isSel
-                    ? 'bg-verdant-moss/10 border-verdant-moss border-l-2'
-                    : 'border-verdant-rule hover:bg-verdant-paper'
+                    ? 'bg-floor-step/50 border-lichen border-l-2'
+                    : 'border-floor-step hover:bg-floor-step/50'
                 }`}
               >
-                <div className="font-medium text-verdant-text-primary leading-snug">
+                <div className="font-medium text-lichen leading-snug">
                   {getProtocolDisplayName(pos.protocol)} — {pos.asset} Debt
                 </div>
-                <div className="flex items-center justify-between mt-1 text-[10px]">
-                  <span className="text-verdant-text-muted">{getChainDisplayName(pos.chain)}</span>
-                  <span className="font-mono font-semibold text-verdant-loss">
-                    {formatUsd(pos.amountUsd)}
-                  </span>
+                <div className="flex items-center justify-between mt-1 text-sm">
+                  <span className="text-lichen-soft">{getChainDisplayName(pos.chain)}</span>
+                  <span className="font-semibold text-primrose">{formatUsd(pos.amountUsd)}</span>
                 </div>
-                <div
-                  className={`mt-1 text-[11px] ${canWithdraw ? 'text-verdant-profit' : 'text-verdant-text-muted'}`}
-                >
+                <div className={`mt-1 text-sm ${canWithdraw ? 'text-lichen' : 'text-lichen-soft'}`}>
                   {canWithdraw
                     ? `Frees ${formatToken(freed.amount)} ${freed.token}`
                     : freed
@@ -148,7 +142,7 @@ export function RepayAndWithdrawCard({
           })}
 
           {matchingBorrows.length === 0 && (
-            <div className="text-xs text-verdant-text-muted text-center py-6">
+            <div className="text-sm text-lichen-soft text-center py-6">
               No matching debt positions on {getChainDisplayName(tokenIn.chain)}.
             </div>
           )}

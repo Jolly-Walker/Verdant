@@ -1,5 +1,6 @@
 'use client';
 
+import { FieldError } from '@/components/ui/FieldError';
 import type { SetTemplateParam } from '@/hooks/useTemplateParams';
 import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
 import type { HeldLoan } from '@/lib/sequencer/loanSafety';
@@ -43,11 +44,7 @@ export function TemplateParamsForm({
     'aria-describedby': field in errors ? `seq-${field}-error` : undefined,
   });
   const errorText = (field: keyof TemplateParamValues) =>
-    errors[field] && (
-      <p id={`seq-${field}-error`} role="alert" className="mt-1 text-xs text-verdant-loss">
-        {errors[field]}
-      </p>
-    );
+    errors[field] && <FieldError id={`seq-${field}-error`}>{errors[field]}</FieldError>;
 
   // Debt-unwind templates swap the single asset picker for a borrow/collateral pair.
   const isDebt = isDebtTemplate(templateId);
@@ -131,7 +128,7 @@ export function TemplateParamsForm({
           type="number"
           min="0"
           step="any"
-          className="field-input font-mono"
+          className="field-input"
           value={values.amount}
           onChange={(e) => setValue('amount', e.target.value)}
           {...errorProps('amount')}
@@ -149,13 +146,13 @@ export function TemplateParamsForm({
             type="number"
             min="1"
             max={MAX_CYCLES}
-            className="field-input font-mono"
+            className="field-input"
             value={values.cycles}
             onChange={(e) => setValue('cycles', parseInt(e.target.value, 10) || 1)}
             {...errorProps('cycles')}
           />
           {errorText('cycles')}
-          <p className="mt-1 text-xs text-verdant-text-muted">
+          <p className="mt-1 text-sm text-lichen-soft">
             Higher cycles are safer but cost more gas.
           </p>
         </div>
@@ -172,7 +169,7 @@ export function TemplateParamsForm({
               type="number"
               min="0"
               step="any"
-              className="field-input font-mono"
+              className="field-input"
               value={values.collateralAmount}
               onChange={(e) => setValue('collateralAmount', e.target.value)}
               {...errorProps('collateralAmount')}
@@ -180,19 +177,15 @@ export function TemplateParamsForm({
             {errorText('collateralAmount')}
           </div>
           {loan?.healthFactor !== undefined && (
-            <p className="text-sm text-verdant-text-muted">
+            <p className="text-sm text-lichen-soft">
               Health factor{' '}
-              <span className="font-mono font-semibold text-verdant-text-primary">
-                {loan.healthFactor.toFixed(2)}
-              </span>{' '}
-              now{healthAfter !== undefined && ', '}
+              <span className="font-semibold text-lichen">{loan.healthFactor.toFixed(2)}</span> now
+              {healthAfter !== undefined && ', '}
               {healthAfter === Infinity && 'and no debt left after this sequence'}
               {healthAfter !== undefined && healthAfter !== Infinity && (
                 <>
-                  <span className="font-mono font-semibold text-verdant-text-primary">
-                    {healthAfter.toFixed(2)}
-                  </span>{' '}
-                  after this sequence
+                  <span className="font-semibold text-lichen">{healthAfter.toFixed(2)}</span> after
+                  this sequence
                 </>
               )}
             </p>

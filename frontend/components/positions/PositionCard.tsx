@@ -238,17 +238,17 @@ export function PositionCard({
   const typeTag = (
     <>
       {isBorrow && (
-        <span className="text-[9px] bg-verdant-loss/10 text-verdant-loss border border-verdant-loss/25 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">
+        <span className="text-sm bg-rowan/40 text-rowan-pale border border-rowan-pale/60 px-1.5 py-0.5 rounded font-bold">
           Debt
         </span>
       )}
       {isWallet && (
-        <span className="text-[9px] bg-verdant-paper-deep/60 text-verdant-text-muted border border-verdant-rule px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">
+        <span className="text-sm bg-floor-bank/40 text-lichen-soft border border-floor-step px-1.5 py-0.5 rounded font-bold">
           Wallet
         </span>
       )}
       {isPendle && (
-        <span className="text-[9px] bg-verdant-caution/10 text-verdant-caution border border-verdant-caution/25 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">
+        <span className="text-sm bg-primrose/10 text-primrose border border-primrose/25 px-1.5 py-0.5 rounded font-bold">
           {isPT ? 'PT' : 'YT'}
         </span>
       )}
@@ -263,10 +263,10 @@ export function PositionCard({
       />
       <div>
         <div className="flex items-center gap-2">
-          <span className="font-semibold text-verdant-text-primary text-sm">{position.asset}</span>
+          <span className="font-semibold text-lichen text-sm">{position.asset}</span>
           {typeTag}
         </div>
-        <span className="text-xs text-verdant-text-muted block mt-0.5">
+        <span className="text-sm text-lichen-soft block mt-0.5">
           {isWallet
             ? 'Available Balance'
             : `${getProtocolDisplayName(position.protocol)} • ${POSITION_TYPE_LABELS[position.positionType]}`}
@@ -277,17 +277,15 @@ export function PositionCard({
 
   const renderValue = (align: 'start' | 'end') => (
     <div className={`flex flex-col ${align === 'end' ? 'items-end' : 'items-start'}`}>
-      <span
-        className={`font-mono text-sm font-bold ${isBorrow ? 'text-verdant-loss' : 'text-verdant-text-primary'}`}
-      >
+      <span className={`text-sm font-bold ${isBorrow ? 'text-primrose' : 'text-lichen'}`}>
         {isBorrow ? '-' : ''}
         {formatUsd(position.amountUsd)}
       </span>
-      <span className="font-mono text-xs text-verdant-text-muted mt-0.5">
+      <span className="text-sm text-lichen-soft mt-0.5">
         {formatToken(position.amount)} {position.asset}
       </span>
       {hasRewards && rewardsUsd > 0 && (
-        <span className="font-mono text-[10px] text-verdant-profit font-semibold mt-1">
+        <span className="text-sm text-lichen font-semibold mt-1">
           +{formatUsd(rewardsUsd)} rewards
         </span>
       )}
@@ -298,9 +296,7 @@ export function PositionCard({
     <div className={`flex flex-col ${align === 'end' ? 'items-end' : 'items-start'}`}>
       {!isWallet ? (
         <>
-          <span
-            className={`font-mono text-sm font-semibold ${isBorrow ? 'text-verdant-loss' : 'text-verdant-profit'}`}
-          >
+          <span className={`text-sm font-semibold ${isBorrow ? 'text-primrose' : 'text-lichen'}`}>
             {isBorrow ? '-' : '+'}
             {formatPercent(position.currentApy)}
           </span>
@@ -319,32 +315,32 @@ export function PositionCard({
             HF hits 1.0). Never fabricate a number.
           */}
           {hasRealLiquidationPrice && (
-            <span className="font-mono text-[10px] font-medium mt-0.5 text-verdant-text-muted">
+            <span className="text-sm font-medium mt-0.5 text-lichen-soft">
               Liq. price: {formatUsd(position.liquidationPrice!)}
             </span>
           )}
           {!hasRealLiquidationPrice && priceDropToLiquidationPct !== undefined && (
-            <span className="font-mono text-[10px] font-medium mt-0.5 text-verdant-text-muted">
+            <span className="text-sm font-medium mt-0.5 text-lichen-soft">
               −{priceDropToLiquidationPct.toFixed(1)}% to liquidation
             </span>
           )}
 
           {isPendle && (
             <span
-              className={`font-mono text-[10px] mt-0.5 ${showExpiryWarning ? 'text-verdant-caution font-semibold animate-pulse' : 'text-verdant-text-muted'}`}
+              className={`text-sm mt-0.5 ${showExpiryWarning ? 'text-primrose font-semibold animate-pulse' : 'text-lichen-soft'}`}
             >
               Maturity: {formattedMaturity}
             </span>
           )}
         </>
       ) : (
-        <span className="font-mono text-sm text-verdant-text-muted">-</span>
+        <span className="text-sm text-lichen-soft">-</span>
       )}
     </div>
   );
 
   const harvestErrorNote = harvestError && (
-    <p role="alert" className="mt-2 text-xs text-verdant-loss">
+    <p role="alert" className="mt-2 text-sm text-rowan-pale">
       {harvestError}
     </p>
   );
@@ -352,14 +348,14 @@ export function PositionCard({
   // compact = table row; otherwise full-width ≥44px mobile buttons
   const renderActions = (compact: boolean) => {
     const primary = compact
-      ? 'btn btn-primary text-xs px-3 py-1.5'
+      ? 'btn btn-primary text-sm px-3 py-1.5'
       : 'btn btn-primary flex-1 min-h-[44px]';
     const secondary = compact
-      ? 'btn btn-secondary text-xs px-3 py-1.5'
+      ? 'btn btn-secondary text-sm px-3 py-1.5'
       : 'btn btn-secondary flex-1 min-h-[44px]';
     const danger = compact
-      ? 'btn btn-danger text-xs px-3.5 py-1.5'
-      : 'btn btn-danger flex-1 min-h-[44px]';
+      ? 'btn btn-secondary text-sm px-3.5 py-1.5'
+      : 'btn btn-secondary flex-1 min-h-[44px]';
 
     return (
       <>
@@ -420,15 +416,15 @@ export function PositionCard({
 
   // ---------- card layout (mobile) ----------
   if (layout === 'card') {
-    const statLabel = 'font-mono text-[11px] uppercase tracking-wider text-verdant-text-muted';
+    const statLabel = 'text-sm text-lichen-soft';
     return (
-      <div className="rounded-xl border border-verdant-rule bg-verdant-surface p-4 shadow-organic">
+      <div className="rounded-xl border border-floor-step bg-floor-wet p-4">
         {assetIdentity}
 
-        <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-verdant-rule/60 pt-3">
+        <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-floor-step/60 pt-3">
           <div>
             <p className={statLabel}>Price</p>
-            <p className="mt-0.5 font-mono text-sm text-verdant-text-primary">{formattedPrice}</p>
+            <p className="mt-0.5 text-sm text-lichen">{formattedPrice}</p>
           </div>
           <div>
             <p className={statLabel}>Balance</p>
@@ -448,11 +444,11 @@ export function PositionCard({
 
   // ---------- row layout (desktop table) ----------
   return (
-    <tr className="border-b border-verdant-rule/40 hover:bg-verdant-canvas/50 transition-colors last:border-b-0">
+    <tr className="border-b border-floor-step/40 hover:bg-floor-step/50 transition-colors last:border-b-0">
       <td className="px-5 py-4">{assetIdentity}</td>
 
       <td className="px-5 py-4 text-right">
-        <span className="font-mono text-sm text-verdant-text-primary">{formattedPrice}</span>
+        <span className="text-sm text-lichen">{formattedPrice}</span>
       </td>
 
       <td className="px-5 py-4 text-right">{renderValue('end')}</td>

@@ -47,10 +47,7 @@ const SequenceCanvas = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div
-        className={`${CANVAS_LAYOUT} rounded-2xl border border-verdant-rule`}
-        aria-hidden="true"
-      />
+      <div className={`${CANVAS_LAYOUT} rounded-2xl border border-floor-step`} aria-hidden="true" />
     ),
   },
 );
@@ -265,7 +262,7 @@ function OpenSequenceBuilder({
     <Modal
       isOpen
       onClose={onClose}
-      eyebrow={
+      subtitle={
         loan
           ? `${getProtocolDisplayName(loan.protocol)} · ${getChainDisplayName(loan.chain)} · ${formatToken(loan.amount)} ${loan.asset} owed`
           : 'Custom sequence'
@@ -283,13 +280,13 @@ function OpenSequenceBuilder({
           />
           {/* React Flow's own badge is hidden (`hideAttribution`), so the MIT
               attribution is discharged here, where users can actually see it. */}
-          <p className="text-center text-[11px] text-verdant-text-muted">
+          <p className="text-center text-sm text-lichen-soft">
             Canvas by{' '}
             <a
               href="https://reactflow.dev"
               target="_blank"
               rel="noopener noreferrer"
-              className="underline underline-offset-2 hover:text-verdant-text-primary"
+              className="underline underline-offset-2 hover:text-lichen"
             >
               React Flow
             </a>
@@ -313,7 +310,7 @@ function OpenSequenceBuilder({
         {/* Persistent side panel from `lg` up; below it, a floating trigger and
             an overlay sheet hosting the one and only SidePanel instance. */}
         {isDesktop ? (
-          <aside className="flex w-80 shrink-0 flex-col overflow-hidden rounded-2xl border border-verdant-rule bg-verdant-surface">
+          <aside className="flex w-80 shrink-0 flex-col overflow-hidden rounded-2xl border border-floor-step bg-floor-wet">
             {sidePanel}
           </aside>
         ) : isSheetOpen ? (
@@ -321,9 +318,9 @@ function OpenSequenceBuilder({
             ref={sheetRef}
             tabIndex={-1}
             aria-label={`${sheetLabel} panel`}
-            className="absolute inset-0 z-10 flex flex-col overflow-hidden rounded-2xl border border-verdant-rule bg-verdant-surface shadow-organic-xl focus:outline-none"
+            className="absolute inset-0 z-10 flex flex-col overflow-hidden rounded-2xl border border-floor-step bg-floor-wet focus:outline-none"
           >
-            <div className="flex items-center justify-end border-b border-verdant-rule px-2 py-1">
+            <div className="flex items-center justify-end border-b border-floor-step px-2 py-1">
               <CloseButton label="Back to canvas" onClick={() => setIsSheetOpen(false)} />
             </div>
             <div className="min-h-0 flex-1">{sidePanel}</div>
@@ -333,7 +330,7 @@ function OpenSequenceBuilder({
             ref={sheetTriggerRef}
             type="button"
             onClick={() => setIsSheetOpen(true)}
-            className="btn btn-primary absolute right-4 bottom-4 shadow-organic-lg"
+            className="btn btn-primary absolute right-4 bottom-4"
           >
             <PlusIcon />
             {sheetLabel}

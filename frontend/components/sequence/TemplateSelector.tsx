@@ -20,19 +20,19 @@ export function TemplateSelector({ selectedTemplate, onSelect, filter }: Templat
         <button
           type="button"
           key={template.id}
-          className={`w-full text-left border rounded-xl p-6 cursor-pointer hover:border-verdant-teak transition-all ${
+          className={`w-full text-left border rounded-xl p-6 cursor-pointer hover:border-lichen transition-all ${
             selectedTemplate === template.id
-              ? 'border-verdant-teak bg-verdant-teak/10'
-              : 'border-verdant-rule bg-verdant-surface hover:bg-verdant-paper'
+              ? 'border-lichen bg-floor-step/50'
+              : 'border-floor-step bg-floor-wet hover:bg-floor-step/50'
           }`}
           onClick={() => onSelect(template.id)}
         >
           <h3
-            className={`fl-serif text-lg mb-2 ${selectedTemplate === template.id ? 'text-verdant-teak' : 'text-verdant-pine'}`}
+            className={`font-display font-bold text-lg mb-2 ${selectedTemplate === template.id ? 'text-lichen-soft' : 'text-lichen'}`}
           >
             {template.displayName}
           </h3>
-          <p className="text-verdant-text-muted text-sm">{template.description}</p>
+          <p className="text-lichen-soft text-sm">{template.description}</p>
         </button>
       ))}
     </div>

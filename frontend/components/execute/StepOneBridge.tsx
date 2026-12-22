@@ -157,7 +157,7 @@ export function StepOneBridge({
     return (
       <div className="flex flex-col items-center justify-center py-12">
         <Spinner size="lg" />
-        <p className="text-verdant-text-muted mt-4 text-sm">Finding best bridge routes...</p>
+        <p className="text-lichen-soft mt-4 text-sm">Finding best bridge routes...</p>
       </div>
     );
   }
@@ -194,11 +194,11 @@ export function StepOneBridge({
         </>
       ) : (
         <div className="space-y-4">
-          <div className="flex items-center justify-center py-6 px-4 bg-verdant-paper rounded-lg border border-verdant-rule">
+          <div className="flex items-center justify-center py-6 px-4 bg-floor-bank/40 rounded-lg border border-floor-step">
             {bridgeStatus === 'pending' ? (
               <div className="text-center">
                 <Spinner size="md" className="mx-auto mb-3" />
-                <p className="text-sm text-verdant-text-primary">
+                <p className="text-sm text-lichen">
                   Bridging funds to {getChainDisplayName(toChain)} via{' '}
                   {selectedQuote && BRIDGE_DISPLAY_MAP[selectedQuote.bridgeId].displayName}...
                 </p>
@@ -207,19 +207,15 @@ export function StepOneBridge({
                     href={trackingUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-block mt-2 text-xs text-verdant-moss hover:text-verdant-moss-dark underline"
+                    className="inline-block mt-2 text-sm text-foxglove-pale hover:text-foxglove-pale underline"
                   >
                     View status ↗
                   </a>
                 )}
-                <p className="text-xs text-verdant-text-muted mt-2">
-                  This usually takes a few minutes.
-                </p>
+                <p className="text-sm text-lichen-soft mt-2">This usually takes a few minutes.</p>
               </div>
             ) : (
-              <span className="text-sm text-verdant-profit font-semibold">
-                Funds successfully bridged!
-              </span>
+              <span className="text-sm text-lichen font-semibold">Funds successfully bridged!</span>
             )}
           </div>
 
@@ -227,7 +223,7 @@ export function StepOneBridge({
             <TxLink chain={fromChain} txHash={txHash} className="btn btn-primary flex-1">
               View Transaction
             </TxLink>
-            <button type="button" onClick={() => setTxHash(null)} className="btn btn-ghost">
+            <button type="button" onClick={() => setTxHash(null)} className="btn btn-quiet">
               Cancel
             </button>
           </div>

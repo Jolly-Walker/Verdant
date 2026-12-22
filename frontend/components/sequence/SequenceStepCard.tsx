@@ -59,7 +59,7 @@ interface SequenceStepCardProps {
 
 function ChainTag({ chain }: { chain: ChainId }) {
   return (
-    <span className="inline-flex items-center rounded border border-verdant-rule bg-verdant-paper px-2 py-0.5 font-mono text-[10px] uppercase tracking-wide text-verdant-text-muted">
+    <span className="inline-flex items-center rounded border border-floor-step bg-floor-bank/40 px-2 py-0.5 text-sm text-lichen-soft">
       {getChainDisplayName(chain)}
     </span>
   );
@@ -67,7 +67,7 @@ function ChainTag({ chain }: { chain: ChainId }) {
 
 function LeafCheck() {
   return (
-    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-verdant-profit/12 text-verdant-profit-bright ring-1 ring-verdant-profit/25">
+    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-floor-step/50 text-lichen ring-1 ring-floor-step">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" role="img" aria-label="Passed">
         <path
           d="M5 12.5l4.2 4.2L19 7"
@@ -83,7 +83,7 @@ function LeafCheck() {
 
 function RevertMark() {
   return (
-    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-verdant-loss/12 text-verdant-loss-bright ring-1 ring-verdant-loss/25">
+    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-rowan/40 text-rowan-pale ring-1 ring-rowan-pale/60">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" role="img" aria-label="Failed">
         <path
           d="M7 7l10 10M17 7L7 17"
@@ -159,12 +159,12 @@ export function SequenceStepCard({
   const renderSimGate = () => {
     if (!showSimGate || !sim) return null;
     return (
-      <div className="mt-4 rounded-xl border border-verdant-rule bg-verdant-paper/50 p-4">
+      <div className="mt-4 rounded-xl border border-floor-step bg-floor-bank/30 p-4">
         <div className="flex items-center gap-3">
           <LeafCheck />
           <div>
-            <p className="fl-serif text-[15px] text-verdant-text-primary">Simulation passed</p>
-            <p className="font-mono text-[11px] text-verdant-text-muted">
+            <p className="font-display font-bold text-[15px] text-lichen">Simulation passed</p>
+            <p className="text-sm text-lichen-soft">
               eth_call{sim.gasCostUsd != null ? ` · gas ${formatUsd(sim.gasCostUsd)}` : ''}
             </p>
           </div>
@@ -176,12 +176,12 @@ export function SequenceStepCard({
               return (
                 <span
                   key={`${c.assetAddress}-${c.chainId}-${c.type}`}
-                  className={`inline-flex items-center gap-1.5 rounded-md border border-verdant-rule bg-verdant-surface px-2.5 py-1 font-mono text-xs tabular-nums ${
-                    positive ? 'text-verdant-profit' : 'text-verdant-loss'
+                  className={`inline-flex items-center gap-1.5 rounded-md border border-floor-step bg-floor-wet px-2.5 py-1  text-sm tabular-nums ${
+                    positive ? 'text-lichen' : 'text-primrose'
                   }`}
                 >
                   {text}
-                  <span className="text-[10px] uppercase tracking-wide text-verdant-text-muted">
+                  <span className="text-sm text-lichen-soft">
                     {getChainDisplayName(c.chainId as ChainId)}
                   </span>
                 </span>
@@ -205,27 +205,27 @@ export function SequenceStepCard({
       : 'The simulation could not be completed, so this step has not been cleared to sign.';
 
     return (
-      <div className="mt-4 rounded-xl border border-verdant-loss/30 bg-verdant-loss/[0.06] p-4">
+      <div className="mt-4 rounded-xl border border-rowan-pale/60 bg-rowan/25 p-4">
         <div className="flex items-start gap-3">
           <RevertMark />
           <div className="min-w-0 flex-1">
-            <p className="fl-serif text-[15px] text-verdant-text-primary">{heading}</p>
-            <p className="font-mono text-[11px] text-verdant-text-muted">{meta}</p>
+            <p className="font-display font-bold text-[15px] text-lichen">{heading}</p>
+            <p className="text-sm text-lichen-soft">{meta}</p>
 
             {reverted ? (
-              <p className="mt-2.5 break-words font-mono text-[12.5px] leading-relaxed text-verdant-loss">
+              <p className="mt-2.5 break-words text-sm leading-relaxed text-rowan-pale">
                 {sim?.revertReason || 'This transaction is expected to revert on-chain.'}
               </p>
             ) : (
-              <p className="mt-2.5 text-sm leading-relaxed text-verdant-loss">{fallback}</p>
+              <p className="mt-2.5 text-sm leading-relaxed text-rowan-pale">{fallback}</p>
             )}
 
             {sim?.revertData && (
-              <details className="mt-3 overflow-hidden rounded-lg border border-verdant-rule bg-verdant-surface/70">
-                <summary className="cursor-pointer select-none px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-verdant-text-muted">
+              <details className="mt-3 overflow-hidden rounded-lg border border-floor-step bg-floor-wet/70">
+                <summary className="cursor-pointer select-none px-3 py-2 text-sm font-semibold text-lichen-soft">
                   Revert data
                 </summary>
-                <pre className="max-h-28 overflow-auto whitespace-pre-wrap break-all border-t border-verdant-rule px-3 py-2 font-mono text-[10px] leading-relaxed text-verdant-text-muted">
+                <pre className="max-h-28 overflow-auto whitespace-pre-wrap break-all border-t border-floor-step px-3 py-2 text-sm leading-relaxed text-lichen-soft">
                   {sim.revertData}
                 </pre>
               </details>
@@ -242,19 +242,17 @@ export function SequenceStepCard({
           >
             {isRetrying ? (
               <>
-                <Spinner size="sm" tone="onDark" />
+                <Spinner size="sm" />
                 <span>Re-simulating…</span>
               </>
             ) : (
               'Retry simulation'
             )}
           </button>
-          <p className="text-xs text-verdant-text-muted">
-            Nothing was signed — no funds have moved.
-          </p>
+          <p className="text-sm text-lichen-soft">Nothing was signed — no funds have moved.</p>
         </div>
 
-        {error && <p className="mt-3 text-xs font-medium text-verdant-loss">{error}</p>}
+        {error && <p className="mt-3 text-sm font-medium text-rowan-pale">{error}</p>}
       </div>
     );
   };
@@ -296,19 +294,17 @@ export function SequenceStepCard({
     return (
       <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end sm:gap-4">
         {step.unsignedTx && (
-          <p className="text-sm text-verdant-text-muted sm:mr-auto">
-            {step.unsignedTx.description}
-          </p>
+          <p className="text-sm text-lichen-soft sm:mr-auto">{step.unsignedTx.description}</p>
         )}
 
         {step.status === 'confirmed' ? (
-          <div className="flex shrink-0 items-center gap-2 text-verdant-profit">
+          <div className="flex shrink-0 items-center gap-2 text-lichen">
             <span className="text-sm font-medium">Complete</span>
             {step.txHash && (
               <TxLink
                 chain={step.chain}
                 txHash={step.txHash}
-                className="font-mono text-xs underline-offset-2 hover:underline"
+                className="text-sm underline-offset-2 hover:underline"
               >
                 explorer
               </TxLink>
@@ -316,14 +312,14 @@ export function SequenceStepCard({
           </div>
         ) : step.status === 'failed' ? (
           // The failure panel above carries the reason and the retry button.
-          <span className="shrink-0 text-sm font-medium text-verdant-loss">Blocked</span>
+          <span className="shrink-0 text-sm font-medium text-rowan-pale">Blocked</span>
         ) : step.status === 'simulating' ? (
-          <span className="flex shrink-0 items-center gap-2 text-sm text-verdant-text-muted">
+          <span className="flex shrink-0 items-center gap-2 text-sm text-lichen-soft">
             <Spinner size="sm" />
             <span>Simulating…</span>
           </span>
         ) : step.status === 'signing' ? (
-          <span className="flex shrink-0 items-center gap-2 text-sm text-verdant-text-muted">
+          <span className="flex shrink-0 items-center gap-2 text-sm text-lichen-soft">
             <Spinner size="sm" />
             <span>Awaiting wallet…</span>
           </span>
@@ -333,11 +329,11 @@ export function SequenceStepCard({
             onClick={handleAction}
             disabled={isSigning || isQuoteExpired}
             title={isQuoteExpired ? 'Bridge quote expired — refresh cost preview' : undefined}
-            className="btn btn-primary shrink-0 shadow-organic hover:shadow-organic-lg"
+            className="btn btn-primary shrink-0"
           >
             {isSigning ? (
               <span className="flex items-center">
-                <Spinner size="sm" tone="onDark" className="mr-2" />
+                <Spinner size="sm" className="mr-2" />
                 <span>Awaiting wallet…</span>
               </span>
             ) : isQuoteExpired ? (
@@ -347,40 +343,43 @@ export function SequenceStepCard({
             )}
           </button>
         ) : step.status === 'pending' ? (
-          <span className="shrink-0 text-sm text-verdant-text-muted">Waiting…</span>
+          <span className="shrink-0 text-sm text-lichen-soft">Waiting…</span>
         ) : (
-          <span className="shrink-0 text-sm text-verdant-profit">Verified</span>
+          <span className="shrink-0 text-sm text-lichen">Verified</span>
         )}
       </div>
     );
   };
 
   const cardCls = isFailed
-    ? 'border-verdant-loss/45 bg-verdant-surface shadow-organic'
+    ? 'border-rowan-pale/60 bg-floor-wet'
     : isCurrent
-      ? 'border-verdant-moss/60 bg-verdant-surface shadow-organic-xl'
+      ? 'border-lichen/60 bg-floor-wet'
       : step.status === 'confirmed'
-        ? 'border-verdant-rule bg-verdant-paper/40'
-        : 'border-verdant-rule bg-verdant-surface shadow-organic';
+        ? 'border-floor-step bg-floor-bank/20'
+        : 'border-floor-step bg-floor-wet';
 
   const numeralCls = isFailed
-    ? 'text-verdant-loss'
+    ? 'text-rowan-pale'
     : isCurrent
-      ? 'text-verdant-moss'
+      ? 'text-lichen'
       : step.status === 'confirmed'
-        ? 'text-verdant-pine'
-        : 'text-verdant-rule-strong';
+        ? 'text-lichen'
+        : 'text-lichen-soft';
 
   return (
     <div className={`rounded-2xl border p-5 transition-colors ${cardCls}`}>
       <div className="flex items-start gap-3.5">
-        <span className={`fl-numeral shrink-0 pt-0.5 text-2xl ${numeralCls}`} aria-hidden>
+        <span
+          className={`font-display font-black tabular-nums shrink-0 pt-0.5 text-2xl ${numeralCls}`}
+          aria-hidden
+        >
           {String(index + 1).padStart(2, '0')}
         </span>
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="fl-serif text-lg text-verdant-text-primary">{step.label}</h3>
+            <h3 className="font-display font-bold text-lg text-lichen">{step.label}</h3>
             <ChainTag chain={step.chain} />
           </div>
 
@@ -392,12 +391,12 @@ export function SequenceStepCard({
           {/* Failed steps show their error inside the failure panel, next to the
               retry that re-runs the simulation gate. */}
           {error && !isFailed && (
-            <div className="mt-4 rounded-lg border border-verdant-loss/30 bg-verdant-loss/10 p-3">
-              <p className="text-xs text-verdant-loss">{error}</p>
+            <div className="mt-4 rounded-lg border border-rowan-pale/60 bg-rowan/40 p-3">
+              <p className="text-sm text-rowan-pale">{error}</p>
               <button
                 type="button"
                 onClick={handleAction}
-                className="mt-2 text-xs font-bold text-verdant-loss hover:underline"
+                className="mt-2 text-sm font-bold text-rowan-pale hover:underline"
               >
                 Retry Action
               </button>

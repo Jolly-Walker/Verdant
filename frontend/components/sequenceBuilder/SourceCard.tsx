@@ -2,6 +2,7 @@
 
 import type React from 'react';
 import { useEffect, useState } from 'react';
+import { FieldError } from '@/components/ui/FieldError';
 import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
 import { positionToken } from '@/lib/sequenceBuilder/canvas';
 import type { BuilderStep, TokenState } from '@/lib/sequenceBuilder/types';
@@ -95,30 +96,22 @@ export function SourceCard({ step, isActive, userPositions, onSelect, onFocus }:
       <button
         type="button"
         onClick={onFocus}
-        className="w-56 min-h-48 text-left bg-verdant-paper border border-verdant-rule rounded-xl p-4 cursor-pointer hover:border-verdant-moss transition-all flex flex-col justify-between"
+        className="w-56 min-h-48 text-left bg-floor-bank/40 border border-floor-step rounded-xl p-4 cursor-pointer hover:border-lichen transition-all flex flex-col justify-between"
       >
         <div>
-          <div className="fl-eyebrow mb-2">SOURCE</div>
+          <div className="text-sm text-lichen-soft mb-2">Source</div>
           <div className="flex items-center gap-2 mb-2">
             <TokenIcon symbol={step.tokenOut.token} className="w-5 h-5" />
-            <span className="font-semibold text-verdant-text-primary text-sm">
-              {step.tokenOut.token}
-            </span>
+            <span className="font-semibold text-lichen text-sm">{step.tokenOut.token}</span>
           </div>
-          <div className="text-xs text-verdant-text-muted">
-            {getChainDisplayName(step.tokenOut.chain)}
-          </div>
-          <div className="text-xs text-verdant-text-muted font-mono mt-1">
-            {isWallet ? 'Wallet' : 'Aave supply'}
-          </div>
+          <div className="text-sm text-lichen-soft">{getChainDisplayName(step.tokenOut.chain)}</div>
+          <div className="text-sm text-lichen-soft mt-1">{isWallet ? 'Wallet' : 'Aave supply'}</div>
         </div>
-        <div className="mt-4 pt-2 border-t border-verdant-rule">
-          <div className="font-mono text-sm font-bold text-verdant-text-primary">
+        <div className="mt-4 pt-2 border-t border-floor-step">
+          <div className="text-sm font-bold text-lichen">
             {formatToken(step.tokenOut.amount)} {step.tokenOut.token}
           </div>
-          <div className="font-mono text-xs text-verdant-text-muted">
-            {formatUsd(step.tokenOut.amountUsd)}
-          </div>
+          <div className="text-sm text-lichen-soft">{formatUsd(step.tokenOut.amountUsd)}</div>
         </div>
       </button>
     );
@@ -131,9 +124,7 @@ export function SourceCard({ step, isActive, userPositions, onSelect, onFocus }:
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1 mb-3 scrollbar-thin">
           {supplyPositions.length > 0 && (
             <div>
-              <div className="field-label text-[9px] uppercase tracking-wider">
-                Protocol Positions
-              </div>
+              <div className="field-label text-sm">Protocol Positions</div>
               {supplyPositions.map((pos) => {
                 const isSel = pos.id === selectedPositionId;
                 return (
@@ -141,25 +132,21 @@ export function SourceCard({ step, isActive, userPositions, onSelect, onFocus }:
                     type="button"
                     key={pos.id}
                     onClick={() => handlePositionClick(pos)}
-                    className={`w-full text-left flex items-center justify-between p-1.5 rounded text-xs cursor-pointer transition-colors ${
-                      isSel
-                        ? 'bg-verdant-moss/10 border border-verdant-moss/40'
-                        : 'hover:bg-verdant-paper'
+                    className={`w-full text-left flex items-center justify-between p-1.5 rounded text-sm cursor-pointer transition-colors ${
+                      isSel ? 'bg-floor-step/50 border border-lichen/40' : 'hover:bg-floor-step/50'
                     }`}
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
                       <TokenIcon symbol={pos.asset} className="w-4 h-4 shrink-0" />
                       <div className="truncate">
-                        <div className="font-medium text-verdant-text-primary truncate">
-                          {pos.asset}
-                        </div>
-                        <div className="text-[11px] text-verdant-text-muted truncate">
+                        <div className="font-medium text-lichen truncate">{pos.asset}</div>
+                        <div className="text-sm text-lichen-soft truncate">
                           {getProtocolDisplayName(pos.protocol)} · {getChainDisplayName(pos.chain)}
                         </div>
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                      <div className="font-mono text-[11px] text-verdant-text-primary font-bold">
+                      <div className="text-sm text-lichen font-bold">
                         {formatUsd(pos.amountUsd)}
                       </div>
                     </div>
@@ -171,7 +158,7 @@ export function SourceCard({ step, isActive, userPositions, onSelect, onFocus }:
 
           {walletPositions.length > 0 && (
             <div className="mt-2">
-              <div className="field-label text-[9px] uppercase tracking-wider">Wallet</div>
+              <div className="field-label text-sm">Wallet</div>
               {walletPositions.map((pos) => {
                 const id = `wallet-${pos.asset}-${pos.chain}`;
                 const isSel = id === selectedPositionId;
@@ -180,25 +167,21 @@ export function SourceCard({ step, isActive, userPositions, onSelect, onFocus }:
                     type="button"
                     key={pos.id}
                     onClick={() => handlePositionClick(pos)}
-                    className={`w-full text-left flex items-center justify-between p-1.5 rounded text-xs cursor-pointer transition-colors ${
-                      isSel
-                        ? 'bg-verdant-moss/10 border border-verdant-moss/40'
-                        : 'hover:bg-verdant-paper'
+                    className={`w-full text-left flex items-center justify-between p-1.5 rounded text-sm cursor-pointer transition-colors ${
+                      isSel ? 'bg-floor-step/50 border border-lichen/40' : 'hover:bg-floor-step/50'
                     }`}
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
                       <TokenIcon symbol={pos.asset} className="w-4 h-4 shrink-0" />
                       <div className="truncate">
-                        <div className="font-medium text-verdant-text-primary truncate">
-                          {pos.asset}
-                        </div>
-                        <div className="text-[11px] text-verdant-text-muted truncate">
+                        <div className="font-medium text-lichen truncate">{pos.asset}</div>
+                        <div className="text-sm text-lichen-soft truncate">
                           {getChainDisplayName(pos.chain)}
                         </div>
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                      <div className="font-mono text-[11px] text-verdant-text-primary font-bold">
+                      <div className="text-sm text-lichen font-bold">
                         {formatUsd(pos.amountUsd)}
                       </div>
                     </div>
@@ -211,10 +194,10 @@ export function SourceCard({ step, isActive, userPositions, onSelect, onFocus }:
       </div>
 
       {selectedPosition && (
-        <div className="mt-2 pt-2 border-t border-verdant-rule/60">
+        <div className="mt-2 pt-2 border-t border-floor-step/60">
           <div className="flex items-center justify-between gap-1">
-            <span className="field-label mb-0 text-[10px] font-semibold">Amount</span>
-            <span className="text-[10px] text-verdant-text-muted font-mono">
+            <span className="field-label mb-0 text-sm font-semibold">Amount</span>
+            <span className="text-sm text-lichen-soft">
               Max: {formatToken(selectedPosition.amount)}
             </span>
           </div>
@@ -224,20 +207,18 @@ export function SourceCard({ step, isActive, userPositions, onSelect, onFocus }:
               value={amountStr}
               onChange={handleAmountChange}
               placeholder="0.0"
-              className="field-input font-mono pr-12"
+              className="field-input pr-12"
             />
             <button
               type="button"
               onClick={() => handlePositionClick(selectedPosition)}
-              className="absolute right-2 text-[10px] bg-verdant-moss/10 text-verdant-moss hover:bg-verdant-moss/20 font-bold px-1.5 py-0.5 rounded transition-colors"
+              className="absolute right-2 text-sm bg-floor-step/50 text-foxglove-pale hover:bg-floor-step font-bold px-1.5 py-0.5 rounded transition-colors"
             >
               MAX
             </button>
           </div>
           {isOverBalance && (
-            <p role="alert" className="mt-1 text-xs text-verdant-loss">
-              More than you hold. Lower the amount to continue.
-            </p>
+            <FieldError>More than you hold. Lower the amount to continue.</FieldError>
           )}
         </div>
       )}

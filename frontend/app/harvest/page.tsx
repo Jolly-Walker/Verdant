@@ -3,9 +3,9 @@
 import { useEffect, useState } from 'react';
 import { HarvestButton } from '@/components/harvest/HarvestButton';
 import { RewardsList } from '@/components/harvest/RewardsList';
-import { AppHeader } from '@/components/layout/AppHeader';
+import { Page } from '@/components/layout/Page';
 import { Badge } from '@/components/ui/Badge';
-import { Card } from '@/components/ui/Card';
+import { Clearing } from '@/components/ui/Clearing';
 import { Spinner } from '@/components/ui/Spinner';
 import { TxLink } from '@/components/ui/TxLink';
 import { WarningBanner } from '@/components/ui/WarningBanner';
@@ -33,20 +33,18 @@ const CHAIN_LABELS: Record<string, string> = {
 
 /** Muted chain identity tints (see `verdant.chain` in tailwind.config.ts). */
 const CHAIN_COLORS: Record<string, string> = {
-  ethereum:
-    'text-verdant-chain-ethereum bg-verdant-chain-ethereum/10 border-verdant-chain-ethereum/25',
-  arbitrum:
-    'text-verdant-chain-arbitrum bg-verdant-chain-arbitrum/10 border-verdant-chain-arbitrum/25',
-  base: 'text-verdant-chain-base bg-verdant-chain-base/10 border-verdant-chain-base/25',
+  ethereum: 'text-lichen-soft bg-floor-step/50 border-floor-step',
+  arbitrum: 'text-lichen-soft bg-floor-step/50 border-floor-step',
+  base: 'text-lichen-soft bg-floor-step/50 border-floor-step',
 };
 
 function StatCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <Card className="flex flex-col gap-1">
-      <p className="fl-eyebrow">{label}</p>
-      <p className="text-2xl font-bold text-verdant-text-primary font-mono">{value}</p>
-      {sub && <p className="text-xs text-verdant-text-muted">{sub}</p>}
-    </Card>
+    <Clearing className="flex flex-col gap-1">
+      <p className="text-sm text-lichen-soft">{label}</p>
+      <p className="text-2xl font-bold text-lichen">{value}</p>
+      {sub && <p className="text-sm text-lichen-soft">{sub}</p>}
+    </Clearing>
   );
 }
 
@@ -64,16 +62,16 @@ function ProtocolRewardGroup({
   const totalUsd = rewards.reduce((s, r) => s + r.amountUsd, 0);
 
   return (
-    <div className="bg-verdant-surface border border-verdant-rule rounded-xl overflow-hidden shadow-organic">
+    <div className="bg-floor-wet border border-floor-step rounded-xl overflow-hidden">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-verdant-rule bg-verdant-paper/60">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-floor-step bg-floor-bank/30">
         <div className="flex items-center gap-3">
-          <span className="fl-serif text-lg text-verdant-pine">{protocolLabel}</span>
+          <span className="font-display font-bold text-lg text-lichen">{protocolLabel}</span>
           <div className="flex gap-1">
             {chains.map((c) => (
               <span
                 key={c}
-                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${CHAIN_COLORS[c] ?? 'text-verdant-text-muted bg-verdant-paper-deep/60 border-verdant-rule'}`}
+                className={`inline-flex items-center px-2 py-0.5 rounded-full text-sm font-semibold border ${CHAIN_COLORS[c] ?? 'text-lichen-soft bg-floor-bank/40 border-floor-step'}`}
               >
                 {CHAIN_LABELS[c] ?? c}
               </span>
@@ -81,9 +79,7 @@ function ProtocolRewardGroup({
           </div>
         </div>
         <div className="flex items-center gap-4">
-          <span className="text-verdant-profit font-semibold font-mono">
-            ${totalUsd.toFixed(2)}
-          </span>
+          <span className="text-lichen font-semibold">${totalUsd.toFixed(2)}</span>
           {chains.map((chain) => {
             const chainRewards = rewards.filter((r) => r.chain === chain);
             const chainUsd = chainRewards.reduce((s, r) => s + r.amountUsd, 0);
@@ -128,7 +124,7 @@ function HarvestHistory({ address }: { address: string }) {
 
   if (history.length === 0) {
     return (
-      <div className="text-center py-8 text-verdant-text-muted text-sm">
+      <div className="text-center py-8 text-lichen-soft text-sm">
         No harvest history yet. Claim your first rewards above.
       </div>
     );
@@ -138,7 +134,7 @@ function HarvestHistory({ address }: { address: string }) {
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
-          <tr className="text-verdant-text-muted text-xs uppercase tracking-wider border-b border-verdant-rule">
+          <tr className="text-lichen-soft text-sm border-b border-floor-step">
             <th className="text-left pb-3 pr-4">Protocol</th>
             <th className="text-left pb-3 pr-4">Chain</th>
             <th className="text-left pb-3 pr-4">Token</th>
@@ -147,17 +143,15 @@ function HarvestHistory({ address }: { address: string }) {
             <th className="text-left pb-3">Date</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-verdant-rule/60">
+        <tbody className="divide-y divide-floor-step/60">
           {history.map((rec) => (
-            <tr key={rec.id} className="hover:bg-verdant-paper/60 transition-colors">
+            <tr key={rec.id} className="hover:bg-floor-step/50 transition-colors">
               <td className="py-3 pr-4">
                 <Badge variant="default">{PROTOCOL_LABELS[rec.protocol] ?? rec.protocol}</Badge>
               </td>
-              <td className="py-3 pr-4 text-verdant-text-muted">
-                {CHAIN_LABELS[rec.chain] ?? rec.chain}
-              </td>
-              <td className="py-3 pr-4 text-verdant-text-primary">{rec.reward_token ?? '—'}</td>
-              <td className="py-3 pr-4 text-right text-verdant-profit font-medium font-mono">
+              <td className="py-3 pr-4 text-lichen-soft">{CHAIN_LABELS[rec.chain] ?? rec.chain}</td>
+              <td className="py-3 pr-4 text-lichen">{rec.reward_token ?? '—'}</td>
+              <td className="py-3 pr-4 text-right text-lichen font-medium">
                 {rec.reward_amount_usd != null ? `$${rec.reward_amount_usd.toFixed(2)}` : '—'}
               </td>
               <td className="py-3 pr-4">
@@ -165,7 +159,7 @@ function HarvestHistory({ address }: { address: string }) {
                   <TxLink
                     chain={rec.chain}
                     txHash={rec.tx_hash}
-                    className="text-verdant-moss hover:underline font-mono text-xs"
+                    className="text-foxglove-pale hover:underline text-sm"
                   >
                     {rec.tx_hash.slice(0, 10)}…
                   </TxLink>
@@ -173,7 +167,7 @@ function HarvestHistory({ address }: { address: string }) {
                   '—'
                 )}
               </td>
-              <td className="py-3 text-verdant-text-muted text-xs font-mono">
+              <td className="py-3 text-lichen-soft text-sm">
                 {rec.created_at ? new Date(rec.created_at).toLocaleDateString() : '—'}
               </td>
             </tr>
@@ -208,14 +202,14 @@ function AutoCompoundToggle({
   };
 
   return (
-    <div className="flex items-center justify-between py-3 border-b border-verdant-rule/60 last:border-0">
+    <div className="flex items-center justify-between py-3 border-b border-floor-step/60 last:border-0">
       <div>
-        <p className="text-verdant-text-primary text-sm font-medium">
+        <p className="text-lichen text-sm font-medium">
           {PROTOCOL_LABELS[setting.protocol] ?? setting.protocol}
           {' · '}
-          <span className="text-verdant-text-muted">{setting.asset}</span>
+          <span className="text-lichen-soft">{setting.asset}</span>
         </p>
-        <p className="text-verdant-text-muted text-xs capitalize">
+        <p className="text-lichen-soft text-sm capitalize">
           {CHAIN_LABELS[setting.chain] ?? setting.chain}
         </p>
       </div>
@@ -226,7 +220,7 @@ function AutoCompoundToggle({
         disabled={isUpdating}
         className={`
           relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200
-          ${enabled ? 'bg-verdant-moss' : 'bg-verdant-rule-strong'}
+          ${enabled ? 'bg-lichen' : 'bg-floor-step'}
           ${isUpdating ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
         `}
         role="switch"
@@ -234,7 +228,7 @@ function AutoCompoundToggle({
       >
         <span
           className={`
-            inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform duration-200
+            inline-block h-4 w-4 transform rounded-full bg-floor-bank  transition-transform duration-200
             ${enabled ? 'translate-x-6' : 'translate-x-1'}
           `}
         />
@@ -271,33 +265,22 @@ export default function HarvestPage() {
   // ── Not connected state ──────────────────────────────────────────────────
   if (!isMounted || !isConnected) {
     return (
-      <div className="min-h-screen text-verdant-text-primary">
-        <AppHeader />
-        <div className="flex items-center justify-center px-4 py-24">
-          <div className="text-center">
-            <div className="text-5xl mb-4">🌾</div>
-            <p className="fl-eyebrow">Harvest</p>
-            <h1 className="fl-serif mt-2 text-2xl text-verdant-pine">Connect your wallet</h1>
-            <p className="text-verdant-text-muted text-sm mt-2">
-              Connect a wallet to view and claim your protocol rewards
-            </p>
-          </div>
-        </div>
-      </div>
+      <Page>
+        <h1 className="mt-16 font-display text-4xl font-black">Connect your wallet</h1>
+        <p className="mt-3 text-lichen-soft">
+          Connect a wallet to view and claim your protocol rewards
+        </p>
+      </Page>
     );
   }
 
   return (
-    <div className="min-h-screen text-verdant-text-primary">
-      <AppHeader />
-
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 py-10 flex flex-col gap-8">
-        {/* ── Ledger masthead ─────────────────────────────────────────────── */}
+    <Page>
+      <div className="flex flex-col gap-8 pt-4">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="fl-eyebrow">Field ledger</p>
-            <h1 className="fl-serif mt-2 text-3xl text-verdant-pine md:text-4xl">Harvest</h1>
-            <p className="text-verdant-text-muted text-sm mt-2">
+            <h1 className="font-display text-4xl font-black md:text-5xl">Harvest</h1>
+            <p className="text-lichen-soft text-sm mt-2">
               Claim rewards from your DeFi positions across all protocols
             </p>
           </div>
@@ -306,7 +289,7 @@ export default function HarvestPage() {
             id="harvest-refresh-btn"
             onClick={refetch}
             disabled={isLoading}
-            className="btn btn-outline"
+            className="btn btn-secondary"
           >
             {isLoading ? (
               <Spinner size="sm" />
@@ -328,7 +311,6 @@ export default function HarvestPage() {
             )}
             Refresh
           </button>
-          <hr className="fl-double-rule mt-2 w-full" />
         </header>
 
         {/* ── Stats row ───────────────────────────────────────────────────── */}
@@ -366,7 +348,7 @@ export default function HarvestPage() {
         {error && <WarningBanner message={error} variant="error" />}
 
         {/* ── Tabs ────────────────────────────────────────────────────────── */}
-        <div className="flex border-b border-verdant-rule">
+        <div className="flex border-b border-floor-step">
           {(['rewards', 'history', 'settings'] as const).map((tab) => (
             <button
               type="button"
@@ -377,8 +359,8 @@ export default function HarvestPage() {
                 px-5 py-3 text-sm font-medium capitalize transition-colors border-b-2 -mb-px
                 ${
                   activeTab === tab
-                    ? 'text-verdant-moss border-verdant-moss'
-                    : 'text-verdant-text-muted border-transparent hover:text-verdant-text-primary'
+                    ? 'text-lichen border-lichen'
+                    : 'text-lichen-soft border-transparent hover:text-lichen'
                 }
               `}
             >
@@ -395,15 +377,15 @@ export default function HarvestPage() {
                 {[1, 2].map((i) => (
                   <div
                     key={i}
-                    className="h-48 bg-verdant-surface border border-verdant-rule rounded-xl animate-pulse"
+                    className="h-48 bg-floor-wet border border-floor-step rounded-xl animate-pulse"
                   />
                 ))}
               </div>
             ) : rewardsUnknown ? null : protocols.length === 0 ? (
               <div className="text-center py-16">
                 <div className="text-5xl mb-4">🌱</div>
-                <p className="text-verdant-text-primary font-medium">No claimable rewards</p>
-                <p className="text-verdant-text-muted text-sm mt-1">
+                <p className="text-lichen font-medium">No claimable rewards</p>
+                <p className="text-lichen-soft text-sm mt-1">
                   Your positions will start accruing rewards over time
                 </p>
               </div>
@@ -422,17 +404,19 @@ export default function HarvestPage() {
 
         {/* ── Tab: History ────────────────────────────────────────────────── */}
         {activeTab === 'history' && evmAddress && (
-          <Card>
-            <h2 className="fl-serif text-xl text-verdant-pine mb-5">Harvest History</h2>
+          <Clearing>
+            <h2 className="font-display font-bold text-xl text-lichen mb-5">Harvest History</h2>
             <HarvestHistory address={evmAddress} />
-          </Card>
+          </Clearing>
         )}
 
         {/* ── Tab: Settings ───────────────────────────────────────────────── */}
         {activeTab === 'settings' && (
-          <Card>
-            <h2 className="fl-serif text-xl text-verdant-pine mb-1">Auto-Compound Settings</h2>
-            <p className="text-verdant-text-muted text-sm mb-5">
+          <Clearing>
+            <h2 className="font-display font-bold text-xl text-lichen mb-1">
+              Auto-Compound Settings
+            </h2>
+            <p className="text-lichen-soft text-sm mb-5">
               When enabled, harvested rewards are automatically re-deposited into the same position.
             </p>
             {isLoadingSettings ? (
@@ -442,7 +426,7 @@ export default function HarvestPage() {
             ) : settingsError ? (
               <WarningBanner message={settingsError} variant="error" />
             ) : autoCompoundSettings.length === 0 ? (
-              <p className="text-verdant-text-muted text-sm text-center py-6">
+              <p className="text-lichen-soft text-sm text-center py-6">
                 No positions available for auto-compounding
               </p>
             ) : (
@@ -456,9 +440,9 @@ export default function HarvestPage() {
                 ))}
               </div>
             )}
-          </Card>
+          </Clearing>
         )}
-      </main>
-    </div>
+      </div>
+    </Page>
   );
 }

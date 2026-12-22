@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppHeader } from '@/components/layout/AppHeader';
+import { Page } from '@/components/layout/Page';
 import { SequenceComplete } from '@/components/sequence/SequenceComplete';
 import { SequencePlanView } from '@/components/sequence/SequencePlanView';
 import { SequenceStepActionsProvider } from '@/components/sequence/SequenceStepCard';
@@ -16,20 +16,10 @@ import { fetchWithTimeout } from '@/lib/utils/fetch';
 
 const IS_DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
 
-/** Every state of this page — including loading and error — keeps the nav. */
-function PageShell({ children }: { children: ReactNode }) {
-  return (
-    <div className="text-verdant-text-primary">
-      <AppHeader />
-      {children}
-    </div>
-  );
-}
-
 function PageNotice({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="mx-auto max-w-md px-4 py-24 text-center sm:px-6">
-      <h1 className="fl-serif text-2xl text-verdant-pine">{title}</h1>
+    <div className="mx-auto max-w-md py-24 text-center">
+      <h1 className="font-display text-3xl font-black">{title}</h1>
       {children}
     </div>
   );
@@ -146,31 +136,31 @@ export default function SequenceExecutionPage({ params }: { params: { planId: st
 
   if (!address)
     return (
-      <PageShell>
+      <Page wide>
         <PageNotice title="Connect your wallet">
-          <p className="mt-3 text-[15px] leading-relaxed text-verdant-text-muted">
+          <p className="mt-3 text-[15px] leading-relaxed text-lichen-soft">
             Connect the wallet that owns this sequence to review and execute its steps.
           </p>
         </PageNotice>
-      </PageShell>
+      </Page>
     );
 
   if (loading)
     return (
-      <PageShell>
+      <Page wide>
         <PageNotice title="Loading plan">
           <div className="mt-6 flex justify-center">
             <Spinner />
           </div>
         </PageNotice>
-      </PageShell>
+      </Page>
     );
 
   if (error)
     return (
-      <PageShell>
+      <Page wide>
         <PageNotice title="Sequence unavailable">
-          <p className="mt-3 text-[15px] leading-relaxed text-verdant-loss">{error}</p>
+          <p className="mt-3 text-[15px] leading-relaxed text-rowan-pale">{error}</p>
           <button
             type="button"
             onClick={() => router.push('/dashboard')}
@@ -179,14 +169,14 @@ export default function SequenceExecutionPage({ params }: { params: { planId: st
             Back to positions
           </button>
         </PageNotice>
-      </PageShell>
+      </Page>
     );
 
   if (!plan)
     return (
-      <PageShell>
+      <Page wide>
         <PageNotice title="Plan not found">
-          <p className="mt-3 text-[15px] leading-relaxed text-verdant-text-muted">
+          <p className="mt-3 text-[15px] leading-relaxed text-lichen-soft">
             This sequence no longer exists, or it belongs to another wallet.
           </p>
           <button
@@ -197,33 +187,33 @@ export default function SequenceExecutionPage({ params }: { params: { planId: st
             Back to positions
           </button>
         </PageNotice>
-      </PageShell>
+      </Page>
     );
 
   if (plan.status === 'complete') {
     return (
-      <PageShell>
+      <Page wide>
         <SequenceComplete plan={plan} />
-      </PageShell>
+      </Page>
     );
   }
 
   return (
-    <PageShell>
+    <Page wide>
       {simError && (
-        <div className="mx-auto max-w-[1180px] px-4 pt-8 sm:px-6">
+        <div className="pt-4">
           <div
             role="alert"
-            className="flex flex-col gap-3 rounded-lg border border-verdant-loss/25 bg-verdant-loss/10 p-3 sm:flex-row sm:items-center sm:justify-between"
+            className="flex flex-col gap-3 rounded-lg border border-rowan-pale/60 bg-rowan/40 p-3 sm:flex-row sm:items-center sm:justify-between"
           >
-            <p className="text-sm text-verdant-loss">
+            <p className="text-sm text-rowan-pale">
               Simulation request failed — {simError} Nothing was signed.
             </p>
             <button
               type="button"
               onClick={retryFocusedSimulation}
               disabled={!focusedStepId}
-              className="btn btn-danger btn-sm shrink-0"
+              className="btn btn-secondary btn-sm shrink-0"
             >
               Retry simulation
             </button>
@@ -245,6 +235,6 @@ export default function SequenceExecutionPage({ params }: { params: { planId: st
           onRefetchCost={refetchCost}
         />
       </SequenceStepActionsProvider>
-    </PageShell>
+    </Page>
   );
 }

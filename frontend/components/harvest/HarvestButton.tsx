@@ -46,7 +46,7 @@ export function HarvestButton({
         {(isSimulating || isSigning) && <Spinner size="sm" />}
         {label}
       </button>
-      {error && <p className="text-verdant-loss text-xs max-w-xs text-right font-mono">{error}</p>}
+      {error && <p className="text-rowan-pale text-sm max-w-xs text-right">{error}</p>}
     </div>
   );
 }

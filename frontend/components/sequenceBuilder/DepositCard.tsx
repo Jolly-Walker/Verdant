@@ -44,31 +44,31 @@ export function DepositCard({
       <button
         type="button"
         onClick={onFocus}
-        className="w-56 min-h-48 text-left bg-verdant-paper border border-verdant-rule rounded-xl p-4 cursor-pointer hover:border-verdant-moss transition-all flex flex-col justify-between"
+        className="w-56 min-h-48 text-left bg-floor-bank/40 border border-floor-step rounded-xl p-4 cursor-pointer hover:border-lichen transition-all flex flex-col justify-between"
       >
         <div>
-          <div className="fl-eyebrow mb-2">DEPOSIT</div>
-          <div className="font-semibold text-verdant-text-primary text-sm leading-snug">
+          <div className="text-sm text-lichen-soft mb-2">Deposit</div>
+          <div className="font-semibold text-lichen text-sm leading-snug">
             {selectedDestination.displayName}
           </div>
-          <div className="text-xs text-verdant-text-muted mt-1">
+          <div className="text-sm text-lichen-soft mt-1">
             {getChainDisplayName(selectedDestination.chain)} ·{' '}
-            <span className="font-mono font-semibold text-verdant-profit">
+            <span className="font-semibold text-lichen">
               {formatPercent(selectedDestination.apy)}
             </span>
             {selectedDestination.apyMean30d != null && (
-              <span className="font-mono text-verdant-text-muted ml-1">
+              <span className="text-lichen-soft ml-1">
                 ({formatPercent(selectedDestination.apyMean30d)} 30d avg)
               </span>
             )}
             {selectedDestination.lockPeriodDays != null && (
-              <span className="ml-1 text-verdant-caution">
+              <span className="ml-1 text-primrose">
                 · 🔒 {selectedDestination.lockPeriodDays}d lock
               </span>
             )}
           </div>
         </div>
-        <div className="mt-4 pt-2 border-t border-verdant-rule font-mono text-xs text-verdant-text-muted">
+        <div className="mt-4 pt-2 border-t border-floor-step text-sm text-lichen-soft">
           → {selectedDestination.outputTokenSymbol}
         </div>
       </button>
@@ -82,13 +82,13 @@ export function DepositCard({
           {isLoading && (
             <div className="space-y-2">
               {[1, 2, 3].map((i) => (
-                <div key={i} className="h-12 bg-verdant-paper-deep rounded animate-pulse" />
+                <div key={i} className="h-12 bg-floor-bank/60 rounded animate-pulse" />
               ))}
             </div>
           )}
 
           {error && !isLoading && (
-            <div className="text-xs text-verdant-loss text-center py-4">
+            <div className="text-sm text-rowan-pale text-center py-4">
               Failed to load destinations.{' '}
               <button
                 type="button"
@@ -109,27 +109,27 @@ export function DepositCard({
                   type="button"
                   key={dest.id}
                   onClick={() => handleRowClick(dest)}
-                  className={`w-full text-left p-2 rounded text-xs cursor-pointer border transition-colors ${
+                  className={`w-full text-left p-2 rounded text-sm cursor-pointer border transition-colors ${
                     isSel
-                      ? 'bg-verdant-moss/10 border-verdant-moss border-l-2'
-                      : 'border-verdant-rule hover:bg-verdant-paper'
+                      ? 'bg-floor-step/50 border-lichen border-l-2'
+                      : 'border-floor-step hover:bg-floor-step/50'
                   }`}
                 >
                   {/* Name row */}
-                  <div className="font-medium text-verdant-text-primary leading-snug flex items-center gap-1 flex-wrap">
+                  <div className="font-medium text-lichen leading-snug flex items-center gap-1 flex-wrap">
                     {dest.displayName}
                     {dest.lockPeriodDays != null && (
                       <span
-                        className="text-[9px] bg-verdant-caution/10 text-verdant-caution border border-verdant-caution/25
-                                     px-1 py-0.5 rounded font-semibold uppercase tracking-wide"
+                        className="text-sm bg-primrose/10 text-primrose border border-primrose/25
+                                     px-1 py-0.5 rounded font-semibold  "
                       >
                         🔒 {dest.lockPeriodDays}d
                       </span>
                     )}
                     {dest.lockDescription && dest.lockPeriodDays == null && (
                       <span
-                        className="text-[9px] bg-verdant-caution/10 text-verdant-caution border border-verdant-caution/25
-                                     px-1 py-0.5 rounded font-semibold uppercase tracking-wide"
+                        className="text-sm bg-primrose/10 text-primrose border border-primrose/25
+                                     px-1 py-0.5 rounded font-semibold  "
                       >
                         🔒 Locked
                       </span>
@@ -137,19 +137,15 @@ export function DepositCard({
                   </div>
 
                   {/* APY row */}
-                  <div className="flex items-center justify-between mt-1 text-[10px]">
-                    <span className="text-verdant-text-muted">
-                      {getChainDisplayName(dest.chain)}
-                    </span>
+                  <div className="flex items-center justify-between mt-1 text-sm">
+                    <span className="text-lichen-soft">{getChainDisplayName(dest.chain)}</span>
                     <div className="flex items-center gap-1.5">
                       {dest.apyMean30d != null && (
-                        <span className="text-verdant-text-muted font-mono">
+                        <span className="text-lichen-soft">
                           {formatPercent(dest.apyMean30d)} 30d
                         </span>
                       )}
-                      <span className="font-mono font-semibold text-verdant-profit">
-                        {formatPercent(dest.apy)}
-                      </span>
+                      <span className="font-semibold text-lichen">{formatPercent(dest.apy)}</span>
                     </div>
                   </div>
 
@@ -159,8 +155,8 @@ export function DepositCard({
                       {dest.rewardTokens.slice(0, 3).map((addr) => (
                         <span
                           key={addr}
-                          className="text-[9px] bg-verdant-paper-deep/60 text-verdant-text-muted
-                                   border border-verdant-rule px-1 py-0.5 rounded font-mono"
+                          className="text-sm bg-floor-bank/40 text-lichen-soft
+                                   border border-floor-step px-1 py-0.5 rounded "
                         >
                           +{addr.slice(0, 6)}
                         </span>
@@ -172,7 +168,7 @@ export function DepositCard({
             })}
 
           {!isLoading && !error && destinations.length === 0 && (
-            <div className="text-xs text-verdant-text-muted text-center py-6">
+            <div className="text-sm text-lichen-soft text-center py-6">
               No supported destinations for {tokenIn.token} on {getChainDisplayName(tokenIn.chain)}.
               {tokenIn.token === 'ETH' &&
                 ' Lending markets take WETH, so add a swap to WETH first.'}

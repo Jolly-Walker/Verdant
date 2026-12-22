@@ -75,7 +75,7 @@ export function SequenceModal({
       isOpen={isOpen}
       onClose={onClose}
       title="Choose a sequence"
-      eyebrow="Transaction sequence"
+      subtitle="Transaction sequence"
       size="lg"
       footer={
         showForm ? (
@@ -104,15 +104,15 @@ export function SequenceModal({
         />
 
         {selectedTemplate === 'exitPendle' && !values.ptAddress ? (
-          <div className="rounded-xl border border-verdant-loss/20 bg-verdant-surface-accent p-8 text-center">
-            <p className="text-verdant-loss">
-              Please use the Exit button from your Pendle position.
-            </p>
+          <div className="rounded-xl border border-rowan-pale/60 bg-floor-bank/40 p-8 text-center">
+            <p className="text-rowan-pale">Please use the Exit button from your Pendle position.</p>
           </div>
         ) : (
           selectedTemplate && (
-            <div className="space-y-4 rounded-xl border border-verdant-rule bg-verdant-surface-accent p-6">
-              <h3 className="fl-serif mb-4 text-lg text-verdant-pine">Configure Parameters</h3>
+            <div className="space-y-4 rounded-xl border border-floor-step bg-floor-bank/40 p-6">
+              <h3 className="font-display font-bold mb-4 text-lg text-lichen">
+                Configure Parameters
+              </h3>
               <TemplateParamsForm
                 templateId={selectedTemplate}
                 values={values}

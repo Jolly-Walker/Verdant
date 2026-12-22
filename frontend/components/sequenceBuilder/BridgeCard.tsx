@@ -80,21 +80,19 @@ export function BridgeCard({
       <button
         type="button"
         onClick={onFocus}
-        className="w-56 min-h-48 text-left bg-verdant-paper border border-verdant-rule rounded-xl p-4 cursor-pointer hover:border-verdant-moss transition-all flex flex-col justify-between"
+        className="w-56 min-h-48 text-left bg-floor-bank/40 border border-floor-step rounded-xl p-4 cursor-pointer hover:border-lichen transition-all flex flex-col justify-between"
       >
         <div>
-          <div className="fl-eyebrow mb-2">BRIDGE</div>
-          <div className="font-semibold text-verdant-text-primary text-sm leading-snug">
+          <div className="text-sm text-lichen-soft mb-2">Bridge</div>
+          <div className="font-semibold text-lichen text-sm leading-snug">
             {getChainDisplayName(tokenIn.chain)} → {getChainDisplayName(selectedToChain)}
           </div>
-          <div className="text-xs text-verdant-text-muted mt-1 font-mono">
+          <div className="text-sm text-lichen-soft mt-1">
             {displayQuote.label} ·{' '}
-            <span className="font-semibold text-verdant-text-primary">
-              {formatUsd(displayQuote.feeUsd)}
-            </span>
+            <span className="font-semibold text-lichen">{formatUsd(displayQuote.feeUsd)}</span>
           </div>
         </div>
-        <div className="mt-4 pt-2 border-t border-verdant-rule font-mono text-xs text-verdant-text-muted">
+        <div className="mt-4 pt-2 border-t border-floor-step text-sm text-lichen-soft">
           ~{displayQuote.timeSeconds}s transfer time
         </div>
       </button>
@@ -106,10 +104,7 @@ export function BridgeCard({
       <div>
         {/* Chain selector */}
         <div className="mb-2">
-          <label
-            htmlFor={toChainSelectId}
-            className="field-label text-[9px] uppercase tracking-wider"
-          >
+          <label htmlFor={toChainSelectId} className="field-label text-sm">
             To Chain
           </label>
           <select
@@ -128,7 +123,7 @@ export function BridgeCard({
 
         {/* Bridge options */}
         <div>
-          <span className="field-label text-[9px] uppercase tracking-wider">Route Quotes</span>
+          <span className="field-label text-sm">Route Quotes</span>
           <div className="space-y-1.5">
             {quotes.map((q) => {
               const isSel = q.bridgeId === bridgeId;
@@ -137,24 +132,24 @@ export function BridgeCard({
                   type="button"
                   key={q.bridgeId}
                   onClick={() => handleBridgeClick(q)}
-                  className={`w-full text-left p-1.5 rounded text-[11px] cursor-pointer border transition-colors ${
+                  className={`w-full text-left p-1.5 rounded text-sm cursor-pointer border transition-colors ${
                     isSel
-                      ? 'bg-verdant-moss/10 border-verdant-moss border-l-2'
-                      : 'border-verdant-rule hover:bg-verdant-paper'
+                      ? 'bg-floor-step/50 border-lichen border-l-2'
+                      : 'border-floor-step hover:bg-floor-step/50'
                   }`}
                 >
-                  <div className="flex items-center justify-between font-medium text-verdant-text-primary">
+                  <div className="flex items-center justify-between font-medium text-lichen">
                     <span>{q.label}</span>
-                    <span className="font-mono">{formatUsd(q.feeUsd)}</span>
+                    <span>{formatUsd(q.feeUsd)}</span>
                   </div>
-                  <div className="text-[11px] text-verdant-text-muted mt-0.5 font-mono">
+                  <div className="text-sm text-lichen-soft mt-0.5">
                     Sample quote · ~{q.timeSeconds}s
                   </div>
                 </button>
               );
             })}
             {quotes.length === 0 && (
-              <div className="text-[10px] text-verdant-text-muted text-center py-2">
+              <div className="text-sm text-lichen-soft text-center py-2">
                 No bridge quotes available.
               </div>
             )}

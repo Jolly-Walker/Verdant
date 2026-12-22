@@ -91,12 +91,12 @@ export function SidePanel({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="border-b border-verdant-rule px-4 py-3">
-        <p className="fl-eyebrow">{eyebrow}</p>
+      <div className="border-b border-floor-step px-4 py-3">
+        <p className="text-sm text-lichen-soft">{eyebrow}</p>
         <h3
           ref={headingRef}
           tabIndex={-1}
-          className="fl-serif mt-0.5 text-lg text-verdant-pine focus:outline-none"
+          className="font-display font-bold mt-0.5 text-lg text-lichen focus:outline-none"
         >
           {heading}
         </h3>
@@ -189,7 +189,7 @@ export function SidePanel({
       </div>
 
       {showContinue && (
-        <div className="border-t border-verdant-rule px-4 py-3">
+        <div className="border-t border-floor-step px-4 py-3">
           <button type="button" onClick={onFocusPalette} className="btn btn-primary btn-sm w-full">
             Choose next action →
           </button>
