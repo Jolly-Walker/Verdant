@@ -51,7 +51,9 @@ export function DepositNode({ data }: NodeProps<DepositFlowNode>) {
               <span className="truncate">{getChainDisplayName(out.chain)}</span>
             </>
           ) : (
-            <span className="italic text-verdant-teak">Pick a position to fund the sequence</span>
+            <span className="italic text-verdant-teak">
+              {out.token ? 'Enter an amount' : 'Pick a position to fund the sequence'}
+            </span>
           )}
         </div>
       </div>

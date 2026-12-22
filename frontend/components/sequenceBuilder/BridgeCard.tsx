@@ -1,7 +1,7 @@
 'use client';
 
 import type React from 'react';
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { DEMO_BRIDGE_QUOTES } from '@/lib/sequenceBuilder/fixtures';
 import type { TokenState } from '@/lib/sequenceBuilder/types';
 import { formatUsd } from '@/lib/utils/formatting';
@@ -62,28 +62,6 @@ export function BridgeCard({
     });
   };
 
-  // Re-emit if chain changes but a valid bridge is already selected or matches
-  useEffect(() => {
-    if (bridgeId) {
-      const match = quotes.find((q) => q.bridgeId === bridgeId);
-      if (match) {
-        const priceUsd = tokenIn.amountUsd / tokenIn.amount;
-        const feeAmount = match.feeUsd / priceUsd;
-        const outputAmount = Math.max(tokenIn.amount - feeAmount, 0);
-        const outputAmountUsd = Math.max(tokenIn.amountUsd - match.feeUsd, 0);
-
-        onSelect(toChain, match.bridgeId, match.feeUsd, {
-          token: tokenIn.token,
-          chain: toChain,
-          amount: outputAmount,
-          amountUsd: outputAmountUsd,
-          positionType: 'wallet',
-        });
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [toChain]);
-
   const selectedQuote = quotes.find((q) => q.bridgeId === selectedBridgeId);
 
   // Complete (read-only) view
@@ -119,10 +97,8 @@ export function BridgeCard({
   }
 
   return (
-    <div className="w-56 min-h-48 bg-verdant-surface border-2 border-verdant-moss rounded-xl p-4 shadow-organic flex flex-col justify-between">
+    <div className="flex h-full w-full flex-col">
       <div>
-        <div className="fl-eyebrow mb-2">BRIDGE</div>
-
         {/* Chain selector */}
         <div className="mb-2">
           <label
@@ -148,7 +124,7 @@ export function BridgeCard({
         {/* Bridge options */}
         <div>
           <span className="field-label text-[9px] uppercase tracking-wider">Route Quotes</span>
-          <div className="space-y-1.5 max-h-24 overflow-y-auto pr-1 scrollbar-thin">
+          <div className="space-y-1.5">
             {quotes.map((q) => {
               const isSel = q.bridgeId === bridgeId;
               return (
@@ -166,8 +142,8 @@ export function BridgeCard({
                     <span>{q.label}</span>
                     <span className="font-mono">{formatUsd(q.feeUsd)}</span>
                   </div>
-                  <div className="text-[9px] text-verdant-text-muted mt-0.5 font-mono">
-                    ~{q.timeSeconds}s
+                  <div className="text-[11px] text-verdant-text-muted mt-0.5 font-mono">
+                    Sample quote · ~{q.timeSeconds}s
                   </div>
                 </button>
               );

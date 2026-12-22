@@ -12,20 +12,25 @@ import { usePositions } from '@/hooks/usePositions';
 import { useSequencer } from '@/hooks/useSequencer';
 import { useWallet } from '@/hooks/useWallet';
 import { DEMO_WALLET_ADDRESS } from '@/lib/demo/wallet';
+import { PROTOCOL_DISPLAY_MAP } from '@/lib/plugins/protocols/metadata';
 import {
   activeStep,
   appendStepOfKind,
+  canSubmit,
   commitStep,
+  initialSteps,
   removeStepAt,
   replaceStepAt,
 } from '@/lib/sequenceBuilder/canvas';
-import { builderStepsToSequencePlan, canSubmit } from '@/lib/sequenceBuilder/logic';
+import { builderStepsToSequencePlan } from '@/lib/sequenceBuilder/logic';
 import type {
   ActionType,
   BuilderStep,
   DepositDestination,
   TokenState,
 } from '@/lib/sequenceBuilder/types';
+import { getChainDisplayName } from '@/lib/utils/chains';
+import { formatToken } from '@/lib/utils/formatting';
 import type { BridgeId, ChainId } from '@/types/shared';
 import { SidePanel } from './canvas/SidePanel';
 import { SummaryBar } from './SummaryBar';
@@ -55,19 +60,18 @@ interface SequenceBuilderModalProps {
   initialPositionId?: string;
 }
 
-/** A factory, not a shared constant: the returned array becomes mutable state. */
-function createInitialSteps(): BuilderStep[] {
-  return [{ kind: 'source', tokenOut: { token: '', chain: 'ethereum', amount: 0, amountUsd: 0 } }];
-}
-
 /** Tailwind's `lg` breakpoint — above it the side panel is permanently docked. */
 const DESKTOP_QUERY = '(min-width: 1024px)';
 
-export function SequenceBuilderModal({
-  isOpen,
+/** Mounted only while open, so every open starts from fresh state. */
+export function SequenceBuilderModal({ isOpen, ...props }: SequenceBuilderModalProps) {
+  return isOpen ? <OpenSequenceBuilder {...props} /> : null;
+}
+
+function OpenSequenceBuilder({
   onClose,
   initialPositionId,
-}: SequenceBuilderModalProps) {
+}: Omit<SequenceBuilderModalProps, 'isOpen'>) {
   const router = useRouter();
   const { positions } = usePositions();
   const { createPlan } = useSequencer();
@@ -83,43 +87,13 @@ export function SequenceBuilderModal({
   const sheetTriggerRef = useRef<HTMLButtonElement>(null);
   const wasSheetOpen = useRef(false);
 
-  // Initialize steps array
-  const [steps, setSteps] = useState<BuilderStep[]>(createInitialSteps);
-  const [activeStepIndex, setActiveStepIndex] = useState<number>(0);
+  const [steps, setSteps] = useState<BuilderStep[]>(() =>
+    initialSteps(positions, initialPositionId),
+  );
+  const [activeStepIndex, setActiveStepIndex] = useState<number>(steps.length - 1);
   // Bumped whenever the control the user was on is about to unmount; SidePanel
   // parks focus on its heading so keyboard focus never falls back to <body>.
   const [panelFocusNonce, setPanelFocusNonce] = useState(0);
-
-  // Sync / pre-seed from initialPositionId
-  useEffect(() => {
-    if (isOpen && initialPositionId && positions.length > 0) {
-      const pos = positions.find((p) => p.id === initialPositionId);
-      if (pos && pos.positionType !== 'borrow') {
-        const tokenOut: TokenState = {
-          token: pos.asset,
-          chain: pos.chain,
-          amount: pos.amount,
-          amountUsd: pos.amountUsd,
-          sourcePositionId: pos.id,
-          positionType: pos.positionType === 'supply' ? 'supply' : 'wallet',
-        };
-        setSteps(commitStep([], 0, { kind: 'source', tokenOut }));
-        setActiveStepIndex(1);
-      }
-    } else if (isOpen && !initialPositionId) {
-      // Reset
-      setSteps(createInitialSteps());
-      setActiveStepIndex(0);
-    }
-  }, [isOpen, initialPositionId, positions]);
-
-  // A stale failure from a previous attempt must not greet the next open.
-  useEffect(() => {
-    if (isOpen) {
-      setExecuteError(null);
-      setIsSheetOpen(false);
-    }
-  }, [isOpen]);
 
   // Sheet focus: in on open, back to the trigger on close (the trigger only
   // re-mounts on the closing render, so restoring has to happen in an effect).
@@ -161,8 +135,6 @@ export function SequenceBuilderModal({
     },
     [steps],
   );
-
-  if (!isOpen) return null;
 
   // Commits the active step, reopens the palette on its output token, and
   // advances focus to it.
@@ -283,12 +255,18 @@ export function SequenceBuilderModal({
   const paletteMode = activeStep(steps, activeStepIndex).kind === 'action-select';
   const sheetLabel = paletteMode ? 'Add step' : 'Configure step';
 
+  const loan = positions.find((p) => p.id === initialPositionId && p.positionType === 'borrow');
+
   return (
     <Modal
-      isOpen={isOpen}
+      isOpen
       onClose={onClose}
-      eyebrow="Custom sequence"
-      title="Build a Sequence"
+      eyebrow={
+        loan
+          ? `${PROTOCOL_DISPLAY_MAP[loan.protocol]?.displayName ?? loan.protocol} · ${getChainDisplayName(loan.chain)} · ${formatToken(loan.amount)} ${loan.asset} owed`
+          : 'Custom sequence'
+      }
+      title={loan ? `Repay ${loan.asset} loan` : 'Build a Sequence'}
       size="2xl"
       footer={
         <div className="flex flex-col gap-3">
@@ -315,7 +293,9 @@ export function SequenceBuilderModal({
         </div>
       }
     >
-      <div className="relative flex h-[clamp(420px,60dvh,640px)] gap-4">
+      {/* 282px is the dialog's header, footer and padding: from `sm` up the row then
+          ends above the footer instead of hiding the panel's controls behind it. */}
+      <div className="relative flex h-[clamp(420px,60dvh,640px)] gap-4 sm:h-[clamp(320px,calc(85dvh-282px),640px)]">
         <SequenceCanvas
           className={CANVAS_LAYOUT}
           steps={steps}

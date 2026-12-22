@@ -1,11 +1,12 @@
 'use client';
 
-import { Handle, type Node, type NodeProps, Position } from '@xyflow/react';
+import { Handle, type Node, type NodeProps, Position, useNodeId } from '@xyflow/react';
 import { TokenIcon } from '@/components/positions/TokenIcon';
 import { PlusIcon } from '@/components/ui/PlusIcon';
 import { XIcon } from '@/components/ui/XIcon';
 import { NODE_WIDTH, summarizeStep } from '@/lib/sequenceBuilder/canvas';
 import type { BuilderStep } from '@/lib/sequenceBuilder/types';
+import { useFitNodes } from './useFitNodes';
 
 /**
  * Data carried by every canvas node. A `type` (not `interface`) so it satisfies
@@ -80,7 +81,7 @@ export function cardFrame(selected: boolean) {
  * Full-card hit target and the card's single tab stop — canvas nodes are not
  * focusable themselves (`nodesFocusable={false}`), so this button is what
  * keyboard users land on. Sits under the card's own `pointer-events-none`
- * content layer.
+ * content layer. Tabbing to a card outside the viewport pans to it.
  */
 export function CardFocusButton({
   label,
@@ -91,10 +92,17 @@ export function CardFocusButton({
   selected: boolean;
   onClick: () => void;
 }) {
+  const nodeId = useNodeId();
+  const fitNodes = useFitNodes();
   return (
     <button
       type="button"
       onClick={onClick}
+      onFocus={(e) => {
+        // Keyboard focus only: panning on pointer focus would slide the card
+        // out from under the click.
+        if (nodeId && e.currentTarget.matches(':focus-visible')) fitNodes([nodeId]);
+      }}
       aria-label={label}
       // Not a toggle: activating it makes this step the current one.
       aria-current={selected ? 'step' : undefined}
