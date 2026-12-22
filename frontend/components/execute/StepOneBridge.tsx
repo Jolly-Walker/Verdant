@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { DoneMark } from '@/components/sequence/DoneMark';
 import { Spinner } from '@/components/ui/Spinner';
 import { TxLink } from '@/components/ui/TxLink';
 import { WarningBanner } from '@/components/ui/WarningBanner';
@@ -155,80 +156,85 @@ export function StepOneBridge({
 
   if (isLoading) {
     return (
-      <div className="flex flex-col items-center justify-center py-12">
-        <Spinner size="lg" />
-        <p className="text-lichen-soft mt-4 text-sm">Finding best bridge routes...</p>
+      <div role="status" className="mt-6 flex min-h-[9rem] items-start gap-3.5">
+        <Spinner />
+        <p className="text-[19px] font-semibold leading-snug">Finding bridge routes</p>
       </div>
     );
   }
 
   if (error) {
-    return <WarningBanner message={error} variant="error" />;
+    return (
+      <div className="mt-6">
+        <WarningBanner message={error} variant="error" />
+      </div>
+    );
+  }
+
+  if (txHash) {
+    return (
+      <div className="mt-6">
+        <div role="status" className="flex items-start gap-3.5">
+          <span className="grid h-7 w-7 shrink-0 place-items-center">
+            {bridgeStatus === 'pending' ? <Spinner /> : <DoneMark />}
+          </span>
+          {bridgeStatus === 'pending' ? (
+            <div className="text-[17px] leading-snug">
+              <p className="text-[19px] font-semibold">
+                Bridging funds to {getChainDisplayName(toChain)}
+                {selectedQuote && ` via ${BRIDGE_DISPLAY_MAP[selectedQuote.bridgeId].displayName}`}
+              </p>
+              <p className="mt-1 text-lichen-soft">This usually takes a few minutes.</p>
+              {trackingUrl && (
+                <a
+                  href={trackingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="link mt-1 inline-block"
+                >
+                  View status
+                </a>
+              )}
+            </div>
+          ) : (
+            <p className="text-[19px] font-semibold">Funds bridged</p>
+          )}
+        </div>
+        <div className="mt-6 flex items-center gap-3">
+          <TxLink chain={fromChain} txHash={txHash} className="btn btn-secondary">
+            View transaction
+          </TxLink>
+          <button type="button" onClick={() => setTxHash(null)} className="btn btn-quiet">
+            Cancel
+          </button>
+        </div>
+      </div>
+    );
   }
 
   const isSigning = isBuildingTx || isSimulating;
 
   return (
-    <div className="space-y-6 mt-4">
-      {!txHash ? (
-        <>
-          <BridgeQuoteSelector
-            quotes={quotes}
-            selectedId={selectedQuote?.bridgeId || null}
-            onSelect={setSelectedQuote}
-            amountUsd={amountUsd}
-          />
-
-          <button
-            type="button"
-            onClick={handleBridge}
-            disabled={isSigning || !selectedQuote || !serializedTx}
-            className="btn btn-primary btn-lg w-full"
-          >
-            {isSimulating
-              ? 'Simulating route...'
-              : isSigning
-                ? 'Waiting for Wallet...'
-                : `Approve & Bridge ${formatAtomicToken(amount, token)} ${token}`}
-          </button>
-        </>
-      ) : (
-        <div className="space-y-4">
-          <div className="flex items-center justify-center py-6 px-4 bg-floor-bank/40 rounded-lg border border-floor-step">
-            {bridgeStatus === 'pending' ? (
-              <div className="text-center">
-                <Spinner size="md" className="mx-auto mb-3" />
-                <p className="text-sm text-lichen">
-                  Bridging funds to {getChainDisplayName(toChain)} via{' '}
-                  {selectedQuote && BRIDGE_DISPLAY_MAP[selectedQuote.bridgeId].displayName}...
-                </p>
-                {trackingUrl && (
-                  <a
-                    href={trackingUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-block mt-2 text-sm text-foxglove-pale hover:text-foxglove-pale underline"
-                  >
-                    View status ↗
-                  </a>
-                )}
-                <p className="text-sm text-lichen-soft mt-2">This usually takes a few minutes.</p>
-              </div>
-            ) : (
-              <span className="text-sm text-lichen font-semibold">Funds successfully bridged!</span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <TxLink chain={fromChain} txHash={txHash} className="btn btn-primary flex-1">
-              View Transaction
-            </TxLink>
-            <button type="button" onClick={() => setTxHash(null)} className="btn btn-quiet">
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
+    <div className="mt-6">
+      <BridgeQuoteSelector
+        quotes={quotes}
+        selectedId={selectedQuote?.bridgeId || null}
+        onSelect={setSelectedQuote}
+        amountUsd={amountUsd}
+      />
+      <button
+        type="button"
+        onClick={handleBridge}
+        disabled={isSigning || !selectedQuote || !serializedTx}
+        className="btn btn-primary btn-lg mt-5 w-full sm:w-auto"
+      >
+        {isBuildingTx && <Spinner size="sm" />}
+        {isSimulating
+          ? 'Simulating route'
+          : isBuildingTx
+            ? 'Awaiting wallet'
+            : `Approve & Bridge ${formatAtomicToken(amount, token)} ${token}`}
+      </button>
     </div>
   );
 }

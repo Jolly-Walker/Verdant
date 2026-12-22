@@ -1,5 +1,6 @@
 'use client';
 
+import { DoneMark } from '@/components/sequence/DoneMark';
 import { BRIDGE_DISPLAY_MAP } from '@/lib/plugins/bridges/metadata';
 import { formatUsd } from '@/lib/utils/formatting';
 import type { BridgeId, BridgeQuote } from '@/types/shared';
@@ -12,61 +13,57 @@ interface BridgeQuoteSelectorProps {
   amountUsd?: number;
 }
 
+/** The routes a bridge step can take. The chosen one is pressed into darker ground and ticked. */
 export function BridgeQuoteSelector({
   quotes,
   selectedId,
   onSelect,
   amountUsd,
 }: BridgeQuoteSelectorProps) {
-  if (quotes.length === 0) {
-    return (
-      <div className="text-center py-4 text-lichen-soft text-sm">No bridge quotes available.</div>
-    );
-  }
-
   return (
-    <div className="space-y-3">
-      <h3 className="text-sm text-lichen-soft mb-2">Select Bridge Provider</h3>
-      {quotes.map((quote) => {
-        const metadata = BRIDGE_DISPLAY_MAP[quote.bridgeId];
-        const isSelected = selectedId === quote.bridgeId;
-        const feePercent = amountUsd ? (quote.feeUsd / amountUsd) * 100 : 0;
-        const isHighFee = feePercent > 0.5;
+    <section aria-labelledby="bridge-routes">
+      <h3 id="bridge-routes" className="text-[19px] font-semibold">
+        {quotes.length > 1 ? 'Choose a bridge' : 'Your bridge'}
+      </h3>
+      <ul className="-mx-4 mt-2 space-y-1">
+        {quotes.map((quote) => {
+          const { displayName, description } = BRIDGE_DISPLAY_MAP[quote.bridgeId];
+          const isSelected = selectedId === quote.bridgeId;
+          const feePercent = amountUsd ? (quote.feeUsd / amountUsd) * 100 : 0;
 
-        return (
-          <button
-            type="button"
-            key={quote.bridgeId}
-            onClick={() => onSelect(quote)}
-            className="w-full text-left transition-all"
-          >
-            <div
-              className={`p-4 border-2 rounded-lg transition-all ${
-                isSelected
-                  ? 'border-lichen bg-floor-step/50'
-                  : 'border-floor-step bg-floor-wet hover:bg-floor-step/50'
-              }`}
-            >
-              <div className="flex justify-between items-start mb-1">
-                <span className="font-semibold text-lichen">{metadata.displayName}</span>
-                <div className="text-right">
-                  <div className="font-bold text-lichen text-sm">{formatUsd(quote.feeUsd)}</div>
-                  {isHighFee && (
-                    <span className="text-sm text-primrose font-bold bg-primrose/10 border border-primrose/25 px-1.5 py-0.5 rounded">
-                      High fee: <span>{feePercent.toFixed(2)}%</span>
+          return (
+            <li key={quote.bridgeId}>
+              <button
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => onSelect(quote)}
+                className={`flex w-full items-center gap-4 rounded-2xl px-4 py-3 text-left leading-snug transition-colors ${
+                  isSelected ? 'bg-floor-bank' : 'hover:bg-floor-step/50'
+                }`}
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[17px] font-semibold">{displayName}</span>
+                  <span className="block text-[15px] text-lichen-soft">{description}</span>
+                </span>
+                <span className="shrink-0 text-right">
+                  <span className="block text-[17px] font-semibold text-primrose">
+                    {formatUsd(quote.feeUsd)}
+                  </span>
+                  <span className="block text-[15px] text-lichen-soft">
+                    ~{Math.ceil(quote.estimatedTimeSeconds / 60)} mins
+                  </span>
+                  {feePercent > 0.5 && (
+                    <span className="block text-[15px] font-semibold text-primrose">
+                      High fee: {feePercent.toFixed(2)}%
                     </span>
                   )}
-                </div>
-              </div>
-              <p className="text-sm text-lichen-soft mb-2">{metadata.description}</p>
-              <div className="flex justify-between items-center text-sm text-lichen-soft">
-                <span>~{Math.ceil(quote.estimatedTimeSeconds / 60)} mins</span>
-                {isSelected && <span className="text-lichen font-bold">Selected</span>}
-              </div>
-            </div>
-          </button>
-        );
-      })}
-    </div>
+                </span>
+                <span className="w-6 shrink-0">{isSelected && <DoneMark />}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

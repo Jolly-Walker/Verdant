@@ -1,160 +1,167 @@
+'use client';
+
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import Link from 'next/link';
+import { useEffect, useRef } from 'react';
 import { CostPreview } from '@/components/execute/CostPreview';
-import { WarningBanner } from '@/components/ui/WarningBanner';
+import { AppHeader } from '@/components/layout/AppHeader';
+import { DemoNotice } from '@/components/layout/DemoNotice';
+import { MossGround } from '@/components/moss/MossGround';
+import { Clearing } from '@/components/ui/Clearing';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { getTemplateDisplayName } from '@/lib/sequencer/templates';
-import { formatUsd } from '@/lib/utils/formatting';
 import type { CostPreviewResult } from '@/types/quote';
 import type { SequencePlan } from '@/types/sequencer';
-import { SequenceProgress } from './SequenceProgress';
-import { SequenceStepCard } from './SequenceStepCard';
+import type { BridgeQuote } from '@/types/shared';
+import { CurrentStep } from './CurrentStep';
+import { SequenceComplete } from './SequenceComplete';
+import { StepTrail } from './StepTrail';
 
+const CLEARING = 'current-step';
+const SETTLE = { type: 'spring', stiffness: 170, damping: 24 } as const;
+
+interface SequencePlanViewProps {
+  plan: SequencePlan;
+  currentStepId: string | null;
+  /** Why the last attempt to simulate or sign did not go through. */
+  problem: string | null;
+  onSign: (stepId: string) => void;
+  onRetrySimulation: (stepId: string) => void;
+  onBridged: (stepId: string, txHash: string, quote: BridgeQuote) => void;
+  costResult: CostPreviewResult | null;
+  costLoading: boolean;
+  staleStepIds: Set<string>;
+  expiredStepIds: Set<string>;
+  onRefetchCost: () => void;
+}
+
+/**
+ * A plan as one trail through the moss. The wide clearing holds the step to act
+ * on, first in the document and on the page; the trail beside it holds them all.
+ */
 export function SequencePlanView({
   plan,
   currentStepId,
+  problem,
   onSign,
-  onEdit,
-  costResult = null,
-  costLoading = false,
+  onRetrySimulation,
+  onBridged,
+  costResult,
+  costLoading,
   staleStepIds,
   expiredStepIds,
-  hasExpiredQuotes = false,
   onRefetchCost,
-}: {
-  plan: SequencePlan;
-  currentStepId: string | null;
-  onSign: (stepId: string) => void;
-  onEdit: () => void;
-  costResult?: CostPreviewResult | null;
-  costLoading?: boolean;
-  staleStepIds?: Set<string>;
-  expiredStepIds?: Set<string>;
-  hasExpiredQuotes?: boolean;
-  onRefetchCost?: () => void;
-}) {
-  const totalGasCost = plan.steps.reduce(
-    (acc, step) => acc + (step.simulation?.gasCostUsd || 0),
-    0,
-  );
-  // The receipt below itemizes `costResult`, so the header must quote the same total.
-  const estCost = costResult?.totalCostUsd ?? (plan.totalCostUsd || totalGasCost);
-  const confirmedCount = plan.steps.filter((s) => s.status === 'confirmed').length;
+}: SequencePlanViewProps) {
+  const still = useReducedMotion() ?? false;
+  const isStacked = useMediaQuery('(max-width: 1023px)');
+  const isComplete = plan.status === 'complete';
+  const index = plan.steps.findIndex((s) => s.id === currentStepId);
+  const current = plan.steps[index];
+  // Once complete, saying so is the heading of the page.
+  const Title = isComplete ? 'p' : 'h1';
+  const at = isComplete ? 'complete' : (current?.id ?? 'none');
 
-  const meta: { label: string; value: string; mono?: boolean }[] = [
-    { label: 'Est. cost', value: formatUsd(estCost), mono: true },
-    { label: 'Progress', value: `${confirmedCount} of ${plan.steps.length} confirmed` },
-    ...(plan.templateId ? [{ label: 'Type', value: getTemplateDisplayName(plan.templateId) }] : []),
-    { label: 'Created', value: new Date(plan.createdAt).toLocaleDateString() },
-  ];
+  // The button that was pressed goes with its step, so carry the focus on to the next.
+  const clearing = useRef<HTMLDivElement>(null);
+  const was = useRef(at);
+  useEffect(() => {
+    if (was.current === at) return;
+    was.current = at;
+    clearing.current
+      ?.querySelector<HTMLElement>(`[data-at=${JSON.stringify(at)}] :is(h1, h2)`)
+      ?.focus();
+  }, [at]);
 
-  const stepCards = plan.steps.map((step, index) => ({
-    isCurrent: step.id === currentStepId,
-    card: (
-      <SequenceStepCard
-        key={step.id}
-        step={step}
-        index={index}
-        isCurrent={step.id === currentStepId}
-        onAction={async () => onSign(step.id)}
-        isQuoteExpired={expiredStepIds?.has(step.id) ?? false}
-      />
-    ),
-  }));
-  const currentCard = stepCards.find((s) => s.isCurrent)?.card;
-  const otherCards = stepCards.filter((s) => !s.isCurrent).map((s) => s.card);
-
-  const sectionHeading = 'mb-4 text-sm font-semibold text-lichen-soft';
+  const totalGasCost = plan.steps.reduce((sum, s) => sum + (s.simulation?.gasCostUsd || 0), 0);
+  // The receipt itemizes `costResult`, so the total must be the same one.
+  const costUsd = costResult?.totalCostUsd ?? (plan.totalCostUsd || totalGasCost);
 
   return (
-    <div className="pt-4">
-      {/* ---------- Masthead ---------- */}
-      <header>
-        <h1 className="font-display font-black text-3xl leading-tight sm:text-4xl lg:text-5xl">
-          {plan.description}
-        </h1>
-
-        <dl className="mt-5 grid grid-cols-2 gap-x-9 gap-y-3 sm:flex sm:flex-wrap sm:items-end">
-          {meta.map((m) => (
-            <div key={m.label}>
-              <dt className="text-sm font-semibold text-lichen-soft">{m.label}</dt>
-              <dd className="mt-1 text-[15px] text-lichen">{m.value}</dd>
-            </div>
-          ))}
-        </dl>
-      </header>
-
-      {/* ---------- Body: spine rail + active column ----------
-          The active column comes first in the document, so on a phone the step
-          to act on is above the spine instead of below it. */}
-      <div className="mt-6 grid gap-10 lg:mt-8 lg:grid-cols-[290px_1fr]">
-        <div className="min-w-0 space-y-6">
-          {currentCard && (
-            <section>
-              <h2 className={sectionHeading}>Current step</h2>
-              {currentCard}
-            </section>
-          )}
-
-          {hasExpiredQuotes && (
-            <div className="flex flex-col gap-3 rounded-xl border border-rowan-pale/60 bg-rowan/40 p-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-sm text-rowan-pale">
-                Bridge quote expired — refresh before signing
-              </p>
-              <button type="button" onClick={onRefetchCost} className="btn btn-secondary btn-sm">
-                Refresh Quotes
-              </button>
-            </div>
-          )}
-
-          {/* Kept outside the collapsed receipt so they are read before signing. */}
-          {costResult?.warnings.map((w) => (
-            <WarningBanner key={`${w.type}-${w.message}`} message={w.message} />
-          ))}
-
-          <details className="group">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-xl border border-floor-step bg-floor-wet px-5 py-4 [&::-webkit-details-marker]:hidden">
-              <span>
-                <span className="block text-sm font-semibold text-lichen">Total cost</span>
-                <span className="block text-sm text-lichen-soft">
-                  <span className="group-open:hidden">Show itemized receipt</span>
-                  <span className="hidden group-open:inline">Hide itemized receipt</span>
-                </span>
-              </span>
-              <span className="text-xl font-bold tabular-nums text-lichen">
-                {costLoading && !costResult ? 'Calculating…' : formatUsd(estCost)}
-              </span>
-            </summary>
-            <div className="mt-3">
-              <CostPreview
-                result={costResult && { ...costResult, warnings: [] }}
-                isLoading={costLoading}
-                staleStepIds={staleStepIds}
-                expiredStepIds={expiredStepIds}
-                stepIds={plan.steps.map((s) => s.id)}
-                refetch={onRefetchCost}
-              />
-            </div>
-          </details>
-
-          {otherCards.length > 0 && (
-            <section>
-              <h2 className={sectionHeading}>{currentCard ? 'Other steps' : 'Steps'}</h2>
-              <div className="space-y-4">{otherCards}</div>
-            </section>
-          )}
-
-          <button
-            type="button"
-            onClick={onEdit}
-            className="text-sm text-lichen-soft underline-offset-4 transition-colors hover:text-lichen hover:underline"
-          >
-            Cancel and return to dashboard
-          </button>
+    <MossGround edges={EDGES} className="flex min-h-dvh flex-col">
+      <Clearing tone="fern" bleed="top left right" flush className="pb-10 lg:pb-4">
+        <AppHeader />
+        <div className="px-5 pt-3 sm:px-10">
+          <Title className="font-display text-2xl font-bold leading-tight sm:text-[28px]">
+            {plan.description}
+          </Title>
+          <p className="mt-1 text-[15px] text-lichen-soft">
+            {plan.templateId && plan.templateId !== 'custom'
+              ? `${getTemplateDisplayName(plan.templateId)}, created `
+              : 'Created '}
+            {plan.createdAt.toLocaleDateString()}
+          </p>
         </div>
+      </Clearing>
 
-        <aside className="lg:sticky lg:top-8 lg:order-first lg:self-start">
-          <h2 className={sectionHeading}>Execution spine</h2>
-          <SequenceProgress plan={plan} currentStepId={currentStepId} />
-        </aside>
-      </div>
-    </div>
+      <main className="grid flex-1 grid-cols-[minmax(0,1fr)] gap-y-[72px] pb-[52px] max-lg:pt-8 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-x-[84px] lg:pr-8 xl:grid-cols-[minmax(0,1fr)_390px] xl:gap-x-[92px] xl:pr-10">
+        <Clearing
+          id={CLEARING}
+          bleed="left"
+          bank={isStacked ? STACKED_BANK : undefined}
+          flush
+          className="relative px-5 pb-10 pt-9 sm:px-10"
+        >
+          <div ref={clearing} className="lg:sticky lg:top-8">
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.div
+                key={at}
+                data-at={at}
+                initial={still ? false : { opacity: 0, x: 56 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, transition: { duration: 0.1 } }}
+                transition={{ ...SETTLE, delay: 0.08 }}
+              >
+                {isComplete ? (
+                  <SequenceComplete costUsd={costUsd} />
+                ) : (
+                  current && (
+                    <CurrentStep
+                      step={current}
+                      position={index + 1}
+                      total={plan.steps.length}
+                      isQuoteExpired={expiredStepIds.has(current.id)}
+                      warnings={costResult?.warnings ?? []}
+                      problem={problem}
+                      onSign={() => onSign(current.id)}
+                      onRetrySimulation={() => onRetrySimulation(current.id)}
+                      onBridged={(txHash, quote) => onBridged(current.id, txHash, quote)}
+                    />
+                  )
+                )}
+              </motion.div>
+            </AnimatePresence>
+
+            {/* Slides when the step above it changes height. */}
+            <motion.div layout={still ? false : 'position'} transition={SETTLE}>
+              {!isComplete && (
+                <div className="mt-7 max-w-[620px]">
+                  <CostPreview
+                    result={costResult}
+                    totalUsd={costUsd}
+                    isLoading={costLoading}
+                    staleStepIds={staleStepIds}
+                    expiredStepIds={expiredStepIds}
+                    onRefetch={onRefetchCost}
+                  />
+                  <Link href="/dashboard" className="link mt-5 inline-block text-[15px]">
+                    Cancel and return to dashboard
+                  </Link>
+                </div>
+              )}
+              <DemoNotice className="mt-5" />
+            </motion.div>
+          </div>
+        </Clearing>
+
+        <div className="ml-auto w-full max-w-[460px] sm:pr-10 lg:max-w-none lg:pr-0 lg:pt-10">
+          <StepTrail plan={plan} currentStepId={currentStepId} to={CLEARING} />
+        </div>
+      </main>
+    </MossGround>
   );
 }
+
+/** The right of the page is forest, and the trail runs through it. */
+const EDGES = { right: 522, bottom: 60 };
+/** Without room for forest beside the clearing, it lies above and below. */
+const STACKED_BANK = { top: 120, bottom: 120 };
