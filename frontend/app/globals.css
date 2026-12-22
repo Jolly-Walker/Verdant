@@ -17,7 +17,7 @@
 body {
   color: var(--foreground);
   background: var(--background);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  font-family: var(--font-text), sans-serif;
 }
 
 /* Warm paper grain + a soft pine vignette. Decorative; z-index -1
@@ -55,7 +55,7 @@ body::before {
 @layer components {
   /* ---------- Field Ledger typography signatures ---------- */
   .fl-serif {
-    font-family: var(--font-fraunces), Georgia, serif;
+    font-family: var(--font-display), sans-serif;
     font-optical-sizing: auto;
     font-variation-settings: "SOFT" 45;
     letter-spacing: -0.015em;
@@ -63,10 +63,10 @@ body::before {
 
   /* the almanac "chapter" numeral */
   .fl-numeral {
-    font-family: var(--font-fraunces), Georgia, serif;
+    font-family: var(--font-display), sans-serif;
     font-optical-sizing: auto;
     font-variation-settings: "SOFT" 64;
-    font-weight: 380;
+    font-weight: 700;
     letter-spacing: -0.02em;
     font-variant-numeric: lining-nums tabular-nums;
     line-height: 1;
@@ -85,7 +85,7 @@ body::before {
 
   /* mono uppercase eyebrow label above mastheads */
   .fl-eyebrow {
-    font-family: var(--font-geist-mono), monospace;
+    font-family: var(--font-text), sans-serif;
     font-size: 11px;
     letter-spacing: 0.2em;
     text-transform: uppercase;

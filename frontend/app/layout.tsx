@@ -1,25 +1,12 @@
 import type { Metadata, Viewport } from 'next';
-import { Fraunces } from 'next/font/google';
-import localFont from 'next/font/local';
+import { Red_Hat_Display, Red_Hat_Text } from 'next/font/google';
 import './globals.css';
 import { WalletProvider } from '@/components/wallet/WalletProvider';
 
-const geistSans = localFont({
-  src: './fonts/GeistVF.woff',
-  variable: '--font-geist-sans',
-  weight: '100 900',
-});
-const geistMono = localFont({
-  src: './fonts/GeistMonoVF.woff',
-  variable: '--font-geist-mono',
-  weight: '100 900',
-});
-// Display serif — the "Field Ledger" signature (almanac-warm, optical SOFT axis).
-// Geist Mono still owns all financial data; Fraunces is for headers + step numerals.
-const fraunces = Fraunces({
+const text = Red_Hat_Text({ subsets: ['latin'], variable: '--font-text', display: 'swap' });
+const display = Red_Hat_Display({
   subsets: ['latin'],
-  axes: ['SOFT', 'opsz'],
-  variable: '--font-fraunces',
+  variable: '--font-display',
   display: 'swap',
 });
 
@@ -29,7 +16,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#F4F1EA', // verdant.paper — tints mobile browser chrome to match
+  themeColor: '#22583c', // floor.fern
 };
 
 export default function RootLayout({
@@ -39,9 +26,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} ${fraunces.variable} antialiased`}
-      >
+      <body className={`${text.variable} ${display.variable} antialiased`}>
         <WalletProvider>{children}</WalletProvider>
       </body>
     </html>

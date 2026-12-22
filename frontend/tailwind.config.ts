@@ -9,6 +9,12 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        // Understory: the forest floor. Text is lichen, actions are foxglove,
+        // debt and risk are primrose. Neither flower colour is used for anything else.
+        floor: { fern: '#22583c', wet: '#143f2d', bank: '#0b2416', step: '#2f6b4a' },
+        lichen: { DEFAULT: '#eef3e2', soft: '#bfd3b8' },
+        foxglove: { DEFAULT: '#f0a3c6', deep: '#f7bcd6', ink: '#3a0c25' },
+        primrose: { DEFAULT: '#f6df7c', ink: '#33290a' },
         verdant: {
           // Brand Colors
           moss: {
@@ -79,8 +85,10 @@ const config: Config = {
         },
       },
       fontFamily: {
-        sans: ['var(--font-geist-sans)'],
-        mono: ['var(--font-geist-mono)'],
+        sans: ['var(--font-text)'],
+        display: ['var(--font-display)'],
+        // No monospace anywhere: tabular figures do its job.
+        mono: ['var(--font-text)'],
       },
       boxShadow: {
         organic: '0 4px 20px -4px rgba(26, 22, 20, 0.05)',
