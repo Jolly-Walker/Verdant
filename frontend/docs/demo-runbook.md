@@ -38,7 +38,7 @@ The flag is read at build time, so a build made without it is not a demo build.
 - **De-leverage:** open the USDC loan on Ethereum and choose "De-leverage". It repays 42,000 USDC and withdraws 28.13 WETH. The dialog shows about 15.69 WETH, which is what remains after the debt. Someone may ask where the USDC comes from, because the portfolio holds none on Ethereum.
 - **Repay the loan:** choose "Repay" on the same loan and open the Source card. Type **42003.40**, without a comma, then choose "Choose next action". Add Withdraw, Bridge to Ethereum with Across, and Repay, then select the Aave V3 USDC debt. The $3.40 bridge fee comes out of the amount, so exactly 42,000 arrives. The default amount leaves $3.40 owing.
 - **Harvest:** choose "Harvest $87" beside the net value, or "Claim rewards" on the Harvest page. The claim then disappears from both pages.
-- **Refresh during a plan:** the plan comes back at the same step. Do not refresh while a bridge is in progress, because it asks you to approve the bridge again.
+- **Refresh during a plan:** the plan comes back at the same step, also while a bridge is in progress.
 
 ## What to avoid
 
@@ -57,4 +57,4 @@ The flag is read at build time, so a build made without it is not a demo build.
 
 - **Bridge quotes in the builder are samples**, even outside demo mode. They are labelled "Sample quote".
 - **Swap prices and gas costs in the demo are estimates**, not live figures.
-- **Do not switch to a real wallet.** Live mode has known problems with amounts in the sequence form, and it has not been tested with real wallets.
+- **Do not switch to a real wallet.** Live mode has been tested only with stubs, never with a real wallet or a real bridge.

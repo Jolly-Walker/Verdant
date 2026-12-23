@@ -1,48 +1,43 @@
 import { NextResponse } from 'next/server';
-import { type Chain, createPublicClient, http } from 'viem';
-import { arbitrum, base, mainnet } from 'viem/chains';
 import { z } from 'zod';
 import { getNativeAssetPrice } from '@/lib/data/prices';
 import { getSequencePlan, updateSequencePlanStep } from '@/lib/data/sequencePlans';
 import { BRIDGE_REGISTRY } from '@/lib/plugins/bridges';
 import { PROTOCOL_REGISTRY } from '@/lib/plugins/protocols';
 import { SWAP_REGISTRY } from '@/lib/plugins/swaps';
-import { applyStepUpdate, computePlanStatus, serializeSequenceStep } from '@/lib/sequencer/engine';
+import {
+  applyStepUpdate,
+  computePlanStatus,
+  dependenciesConfirmed,
+  isBridgeStep,
+  serializeSequenceStep,
+  withRemainingTransactions,
+} from '@/lib/sequencer/engine';
 import { enforceRateLimit } from '@/lib/server/rateLimit';
-import { getRpcUrl } from '@/lib/server/rpc';
-import { simulateTransaction } from '@/lib/simulation/simulate';
+import { remainingTransactions } from '@/lib/server/remainingTransactions';
+import { getPublicClient } from '@/lib/server/rpc';
+import { simulateTransactions } from '@/lib/simulation/simulate';
+import { getChainDisplayName, isValidAddress } from '@/lib/utils/chains';
 import { detectWarnings } from '@/lib/utils/warnings';
 import { parseJson } from '@/lib/validation/http';
 import type { Warning } from '@/types/quote';
-import type { BridgeQuoteParams, ChainId, TxBuildParams } from '@/types/shared';
+import type { BridgeRoute, SequenceStep } from '@/types/sequencer';
+import {
+  ALL_BRIDGES,
+  type BridgeId,
+  type BridgeQuote,
+  type BridgeQuoteParams,
+  type TxBuildParams,
+  type UnsignedTx,
+} from '@/types/shared';
 
 const SimulateStepSchema = z.object({
   planId: z.uuid(),
   stepId: z.string(),
   walletAddress: z.string(),
+  /** Bridge steps only: the route the user picked. The server quotes it again itself. */
+  bridgeId: z.enum(ALL_BRIDGES).optional(),
 });
-
-const getClient = (chain: ChainId) => {
-  const rpcUrl = getRpcUrl(chain);
-  let viemChain: Chain;
-  switch (chain) {
-    case 'ethereum':
-      viemChain = mainnet;
-      break;
-    case 'arbitrum':
-      viemChain = arbitrum;
-      break;
-    case 'base':
-      viemChain = base;
-      break;
-    default:
-      viemChain = mainnet;
-  }
-  return createPublicClient({
-    chain: viemChain,
-    transport: http(rpcUrl, { timeout: 10000 }),
-  });
-};
 
 function validateBuildParams(
   pluginId: string,
@@ -75,6 +70,71 @@ function validateBuildParams(
   return null;
 }
 
+type Built = { txs: UnsignedTx[]; quote?: BridgeQuote } | { error: string };
+
+/** Everything the step's plugin wants signed, approvals included, in order. */
+async function buildTransactions(
+  step: SequenceStep,
+  pluginId: string,
+  walletAddress: string,
+): Promise<Built> {
+  if ('fromChain' in step.buildParams) {
+    const plugin = BRIDGE_REGISTRY[pluginId as BridgeId];
+    if (!plugin) return { error: notRegistered(pluginId) };
+    if (plugin.unavailableReason) {
+      return { error: `${plugin.displayName} is not available. ${plugin.unavailableReason}` };
+    }
+    const { recipientAddress, toChain } = step.buildParams;
+    if (!isValidAddress(recipientAddress, toChain)) {
+      return { error: `The recipient is not a valid ${getChainDisplayName(toChain)} address.` };
+    }
+    // The next step spends these funds from the plan's own wallet.
+    if (toChain !== 'solana' && recipientAddress.toLowerCase() !== walletAddress.toLowerCase()) {
+      return { error: 'A bridge step must deliver to the wallet that owns this plan.' };
+    }
+    const quote = await plugin.getQuote(step.buildParams);
+    if (!quote) return { error: `${plugin.displayName} did not return a quote. Please try again.` };
+    return { txs: await plugin.buildBridgeTx(quote), quote };
+  }
+
+  const protocol = PROTOCOL_REGISTRY[pluginId as keyof typeof PROTOCOL_REGISTRY];
+  if (protocol) {
+    const txs = await protocol.builder.buildTx(step.buildParams);
+    if (!txs?.length) {
+      return { error: 'Step has no transaction to simulate and failed to build one' };
+    }
+    if (pluginId === 'pendle' && txs.some((tx) => tx.data === '0x' && tx.value === 0n)) {
+      return {
+        error: 'Transaction builder returned stub data — this template is not ready for execution',
+      };
+    }
+    return { txs };
+  }
+  if (SWAP_REGISTRY[pluginId]) {
+    return {
+      error: `Swap via '${pluginId}' is not yet available for on-chain execution. This feature is coming soon.`,
+    };
+  }
+  return { error: notRegistered(pluginId) };
+}
+
+const notRegistered = (pluginId: string) =>
+  `Plugin '${pluginId}' is not registered. This action type is not yet supported for on-chain execution.`;
+
+function toRoute(quote: BridgeQuote): BridgeRoute {
+  const raw = quote.rawQuote;
+  return {
+    bridgeId: quote.bridgeId,
+    feeUsd: quote.feeUsd,
+    estimatedTimeSeconds: quote.estimatedTimeSeconds,
+    expiresAt: quote.expiresAt.toISOString(),
+    depositAddress:
+      raw && typeof raw === 'object' && 'depositAddress' in raw
+        ? String(raw.depositAddress)
+        : undefined,
+  };
+}
+
 export async function POST(req: Request) {
   // SPECS §19: 10 req/min per IP for step simulation.
   const limited = await enforceRateLimit(req, { bucket: 'simulate', limit: 10 });
@@ -83,7 +143,7 @@ export async function POST(req: Request) {
   const parsed = await parseJson(req, SimulateStepSchema);
   if (!parsed.ok) return parsed.response;
 
-  const { planId, stepId, walletAddress } = parsed.data;
+  const { planId, stepId, walletAddress, bridgeId } = parsed.data;
 
   try {
     const plan = await getSequencePlan(planId);
@@ -101,7 +161,23 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Step not found' }, { status: 404 });
     }
 
-    const paramsError = validateBuildParams(step.pluginId, step.buildParams);
+    // Signing again could send the same funds twice, so what is under way must finish.
+    if (['signing', 'bridging', 'confirmed'].includes(step.status)) {
+      return NextResponse.json(
+        { error: 'This step has already been sent to your wallet. Finish it before simulating.' },
+        { status: 409 },
+      );
+    }
+    if (!dependenciesConfirmed(plan, step)) {
+      return NextResponse.json(
+        { error: 'The steps before this one are not confirmed yet.' },
+        { status: 409 },
+      );
+    }
+
+    const isBridge = isBridgeStep(step);
+    const pluginId = (isBridge && bridgeId) || step.pluginId;
+    const paramsError = validateBuildParams(pluginId, step.buildParams);
     if (paramsError) {
       return NextResponse.json(
         { error: `Invalid step configuration: ${paramsError}` },
@@ -109,94 +185,24 @@ export async function POST(req: Request) {
       );
     }
 
-    if (!step.unsignedTx) {
-      if (PROTOCOL_REGISTRY[step.pluginId as keyof typeof PROTOCOL_REGISTRY]) {
-        const plugin = PROTOCOL_REGISTRY[step.pluginId as keyof typeof PROTOCOL_REGISTRY];
-        const txs = await plugin.builder.buildTx(step.buildParams as TxBuildParams);
-        if (txs && txs.length > 0) {
-          step.unsignedTx = txs[0];
-        }
-      } else if (BRIDGE_REGISTRY[step.pluginId as keyof typeof BRIDGE_REGISTRY]) {
-        const plugin = BRIDGE_REGISTRY[step.pluginId as keyof typeof BRIDGE_REGISTRY];
-        const quote = await plugin.getQuote(step.buildParams as BridgeQuoteParams);
-        if (quote) {
-          // Check quote expiry (Issue 3)
-          if (new Date(quote.expiresAt).getTime() < Date.now() + 5000) {
-            return NextResponse.json(
-              { error: 'Bridge quote expired. Please retry simulation.' },
-              { status: 400 },
-            );
-          }
-          step.unsignedTx = await plugin.buildBridgeTx(quote);
-        }
-      } else if (SWAP_REGISTRY[step.pluginId]) {
-        // Swap plugin found — not yet implemented, return clear error
-        return NextResponse.json(
-          {
-            error: `Swap via '${step.pluginId}' is not yet available for on-chain execution. This feature is coming soon.`,
-          },
-          { status: 400 },
-        );
-      }
+    // Built afresh every time: quotes expire, and so does calldata that holds a rate.
+    const built = await buildTransactions(step, pluginId, plan.walletAddress);
+    if ('error' in built) return NextResponse.json({ error: built.error }, { status: 400 });
 
-      if (!step.unsignedTx) {
-        // Check if plugin is known but has no tx built
-        const isKnownProtocol =
-          !!PROTOCOL_REGISTRY[step.pluginId as keyof typeof PROTOCOL_REGISTRY];
-        const isKnownBridge = !!BRIDGE_REGISTRY[step.pluginId as keyof typeof BRIDGE_REGISTRY];
+    const { quote } = built;
+    const remaining = await remainingTransactions(step, built.txs, plan.walletAddress);
 
-        if (!isKnownProtocol && !isKnownBridge) {
-          return NextResponse.json(
-            {
-              error: `Plugin '${step.pluginId}' is not registered. This action type is not yet supported for on-chain execution.`,
-            },
-            { status: 400 },
-          );
-        }
-
-        return NextResponse.json(
-          {
-            error: 'Step has no transaction to simulate and failed to build one',
-          },
-          { status: 400 },
-        );
-      }
-    }
-
-    // Detect stub data (Issue 7)
-    if (
-      step.unsignedTx.data === '0x' &&
-      step.unsignedTx.value === 0n &&
-      step.pluginId === 'pendle'
-    ) {
-      return NextResponse.json(
-        {
-          error:
-            'Transaction builder returned stub data — this template is not ready for execution',
-        },
-        { status: 400 },
-      );
-    }
-
-    // Perform simulation
-    const simResult = await simulateTransaction({
+    const simResult = await simulateTransactions({
       chain: step.chain,
-      to: step.unsignedTx.to,
       from: plan.walletAddress,
-      data: step.unsignedTx.data,
-      value: step.unsignedTx.value.toString(),
+      transactions: remaining,
     });
 
     // Detect warnings
-    let warnings: Warning[] = [];
     const amountUsd =
       'amountUsd' in step.buildParams ? (step.buildParams as { amountUsd: number }).amountUsd : 0;
-
-    if (BRIDGE_REGISTRY[step.pluginId as keyof typeof BRIDGE_REGISTRY]) {
-      const plugin = BRIDGE_REGISTRY[step.pluginId as keyof typeof BRIDGE_REGISTRY];
-      const quote = await plugin.getQuote(step.buildParams as BridgeQuoteParams);
-      if (quote) {
-        warnings = detectWarnings(
+    const warnings: Warning[] = quote
+      ? detectWarnings(
           {
             steps: [
               {
@@ -209,16 +215,13 @@ export async function POST(req: Request) {
             ],
           },
           amountUsd,
-        );
-      }
-    } else {
-      warnings = detectWarnings({}, amountUsd);
-    }
+        )
+      : detectWarnings({}, amountUsd);
 
     let gasCostUsd = 0;
     if (simResult.success && simResult.gasEstimate && step.chain !== 'solana') {
       try {
-        const client = getClient(step.chain);
+        const client = getPublicClient(step.chain);
 
         // Timeout for price fetch
         const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> => {
@@ -245,9 +248,12 @@ export async function POST(req: Request) {
 
     const updateData = {
       status: newStatus,
+      transactions: withRemainingTransactions(step, remaining),
+      route: quote && toRoute(quote),
       simulation: {
         success: simResult.success,
         revertReason: simResult.revertReason,
+        revertData: simResult.revertData,
         gasEstimate: simResult.gasEstimate,
         gasCostUsd: gasCostUsd,
         simulatedAt: simResult.simulatedAt || new Date(),

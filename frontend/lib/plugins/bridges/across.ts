@@ -13,6 +13,7 @@ import type {
   UnsignedTx,
 } from '@/types/shared';
 import type { BridgePlugin } from '../types/bridge-plugin';
+import { buildBridgeApproval } from './approval';
 
 const CHAIN_ID_MAP: Record<ChainId, number> = {
   ethereum: 1,
@@ -27,10 +28,11 @@ const REVERSE_CHAIN_ID_MAP: Record<number, ChainId> = {
   8453: 'base',
 };
 
+// Each chain's SpokePool, from across-protocol/contracts broadcast/deployed-addresses.json.
 const SPOKE_POOL_ADDRESSES: Record<number, string> = {
-  1: '0x59728544B08AB483533076417FbBB2fD0B17CE3a',
-  42161: '0xe35e90606014e36ce7752fe314d19af0c7e0c7e9',
-  8453: '0x09aea4b2242abec37395018139bd7529c29d3388',
+  1: '0x5c7BCd6E7De5423a257D81B442095A1a6ced35C5',
+  42161: '0xe35e9842fceaCA96570B734083f4a58e8F7C5f2A',
+  8453: '0x09aea4b2242abC8bb4BB78D537A67a245A7bEC64',
 };
 
 const SPOKE_POOL_ABI = [
@@ -192,9 +194,11 @@ export const acrossBridgePlugin: BridgePlugin = {
     }
   },
 
-  async buildBridgeTx(quote: BridgeQuote): Promise<UnsignedTx> {
+  async buildBridgeTx(quote: BridgeQuote): Promise<UnsignedTx[]> {
     const raw = quote.rawQuote as AcrossRawQuote;
     const inputAmount = BigInt(raw.inputAmount);
+    const spokePool = SPOKE_POOL_ADDRESSES[raw.originChainId];
+    if (!spokePool) throw new Error(`No Across SpokePool for chain ${raw.originChainId}`);
     // depositV3 commits the relayer to deliver EXACTLY `outputAmount`. Sizing it
     // at the raw `expectedOutputAmount` leaves zero margin, so any fee drift
     // between quote and execution makes the deposit unfillable until the 6h
@@ -228,18 +232,29 @@ export const acrossBridgePlugin: BridgePlugin = {
     // Check if it's native ETH. In Across, WETH address + value = native ETH deposit
     const isEth = raw.tokenSymbol === 'ETH';
 
-    return {
+    const deposit: UnsignedTx = {
       chainId: raw.originChainId,
-      to: (SPOKE_POOL_ADDRESSES[raw.originChainId] ||
-        '0x59728544B08AB483533076417FbBB2fD0B17CE3a') as `0x${string}`,
+      to: spokePool,
       data,
       value: isEth ? inputAmount : BigInt(0),
       description: `Bridge ${formatUnits(inputAmount, raw.decimals)} ${raw.tokenSymbol} via Across`,
     };
+    if (isEth) return [deposit];
+    return [
+      buildBridgeApproval({
+        chainId: raw.originChainId,
+        tokenAddress: raw.inputToken,
+        spender: spokePool,
+        amount: inputAmount,
+        symbol: raw.tokenSymbol,
+        bridgeName: 'Across',
+      }),
+      deposit,
+    ];
   },
 
   async pollStatus(txHash: string, _fromChain: ChainId): Promise<BridgeStatus> {
-    const apiUrl = `https://across.to/api/deposit/status?originTransactionHash=${txHash}`;
+    const apiUrl = `https://across.to/api/deposit/status?depositTxnRef=${txHash}`;
     const explorerUrl = `https://across.to/explorer/transactions/${txHash}`;
 
     try {
@@ -255,7 +270,7 @@ export const acrossBridgePlugin: BridgePlugin = {
       const data = await response.json();
 
       if (data.status === 'filled') {
-        const destinationTxHash = data.fillTxs?.[0]?.hash;
+        const destinationTxHash = data.fillTxHash ?? data.fillTxs?.[0]?.hash;
         const destinationChainId = data.destinationChainId;
         const destinationChain = destinationChainId
           ? REVERSE_CHAIN_ID_MAP[destinationChainId]
@@ -278,10 +293,13 @@ export const acrossBridgePlugin: BridgePlugin = {
         };
       }
 
-      if (data.status === 'expired') {
+      if (data.status === 'expired' || data.status === 'refunded') {
         return {
           status: 'failed',
-          errorMessage: 'Across deposit expired',
+          errorMessage:
+            data.status === 'expired'
+              ? 'No one filled this Across transfer in time. Across returns the funds to your wallet on the network they left, which can take a few hours.'
+              : 'Across could not complete this transfer and has returned the funds to your wallet on the network they left.',
           trackingUrl: explorerUrl,
         };
       }

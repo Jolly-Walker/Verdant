@@ -130,20 +130,22 @@ export const nearIntentsBridgePlugin: BridgePlugin = {
     }
   },
 
-  async buildBridgeTx(quote: BridgeQuote): Promise<UnsignedTx> {
+  async buildBridgeTx(quote: BridgeQuote): Promise<UnsignedTx[]> {
     const raw = quote.rawQuote as NearIntentsRawQuote;
     const { depositAddress, fromChain, token, amount } = raw;
     const chainId = EVM_CHAIN_ID_MAP[fromChain];
     if (!chainId) throw new Error(`Unsupported chain ${fromChain}`);
 
     if (token === 'ETH') {
-      return {
-        chainId,
-        to: depositAddress,
-        data: '0x',
-        value: BigInt(amount),
-        description: `Bridge ETH to Solana via NEAR Intents`,
-      };
+      return [
+        {
+          chainId,
+          to: depositAddress,
+          data: '0x',
+          value: BigInt(amount),
+          description: `Bridge ETH to Solana via NEAR Intents`,
+        },
+      ];
     }
 
     const tokenConfig = SUPPORTED_TOKENS[token];
@@ -156,13 +158,16 @@ export const nearIntentsBridgePlugin: BridgePlugin = {
       args: [depositAddress as Hex, BigInt(amount)],
     });
 
-    return {
-      chainId,
-      to: tokenAddress,
-      data,
-      value: BigInt(0),
-      description: `Bridge ${token} to Solana via NEAR Intents`,
-    };
+    // A plain transfer to the deposit address, so there is nothing to approve.
+    return [
+      {
+        chainId,
+        to: tokenAddress,
+        data,
+        value: BigInt(0),
+        description: `Bridge ${token} to Solana via NEAR Intents`,
+      },
+    ];
   },
 
   async pollStatus(

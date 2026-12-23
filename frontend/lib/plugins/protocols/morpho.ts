@@ -3,6 +3,7 @@ import { encodeFunctionData, parseAbi } from 'viem';
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
 import { fetchMerklClaims, MERKL_DISTRIBUTOR_ADDRESS, type MerklClaim } from '@/lib/data/merkl';
 import { fetchMorphoVaultPositions } from '@/lib/data/morphoApi';
+import { readableAmount, toBaseUnits } from '@/lib/utils/units';
 import type { ChainId, RawPosition, Reward, TxBuildParams, UnsignedTx } from '@/types/shared';
 import type { ClaimParams, ProtocolPlugin, RewardFetcher } from '../types/protocol-plugin';
 
@@ -206,8 +207,9 @@ export const morphoPlugin: ProtocolPlugin = {
         ? MAX_UINT256
         : isWei
           ? BigInt(amount)
-          : BigInt(Math.floor(Number(amount) * 10 ** decimals));
+          : toBaseUnits(amount, decimals);
 
+      const shown = readableAmount(amount, asset, isWei);
       const txs: UnsignedTx[] = [];
 
       if (action === 'supply') {
@@ -220,7 +222,7 @@ export const morphoPlugin: ProtocolPlugin = {
             args: [vaultAddress as `0x${string}`, amountBigInt],
           }),
           value: 0n,
-          description: `Approve Morpho vault to spend ${amount} ${asset}`,
+          description: `Approve Morpho vault to spend ${shown} ${asset}`,
         });
         txs.push({
           chainId,
@@ -231,7 +233,7 @@ export const morphoPlugin: ProtocolPlugin = {
             args: [amountBigInt, userAddress as `0x${string}`],
           }),
           value: 0n,
-          description: `Supply ${amount} ${asset} to Morpho`,
+          description: `Supply ${shown} ${asset} to Morpho`,
         });
       } else if (action === 'withdraw') {
         if (isMax) {
@@ -257,7 +259,7 @@ export const morphoPlugin: ProtocolPlugin = {
               args: [amountBigInt, userAddress as `0x${string}`, userAddress as `0x${string}`],
             }),
             value: 0n,
-            description: `Withdraw ${amount} ${asset} from Morpho`,
+            description: `Withdraw ${shown} ${asset} from Morpho`,
           });
         }
       } else {

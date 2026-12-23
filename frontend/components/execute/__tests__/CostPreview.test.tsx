@@ -2,8 +2,8 @@
  * @vitest-environment jsdom
  */
 
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
 import type { CostPreviewResult } from '@/types/quote';
 import { CostPreview } from '../CostPreview';
 
@@ -29,8 +29,9 @@ function show(rates: Partial<CostPreviewResult>) {
   render(
     <CostPreview
       result={result}
-      totalUsd={3.5}
+      plannedTotalUsd={12}
       isLoading={false}
+      error={null}
       staleStepIds={new Set()}
       expiredStepIds={new Set()}
       onRefetch={() => {}}
@@ -54,4 +55,28 @@ it('claims nothing when the rates were not looked up', () => {
   show({ currentApyDecimal: 0, targetApyDecimal: 0, dailyYieldGainUsd: 0 });
   expect(screen.getByText('$3.50')).toBeTruthy();
   expect(screen.queryByText('Breaks even')).toBeNull();
+});
+
+it('says a stored total is an estimate from when the plan was made', () => {
+  const onRefetch = vi.fn();
+  const notLoaded = (plannedTotalUsd: number) => (
+    <CostPreview
+      result={null}
+      plannedTotalUsd={plannedTotalUsd}
+      isLoading={false}
+      error="Request failed"
+      staleStepIds={new Set()}
+      expiredStepIds={new Set()}
+      onRefetch={onRefetch}
+    />
+  );
+  const { rerender } = render(notLoaded(12));
+  expect(screen.getByRole('status').textContent).toContain(
+    'The current costs did not load. When you made this plan, its total cost was estimated at $12.00.',
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Load costs again' }));
+  expect(onRefetch).toHaveBeenCalledTimes(1);
+
+  rerender(notLoaded(0)); // no estimate was stored, so there is no figure to show
+  expect(screen.getByRole('status').textContent).not.toContain('$');
 });

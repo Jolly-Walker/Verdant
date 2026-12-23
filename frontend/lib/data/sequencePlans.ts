@@ -3,9 +3,17 @@ import { eq } from 'drizzle-orm';
 import { getDb } from '@/lib/db/client';
 import { sequencePlans } from '@/lib/db/schema';
 import { deserializeSequenceStep, serializeSequenceStep } from '@/lib/sequencer/engine';
-import type { SequencePlan, TemplateId } from '@/types/sequencer';
+import type { SequencePlan, SequenceStep, TemplateId } from '@/types/sequencer';
 
 type SequencePlanRow = typeof sequencePlans.$inferSelect;
+
+/**
+ * A step saved before steps kept all of their transactions has nothing left to
+ * sign from, so it is simulated again, which builds them.
+ */
+function withoutLostTransactions(step: SequenceStep): SequenceStep {
+  return step.status === 'ready' && !step.transactions ? { ...step, status: 'pending' } : step;
+}
 
 /** Maps a persisted row back into the domain `SequencePlan` shape. */
 function rowToPlan(row: SequencePlanRow): SequencePlan {
@@ -13,7 +21,7 @@ function rowToPlan(row: SequencePlanRow): SequencePlan {
     id: row.id,
     walletAddress: row.walletAddress,
     createdAt: row.createdAt,
-    steps: row.steps.map(deserializeSequenceStep),
+    steps: row.steps.map(deserializeSequenceStep).map(withoutLostTransactions),
     status: row.status,
     totalCostUsd: Number(row.totalCostUsd ?? 0),
     positionSizeUsd: row.positionSizeUsd != null ? Number(row.positionSizeUsd) : undefined,

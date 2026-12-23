@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { BRIDGE_REGISTRY } from '@/lib/plugins/bridges';
-import { simulateTransaction } from '@/lib/simulation/simulate';
+import { simulateTransactions } from '@/lib/simulation/simulate';
 import { parseJson } from '@/lib/validation/http';
 import { slippagePercentSchema } from '@/lib/validation/primitives';
 import type { SerializedUnsignedTx } from '@/types/sequencer';
@@ -71,18 +71,19 @@ export async function POST(req: NextRequest) {
     if (!bridge) {
       return NextResponse.json({ error: 'Invalid bridge ID' }, { status: 400 });
     }
+    if (bridge.unavailableReason) {
+      return NextResponse.json({ error: bridge.unavailableReason }, { status: 400 });
+    }
 
     // Rehydrate the serialised quote into a real BridgeQuote (expiresAt → Date).
     const bridgeQuote: BridgeQuote = { ...quote, expiresAt: new Date(quote.expiresAt) };
-    const unsignedTx = await bridge.buildBridgeTx(bridgeQuote);
+    const transactions = await bridge.buildBridgeTx(bridgeQuote);
 
-    // Simulate transaction
-    const simResult = await simulateTransaction({
+    // Together, so the transfer is tried with its approval in place
+    const simResult = await simulateTransactions({
       chain: fromChain as ChainId,
-      to: unsignedTx.to,
       from: walletAddress,
-      data: unsignedTx.data,
-      value: unsignedTx.value.toString(),
+      transactions,
     });
 
     if (!simResult.success) {
@@ -93,13 +94,13 @@ export async function POST(req: NextRequest) {
     }
 
     // Serialize BigInt for JSON response
-    const serializedTx: SerializedUnsignedTx = {
-      ...unsignedTx,
-      value: unsignedTx.value.toString(),
-      gasLimit: unsignedTx.gasLimit?.toString(),
-    };
+    const serialized: SerializedUnsignedTx[] = transactions.map((tx) => ({
+      ...tx,
+      value: tx.value.toString(),
+      gasLimit: tx.gasLimit?.toString(),
+    }));
 
-    return NextResponse.json({ unsignedTx: serializedTx });
+    return NextResponse.json({ transactions: serialized });
   } catch (err) {
     console.error('[bridges/build] Failed to build bridge tx:', err);
     return NextResponse.json({ error: 'Failed to build bridge transaction' }, { status: 500 });

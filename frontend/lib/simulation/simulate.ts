@@ -1,33 +1,16 @@
 import 'server-only';
 import { VersionedTransaction } from '@solana/web3.js';
-import { formatUnits } from 'viem';
+import { erc20Abi, type Hex, type Log, type PublicClient, parseAbi, parseEventLogs } from 'viem';
+import { SUPPORTED_TOKENS } from '@/constants/tokens';
 import { CHAIN_REGISTRY } from '@/lib/plugins/chains';
+import { getChainId } from '@/lib/utils/chains';
+import { truncateAddress } from '@/lib/utils/formatting';
 import type { SimulationResult, StateChange } from '@/types/sequencer';
-import type { ChainId, ProtocolId } from '@/types/shared';
+import type { ChainId, ProtocolId, UnsignedTx } from '@/types/shared';
 import { getServerEnv } from '../server/env';
 import { getPublicClient } from '../server/rpc';
 import { getSolanaConnection } from '../server/solana';
 import { decodeRevertReason } from './errors';
-
-interface AlchemySimulateResult {
-  gasUsed?: string;
-  error?: string;
-  assetChanges?: Array<{
-    from?: string;
-    to?: string;
-    rawAmount: string;
-    symbol?: string;
-    decimals: number;
-    contractAddress?: string;
-  }>;
-  approvals?: Array<{
-    owner?: string;
-    rawAmount: string;
-    symbol?: string;
-    decimals: number;
-    contractAddress?: string;
-  }>;
-}
 
 /**
  * Estimates the gas required to bridge an asset.
@@ -56,9 +39,22 @@ export async function estimateDepositGas(
   return plugin.estimateGasCostUsd({});
 }
 
-/**
- * Performs a full simulation of a transaction using Alchemy Simulation API or Solana's simulateTransaction.
- */
+type SimulatedTx = Pick<UnsignedTx, 'to' | 'data' | 'value'>;
+
+interface BundleParams {
+  chain: ChainId;
+  from: string;
+  transactions: SimulatedTx[];
+}
+
+const TRANSFER_EVENTS = parseAbi([
+  'event Transfer(address indexed from, address indexed to, uint256 value)',
+]);
+
+/** The address `eth_simulateV1` gives the transfer logs it adds for native ETH. */
+const NATIVE_TRANSFER_ADDRESS = '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
+
+/** `simulateTransactions` for one transaction. */
 export async function simulateTransaction(params: {
   chain: ChainId;
   to: string;
@@ -66,106 +62,159 @@ export async function simulateTransaction(params: {
   data: string;
   value: string;
 }): Promise<SimulationResult> {
+  const { chain, from, to, data, value } = params;
+  return simulateTransactions({
+    chain,
+    from,
+    transactions: [{ to, data, value: BigInt(value) }],
+  });
+}
+
+/**
+ * Simulates transactions in order, each on the state the one before it leaves, so
+ * a deposit is tried with its approval already in place. Succeeds only if they
+ * all do.
+ */
+export async function simulateTransactions(params: BundleParams): Promise<SimulationResult> {
+  if (params.transactions.length === 0) return failure('There is no transaction to simulate.');
   if (params.chain === 'solana') {
-    return simulateSolanaTransaction(params);
+    if (params.transactions.length > 1) {
+      return failure('Verdant cannot simulate several Solana transactions together.');
+    }
+    return simulateSolanaTransaction(params.transactions[0]);
   }
 
   try {
     const client = getPublicClient(params.chain);
-
-    // 1. Use alchemy_simulateExecution to get detailed trace and asset changes
-    const result = (await client.request({
-      // @ts-expect-error - alchemy_simulateExecution is an Alchemy extension
-      method: 'alchemy_simulateExecution',
-      params: [
-        {
-          from: params.from as `0x${string}`,
-          to: params.to as `0x${string}`,
-          data: params.data as `0x${string}`,
-          value: `0x${BigInt(params.value).toString(16)}`,
-        },
-      ],
-    })) as AlchemySimulateResult;
-
-    if (result.error) {
-      return {
-        success: false,
-        revertReason: decodeRevertReason(result.error),
-        revertData: result.error,
-        simulatedAt: new Date(),
-      };
+    // A call to an address without code "succeeds" and does nothing, or loses what is sent.
+    const contracts = new Set(params.transactions.filter((t) => t.data !== '0x').map((t) => t.to));
+    const codes = await Promise.all(
+      [...contracts].map((address) => client.getCode({ address: address as Hex })),
+    );
+    if (codes.some((code) => !code || code === '0x')) {
+      return failure('This transaction calls an address that is not a contract.');
     }
 
-    // 2. Extract asset changes
-    const stateChanges: StateChange[] = [];
-    if (result.assetChanges) {
-      for (const change of result.assetChanges) {
-        const isUserFrom = change.from?.toLowerCase() === params.from.toLowerCase();
-        const isUserTo = change.to?.toLowerCase() === params.from.toLowerCase();
-
-        if (isUserFrom || isUserTo) {
-          const amount = formatUnits(BigInt(change.rawAmount), change.decimals);
-          const delta = isUserFrom ? `-${amount}` : `+${amount}`;
-
-          stateChanges.push({
-            asset: change.symbol || 'Unknown',
-            assetAddress: change.contractAddress || '',
-            change: delta,
-            type: 'balance',
-            decimals: change.decimals,
-            chainId: params.chain,
-          });
-        }
-      }
+    try {
+      return await simulateOnNode(client, params);
+    } catch (err) {
+      if (!getServerEnv().TENDERLY_ACCESS_KEY) throw err;
+      console.error('RPC simulation failed, trying Tenderly:', err);
+      return await simulateWithTenderly(params);
     }
-
-    if (result.approvals) {
-      for (const approval of result.approvals) {
-        if (approval.owner?.toLowerCase() !== params.from.toLowerCase()) continue;
-        stateChanges.push({
-          asset: approval.symbol || 'Unknown',
-          assetAddress: approval.contractAddress || '',
-          change: `Approve ${formatUnits(BigInt(approval.rawAmount), approval.decimals)}`,
-          type: 'allowance',
-          decimals: approval.decimals,
-          chainId: params.chain,
-        });
-      }
-    }
-
-    return {
-      success: true,
-      gasEstimate: BigInt(result.gasUsed || 0),
-      stateChanges,
-      simulatedAt: new Date(),
-    };
   } catch (err) {
-    console.error('Alchemy simulation error:', err);
-
-    // Fallback to Tenderly if configured
-    if (getServerEnv().TENDERLY_ACCESS_KEY) {
-      try {
-        return await simulateWithTenderly(params);
-      } catch (tenderlyErr) {
-        console.error('Tenderly fallback also failed:', tenderlyErr);
-      }
-    }
-
-    return {
-      success: false,
-      revertReason: err instanceof Error ? err.message : 'Unknown simulation error',
-      simulatedAt: new Date(),
-    };
+    console.error('Simulation error:', err);
+    return failure(err instanceof Error ? err.message : 'Unknown simulation error');
   }
 }
 
-async function simulateWithTenderly(params: {
-  chain: ChainId;
-  to: string;
-  from: string;
-  data: string;
-  value: string;
-}): Promise<SimulationResult> {
+const failure = (revertReason: string, revertData?: string): SimulationResult => ({
+  success: false,
+  revertReason,
+  revertData,
+  simulatedAt: new Date(),
+});
+
+/** Uses `eth_simulateV1`, a standard method that Alchemy serves on all three EVM chains. */
+async function simulateOnNode(
+  client: PublicClient,
+  { chain, from, transactions }: BundleParams,
+): Promise<SimulationResult> {
+  const [block] = await client.simulateBlocks({
+    blocks: [
+      {
+        calls: transactions.map((tx) => ({
+          account: from as Hex,
+          to: tx.to as Hex,
+          data: tx.data as Hex,
+          value: tx.value,
+        })),
+      },
+    ],
+    traceTransfers: true,
+  });
+  const calls = block?.calls ?? [];
+  const failed = calls.find((call) => call.status !== 'success');
+  if (failed) return failure(decodeRevertReason(failed.data), failed.data);
+  if (calls.length !== transactions.length) {
+    throw new Error('The simulation did not cover every transaction.');
+  }
+
+  return {
+    success: true,
+    gasEstimate: calls.reduce((sum, call) => sum + call.gasUsed, 0n),
+    stateChanges: await balanceChanges(
+      client,
+      chain,
+      from,
+      calls.flatMap((call) => call.logs ?? []),
+    ),
+    simulatedAt: new Date(),
+  };
+}
+
+/** What the wallet ends up with more or less of, one entry per token. */
+async function balanceChanges(
+  client: PublicClient,
+  chain: ChainId,
+  wallet: string,
+  logs: Log[],
+): Promise<StateChange[]> {
+  const isWallet = (address: string) => address.toLowerCase() === wallet.toLowerCase();
+  const net = new Map<string, bigint>();
+  for (const { address, args } of parseEventLogs({ abi: TRANSFER_EVENTS, logs })) {
+    const received = isWallet(args.to) ? args.value : 0n;
+    const sent = isWallet(args.from) ? args.value : 0n;
+    const token = address.toLowerCase();
+    net.set(token, (net.get(token) ?? 0n) + received - sent);
+  }
+
+  return Promise.all(
+    [...net]
+      .filter(([, change]) => change !== 0n)
+      .map(async ([address, change]): Promise<StateChange> => {
+        const token = await describeToken(client, chain, address);
+        return {
+          asset: token?.symbol ?? truncateAddress(address),
+          assetAddress: address === NATIVE_TRANSFER_ADDRESS ? '' : address,
+          // Without its decimals the size cannot be said, only that it moved.
+          change: token ? change.toString() : 'Some',
+          type: 'balance',
+          decimals: token?.decimals ?? 0,
+          chainId: chain,
+        };
+      }),
+  );
+}
+
+async function describeToken(
+  client: PublicClient,
+  chain: ChainId,
+  address: string,
+): Promise<{ symbol: string; decimals: number } | null> {
+  if (address === NATIVE_TRANSFER_ADDRESS) return { symbol: 'ETH', decimals: 18 };
+  // Mock Pendle entries reuse a real token's address, so the first match is the real one.
+  const known = Object.values(SUPPORTED_TOKENS).find(
+    (t) => t.addresses[chain]?.toLowerCase() === address,
+  );
+  if (known) return known;
+  try {
+    const token = { address: address as Hex, abi: erc20Abi } as const;
+    const [symbol, decimals] = await Promise.all([
+      client.readContract({ ...token, functionName: 'symbol' }),
+      client.readContract({ ...token, functionName: 'decimals' }),
+    ]);
+    return { symbol, decimals };
+  } catch {
+    return null;
+  }
+}
+
+async function simulateWithTenderly({
+  chain,
+  from,
+  transactions,
+}: BundleParams): Promise<SimulationResult> {
   const {
     TENDERLY_ACCESS_KEY: key,
     TENDERLY_ACCOUNT_SLUG: account,
@@ -173,45 +222,40 @@ async function simulateWithTenderly(params: {
   } = getServerEnv();
   if (!key || !account || !project) throw new Error('Tenderly not configured');
 
-  const CHAIN_ID_MAP: Partial<Record<ChainId, number>> = {
-    ethereum: 1,
-    arbitrum: 42161,
-    base: 8453,
-  };
-  const networkId = CHAIN_ID_MAP[params.chain];
-  if (!networkId) throw new Error(`Tenderly does not support chain: ${params.chain}`);
-
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 10000);
 
   try {
     const res = await fetch(
-      `https://api.tenderly.co/api/v1/account/${account}/project/${project}/simulate`,
+      `https://api.tenderly.co/api/v1/account/${account}/project/${project}/simulate-bundle`,
       {
         method: 'POST',
         headers: { 'X-Access-Key': key, 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          network_id: networkId.toString(),
-          from: params.from,
-          to: params.to,
-          input: params.data,
-          value: params.value,
-          save: false,
+          simulations: transactions.map((tx) => ({
+            network_id: String(getChainId(chain)),
+            from,
+            to: tx.to,
+            input: tx.data,
+            value: tx.value.toString(),
+            save: false,
+          })),
         }),
         signal: controller.signal,
       },
     );
     const json = await res.json();
-    if (!json.transaction?.status) {
-      return {
-        success: false,
-        revertReason: json.transaction?.error_message || 'Tenderly simulation failed',
-        simulatedAt: new Date(),
-      };
+    const results: Array<{
+      transaction?: { status?: boolean; error_message?: string; gas_used?: number };
+    }> = json.simulation_results ?? [];
+    const failed = results.find((r) => !r.transaction?.status);
+    // Tenderly stops at the first failure, so fewer results than transactions is one too.
+    if (failed || results.length !== transactions.length) {
+      return failure(failed?.transaction?.error_message || 'Tenderly simulation failed');
     }
     return {
       success: true,
-      gasEstimate: BigInt(json.transaction.gas_used || 0),
+      gasEstimate: BigInt(results.reduce((sum, r) => sum + (r.transaction?.gas_used ?? 0), 0)),
       stateChanges: [],
       simulatedAt: new Date(),
     };
@@ -220,11 +264,8 @@ async function simulateWithTenderly(params: {
   }
 }
 
-async function simulateSolanaTransaction(params: {
-  to: string;
-  from: string;
-  data: string; // tx in base64
-}): Promise<SimulationResult> {
+/** `data` is the whole transaction in base64. */
+async function simulateSolanaTransaction(params: { data: string }): Promise<SimulationResult> {
   try {
     const connection = getSolanaConnection();
     const tx = VersionedTransaction.deserialize(Buffer.from(params.data, 'base64'));

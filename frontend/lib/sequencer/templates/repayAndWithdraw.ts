@@ -1,4 +1,5 @@
 import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
+import { formatAtomicToken } from '@/lib/utils/formatting';
 import type { RepayAndWithdrawParams, SequencePlan } from '@/types/sequencer';
 
 export function buildRepayAndWithdrawPlan(params: RepayAndWithdrawParams): SequencePlan {
@@ -15,7 +16,7 @@ export function buildRepayAndWithdrawPlan(params: RepayAndWithdrawParams): Seque
     steps: [
       {
         id: 'repay',
-        label: `Repay ${params.borrowAmount} ${params.borrowAsset} on ${protocol}`,
+        label: `Repay ${formatAtomicToken(params.borrowAmount, params.borrowAsset)} ${params.borrowAsset} on ${protocol}`,
         chain: params.chain,
         pluginId: params.protocol,
         dependsOn: [],
@@ -27,11 +28,12 @@ export function buildRepayAndWithdrawPlan(params: RepayAndWithdrawParams): Seque
           asset: params.borrowAsset,
           amount: params.borrowAmount,
           userAddress: params.walletAddress,
+          extraParams: { isWei: true },
         },
       },
       {
         id: 'withdraw',
-        label: `Withdraw ${params.collateralAmount} ${params.collateralAsset}`,
+        label: `Withdraw ${formatAtomicToken(params.collateralAmount, params.collateralAsset)} ${params.collateralAsset}`,
         chain: params.chain,
         pluginId: params.protocol,
         dependsOn: ['repay'],
@@ -43,6 +45,7 @@ export function buildRepayAndWithdrawPlan(params: RepayAndWithdrawParams): Seque
           asset: params.collateralAsset,
           amount: params.collateralAmount,
           userAddress: params.walletAddress,
+          extraParams: { isWei: true },
         },
       },
     ],

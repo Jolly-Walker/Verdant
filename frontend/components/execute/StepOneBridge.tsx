@@ -1,160 +1,110 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { DoneMark } from '@/components/sequence/DoneMark';
+import { useEffect, useRef, useState } from 'react';
 import { Spinner } from '@/components/ui/Spinner';
-import { TxLink } from '@/components/ui/TxLink';
 import { WarningBanner } from '@/components/ui/WarningBanner';
 import { useBridges } from '@/hooks/useBridges';
 import { useWallet } from '@/hooks/useWallet';
 import { BRIDGE_DISPLAY_MAP } from '@/lib/plugins/bridges/metadata';
+import { confirmedTransactions, isRouteExpired } from '@/lib/sequencer/engine';
 import { getChainDisplayName } from '@/lib/utils/chains';
-import { formatAtomicToken, formatDuration, formatUsd } from '@/lib/utils/formatting';
-import type { SerializedUnsignedTx } from '@/types/sequencer';
-import type { BridgeQuote, ChainId } from '@/types/shared';
+import { formatAtomicToken, formatUsd } from '@/lib/utils/formatting';
+import type { SequenceStep } from '@/types/sequencer';
+import type { BridgeId, BridgeQuote, BridgeQuoteParams } from '@/types/shared';
 import { BridgeQuoteSelector } from './BridgeQuoteSelector';
 
 interface StepOneBridgeProps {
-  fromChain: ChainId;
-  toChain: ChainId;
-  token: string;
-  /** Atomic units, as every bridge plugin expects. */
-  amount: string;
-  amountUsd?: number;
-  /** See `BridgeQuotesRequest`: the route and fee the plan step already carries. */
-  plannedBridgeId?: string;
-  plannedFeeUsd?: number;
-  onComplete: (txHash: string, quote: BridgeQuote) => void;
+  /** A bridge step that has a transaction left to sign. */
+  step: SequenceStep;
+  bridge: BridgeQuoteParams;
+  /** Why the last attempt did not go through. */
+  problem: string | null;
+  isBusy: boolean;
+  /** Quotes the route again on the server and simulates it. Nothing is sent. */
+  onSimulate: (bridgeId: BridgeId) => void;
+  onSign: () => void;
 }
 
+/** Picks the route of a bridge step, has it simulated, and offers its next signature. */
 export function StepOneBridge({
-  fromChain,
-  toChain,
-  token,
-  amount,
-  amountUsd,
-  plannedBridgeId,
-  plannedFeeUsd,
-  onComplete,
+  step,
+  bridge,
+  problem,
+  isBusy,
+  onSimulate,
+  onSign,
 }: StepOneBridgeProps) {
   const { evmAddress: address } = useWallet();
-  const { getQuotes, pollStatus, buildTransaction, sendTransaction } = useBridges();
-  const [quotes, setQuotes] = useState<BridgeQuote[]>([]);
-  const [selectedQuote, setSelectedQuote] = useState<BridgeQuote | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [txHash, setTxHash] = useState<string | null>(null);
-  const [bridgeStatus, setBridgeStatus] = useState<'pending' | 'complete' | 'failed'>('pending');
-  const [trackingUrl, setTrackingUrl] = useState<string | null>(null);
-  const [isBuildingTx, setIsBuildingTx] = useState(false);
-  const [serializedTx, setSerializedTx] = useState<SerializedUnsignedTx | null>(null);
-  const [isSimulating, setIsSimulating] = useState(false);
+  const { getQuotes } = useBridges();
+  const [quotes, setQuotes] = useState<BridgeQuote[] | null>(null);
+  const [selectedId, setSelectedId] = useState<BridgeId | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const isExpired = useRouteExpiry(step);
 
+  const { fromChain, toChain, token, amount, slippagePercent, feeUsd: plannedFeeUsd } = bridge;
+  const plannedBridgeId = step.pluginId;
+  const isReady = step.status === 'ready';
+  // Read when quotes arrive, without fetching them again when they change.
+  const latest = useRef({ step, onSimulate });
+  latest.current = { step, onSimulate };
+
+  // `attempt` is here so that trying again asks again.
   useEffect(() => {
-    async function fetchQuotes() {
-      if (!address) return;
-      setIsLoading(true);
-      setError(null);
-      try {
-        const results = await getQuotes({
-          fromChain,
-          toChain,
-          token,
-          amount,
-          recipientAddress: address,
-          slippagePercent: 0.5,
-          plannedBridgeId,
-          plannedFeeUsd,
-        });
+    if (!address) return;
+    let isCurrent = true;
+    setQuotes(null);
+    getQuotes({
+      fromChain,
+      toChain,
+      token,
+      amount,
+      recipientAddress: address,
+      slippagePercent,
+      plannedBridgeId,
+      plannedFeeUsd,
+    })
+      .catch(() => [])
+      .then((results) => {
+        if (!isCurrent) return;
+        const { route } = latest.current.step;
+        const chosen = results.find((q) => q.bridgeId === route?.bridgeId) ?? results[0];
         setQuotes(results);
-        if (results.length > 0) {
-          setSelectedQuote(results[0]);
-        } else {
-          setError('No bridge quotes available for this route');
-        }
-      } catch {
-        setError('Failed to fetch bridge quotes');
-      } finally {
-        setIsLoading(false);
-      }
-    }
-
-    fetchQuotes();
-  }, [fromChain, toChain, token, amount, getQuotes, address, plannedBridgeId, plannedFeeUsd]);
-
-  useEffect(() => {
-    async function simulateSelectedQuote() {
-      if (!selectedQuote || !address) {
-        setSerializedTx(null);
-        return;
-      }
-      setIsSimulating(true);
-      setError(null);
-      try {
-        const tx = await buildTransaction(selectedQuote.bridgeId, selectedQuote, address);
-        setSerializedTx(tx);
-      } catch (err: unknown) {
-        console.error('[StepOneBridge] Simulation failed:', err);
-        setError(err instanceof Error ? err.message : 'Bridge simulation failed');
-        setSerializedTx(null);
-      } finally {
-        setIsSimulating(false);
-      }
-    }
-    simulateSelectedQuote();
-  }, [selectedQuote, address, buildTransaction]);
-
-  useEffect(() => {
-    if (!txHash || !selectedQuote || bridgeStatus === 'complete') return;
-
-    // NEAR Intents tracks delivery by deposit address (not the source tx hash),
-    // so it must be threaded through or status polling never resolves. It lives
-    // on the bridge's raw quote when present.
-    const depositAddress = (selectedQuote.rawQuote as { depositAddress?: string } | null)
-      ?.depositAddress;
-
-    const interval = setInterval(async () => {
-      const status = await pollStatus({
-        txHash,
-        fromChain,
-        bridgeId: selectedQuote.bridgeId,
-        depositAddress,
+        setSelectedId(chosen?.bridgeId ?? null);
       });
+    return () => {
+      isCurrent = false;
+    };
+  }, [
+    fromChain,
+    toChain,
+    token,
+    amount,
+    slippagePercent,
+    getQuotes,
+    address,
+    plannedBridgeId,
+    plannedFeeUsd,
+    attempt,
+  ]);
 
-      if (status.trackingUrl) {
-        setTrackingUrl(status.trackingUrl);
-      }
+  const choice = useRef<{ quotes: BridgeQuote[]; selectedId: BridgeId } | null>(null);
 
-      if (status.status === 'complete') {
-        setBridgeStatus('complete');
-        onComplete(txHash, selectedQuote);
-        clearInterval(interval);
-      } else if (status.status === 'failed') {
-        setBridgeStatus('failed');
-        setError(status.errorMessage || 'Bridge transaction failed');
-        clearInterval(interval);
-      }
-    }, 5000);
+  // Simulates the first route, and again once an approval is mined. A `failed`
+  // step waits for the user, and so does a quote that runs out on the screen: with
+  // a wrong device clock, every quote looks as if it already had.
+  useEffect(() => {
+    if (!quotes || !selectedId) return;
+    const { step: current, onSimulate: simulate } = latest.current;
+    const isNewChoice =
+      choice.current?.quotes !== quotes || choice.current.selectedId !== selectedId;
+    choice.current = { quotes, selectedId };
+    const isStale =
+      current.status === 'ready' &&
+      (current.route?.bridgeId !== selectedId || (isNewChoice && isRouteExpired(current)));
+    if (step.status === 'pending' || isStale) simulate(selectedId);
+  }, [quotes, selectedId, step.status]);
 
-    return () => clearInterval(interval);
-  }, [txHash, fromChain, pollStatus, onComplete, bridgeStatus, selectedQuote]);
-
-  const handleBridge = async () => {
-    if (!selectedQuote || !serializedTx) return;
-
-    setIsBuildingTx(true);
-    setError(null);
-    try {
-      setTxHash(await sendTransaction(serializedTx));
-    } catch (err: unknown) {
-      console.error('[StepOneBridge] Bridge failed:', err);
-      setError(err instanceof Error ? err.message : 'Bridge transaction failed');
-    } finally {
-      setIsBuildingTx(false);
-    }
-  };
-
-  if (isLoading) {
+  if (!quotes) {
     return (
       <div role="status" className="mt-6 flex min-h-[9rem] items-start gap-3.5">
         <Spinner />
@@ -163,93 +113,129 @@ export function StepOneBridge({
     );
   }
 
-  if (error) {
+  if (!selectedId) {
     return (
-      <div className="mt-6">
-        <WarningBanner message={error} variant="error" />
+      <div className="mt-6 max-w-[620px]">
+        <WarningBanner
+          message={`No bridge can take this from ${getChainDisplayName(fromChain)} to ${getChainDisplayName(toChain)} right now. Nothing was sent.`}
+          variant="error"
+        />
+        <button
+          type="button"
+          onClick={() => setAttempt((n) => n + 1)}
+          className="btn btn-primary btn-lg mt-5 w-full sm:w-auto"
+        >
+          Try again
+        </button>
       </div>
     );
   }
 
-  if (txHash) {
-    return (
-      <div className="mt-6">
-        <div role="status" className="flex items-start gap-3.5">
-          <span className="grid h-7 w-7 shrink-0 place-items-center">
-            {bridgeStatus === 'pending' ? <Spinner /> : <DoneMark />}
-          </span>
-          {bridgeStatus === 'pending' ? (
-            <div className="text-[17px] leading-snug">
-              <p className="text-[19px] font-semibold">
-                Bridging funds to {getChainDisplayName(toChain)}
-                {selectedQuote && ` via ${BRIDGE_DISPLAY_MAP[selectedQuote.bridgeId].displayName}`}
-              </p>
-              {selectedQuote && (
-                <p className="mt-1 text-lichen-soft">
-                  This usually takes {formatDuration(selectedQuote.estimatedTimeSeconds)}.
-                </p>
-              )}
-              {trackingUrl && (
-                <a
-                  href={trackingUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="link -my-1.5 inline-block py-[11px]"
-                >
-                  View status
-                </a>
-              )}
-            </div>
-          ) : (
-            <p className="text-[19px] font-semibold">Funds bridged</p>
-          )}
-        </div>
-        <div className="mt-6 flex items-center gap-3">
-          <TxLink chain={fromChain} txHash={txHash} className="btn btn-secondary">
-            View transaction
-          </TxLink>
-          <button type="button" onClick={() => setTxHash(null)} className="btn btn-quiet">
-            Cancel
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  const isSigning = isBuildingTx || isSimulating;
+  // The fee of the quote that will be signed, which is newer than the listed one.
+  const shown = quotes.map((q) =>
+    step.route?.bridgeId === q.bridgeId ? { ...q, feeUsd: step.route.feeUsd } : q,
+  );
   const plannedQuote = quotes.find((q) => q.bridgeId === plannedBridgeId);
-  const extraFeeUsd =
-    selectedQuote && plannedQuote ? selectedQuote.feeUsd - plannedQuote.feeUsd : 0;
+  const selectedFeeUsd = shown.find((q) => q.bridgeId === selectedId)?.feeUsd ?? 0;
+  const extraFeeUsd = plannedQuote ? selectedFeeUsd - plannedQuote.feeUsd : 0;
+  const plannedName = BRIDGE_DISPLAY_MAP[plannedBridgeId as BridgeId]?.displayName;
+  const isSimulating = step.status === 'simulating' || step.status === 'pending';
+  const failure =
+    step.status === 'failed'
+      ? (problem ??
+        step.simulation?.revertReason ??
+        'The last attempt did not go through. It must pass simulation again.')
+      : null;
+  const signed = confirmedTransactions(step).length;
+  const total = step.transactions?.length ?? 0;
+  const sum = `${formatAtomicToken(amount, token)} ${token}`;
 
   return (
     <div className="mt-6">
       <BridgeQuoteSelector
-        quotes={quotes}
-        selectedId={selectedQuote?.bridgeId || null}
-        onSelect={setSelectedQuote}
-        amountUsd={amountUsd}
+        quotes={shown}
+        selectedId={selectedId}
+        isLocked={isSimulating || isBusy}
+        onSelect={(quote) => {
+          setSelectedId(quote.bridgeId);
+          if (step.status === 'failed') onSimulate(quote.bridgeId);
+        }}
       />
+      {!plannedQuote && plannedName && (
+        <p role="status" className="mt-3 text-[15px]">
+          Your plan names {plannedName}, which is not available for this transfer now.
+        </p>
+      )}
       {Math.abs(extraFeeUsd) >= 0.01 && (
         <p role="status" className="mt-3 text-[15px]">
           This route costs{' '}
           <span className="font-semibold text-primrose">{formatUsd(Math.abs(extraFeeUsd))}</span>{' '}
-          {extraFeeUsd > 0 ? 'more' : 'less'} than the one in your plan. The total updates once the
-          bridge is done.
+          {extraFeeUsd > 0 ? 'more' : 'less'} than the one in your plan. The total updates once you
+          have signed it.
         </p>
       )}
-      <button
-        type="button"
-        onClick={handleBridge}
-        disabled={isSigning || !selectedQuote || !serializedTx}
-        className="btn btn-primary btn-lg mt-5 w-full sm:w-auto"
-      >
-        {isBuildingTx && <Spinner size="sm" />}
-        {isSimulating
-          ? 'Simulating route'
-          : isBuildingTx
-            ? 'Awaiting wallet'
-            : `Approve & Bridge ${formatAtomicToken(amount, token)} ${token}`}
-      </button>
+      {failure && (
+        <div className="mt-4 max-w-[620px]">
+          <WarningBanner message={failure} variant="error" />
+        </div>
+      )}
+      {failure || (isReady && isExpired) ? (
+        <button
+          type="button"
+          onClick={() => onSimulate(selectedId)}
+          className="btn btn-primary btn-lg mt-5 w-full sm:w-auto"
+        >
+          {failure ? 'Try again' : 'Quote expired, get a new one'}
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={onSign}
+          disabled={!isReady || isBusy || step.route?.bridgeId !== selectedId}
+          className="btn btn-primary btn-lg mt-5 w-full sm:w-auto"
+        >
+          {isBusy && <Spinner size="sm" />}
+          {isBusy
+            ? 'Waiting for your wallet'
+            : isSimulating
+              ? 'Simulating route'
+              : total > 1
+                ? `Sign ${signed + 1} of ${total}`
+                : total === 1
+                  ? `Bridge ${sum}`
+                  : `Approve & Bridge ${sum}`}
+        </button>
+      )}
+      {isReady && problem && !isExpired && !isBusy && (
+        <button
+          type="button"
+          onClick={() => onSimulate(selectedId)}
+          className="btn btn-secondary mt-3 w-full sm:ml-3 sm:w-auto"
+        >
+          Get a new quote
+        </button>
+      )}
     </div>
   );
+}
+
+/**
+ * Turns true the moment the simulated quote runs out. The time it had left is
+ * read from the server's own clock, because the device's may be wrong.
+ */
+function useRouteExpiry(step: SequenceStep): boolean {
+  const expiresAt = step.route?.expiresAt;
+  const simulatedAt = step.simulation?.simulatedAt.getTime();
+  const [expired, setExpired] = useState<string | null>(null);
+  useEffect(() => {
+    if (!expiresAt) return;
+    // A longer wait than a timer can hold would fire at once.
+    const wait = Math.min(
+      Math.max(0, new Date(expiresAt).getTime() - (simulatedAt ?? Date.now())),
+      2 ** 31 - 1,
+    );
+    const timer = setTimeout(() => setExpired(expiresAt), wait);
+    return () => clearTimeout(timer);
+  }, [expiresAt, simulatedAt]);
+  return !!expiresAt && expired === expiresAt;
 }

@@ -5,6 +5,7 @@ import { SUPPORTED_TOKENS } from '@/constants/tokens';
 import { usePositions } from '@/hooks/usePositions';
 import { readHeldLoan } from '@/lib/sequencer/loanSafety';
 import { computeOptimalCycles } from '@/lib/sequencer/templates/deleverageAave';
+import { toTokenBaseUnits } from '@/lib/utils/units';
 import type { TemplateParamValues } from '@/lib/validation/templateParams';
 import type { TemplateId, TemplateParams } from '@/types/sequencer';
 import type { ChainId, ProtocolId } from '@/types/shared';
@@ -120,7 +121,10 @@ export function useTemplateParams() {
     [],
   );
 
-  /** Map the current form state onto the `TemplateParams` shape for `templateId`. */
+  /**
+   * Map the current form state onto the `TemplateParams` shape for `templateId`.
+   * The form holds token units, as typed; the params carry base units.
+   */
   const buildParams = useCallback(
     (templateId: TemplateId): TemplateParams => {
       const {
@@ -140,7 +144,7 @@ export function useTemplateParams() {
       if (templateId === 'bridgeAndDeposit') {
         return {
           asset,
-          amount,
+          amount: toTokenBaseUnits(amount, asset),
           fromChain,
           toChain,
           fromProtocol: 'wallet',
@@ -151,9 +155,9 @@ export function useTemplateParams() {
       if (templateId === 'repayAndWithdraw') {
         return {
           borrowAsset,
-          borrowAmount: amount,
+          borrowAmount: toTokenBaseUnits(amount, borrowAsset),
           collateralAsset,
-          collateralAmount,
+          collateralAmount: toTokenBaseUnits(collateralAmount, collateralAsset),
           protocol: fromProtocol,
           chain: fromChain,
         };
@@ -162,7 +166,7 @@ export function useTemplateParams() {
       if (templateId === 'crossChainRebalance') {
         return {
           asset,
-          amount,
+          amount: toTokenBaseUnits(amount, asset),
           fromProtocol,
           fromChain,
           toProtocol,
@@ -174,8 +178,8 @@ export function useTemplateParams() {
         return {
           borrowAsset,
           collateralAsset,
-          totalDebt: amount,
-          totalCollateral: collateralAmount,
+          totalDebt: toTokenBaseUnits(amount, borrowAsset),
+          totalCollateral: toTokenBaseUnits(collateralAmount, collateralAsset),
           // Validation blocks submit while this is unknown.
           initialHealthFactor:
             loan?.sliceHealthFactor(Number(amount), Number(collateralAmount)) ?? 0,
@@ -195,7 +199,7 @@ export function useTemplateParams() {
         return {
           ptAsset,
           ptAddress: ptAddress || dynamicPtAddress,
-          amount,
+          amount: toTokenBaseUnits(amount, ptAsset),
           underlyingAsset,
           fromChain,
           toChain,

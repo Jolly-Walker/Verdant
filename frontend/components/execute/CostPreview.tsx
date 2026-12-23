@@ -7,8 +7,11 @@ import { MoveOutlook } from './MoveOutlook';
 interface CostPreviewProps {
   /** `null` until the first estimate arrives. */
   result: CostPreviewResult | null;
-  totalUsd: number;
+  /** What the plan was estimated to cost when it was made. 0 if that is not known. */
+  plannedTotalUsd: number;
   isLoading: boolean;
+  /** Why the current costs did not load, or could not be refreshed. */
+  error: string | null;
   /** Steps whose bridge quote is over 30 seconds old. Includes the expired ones. */
   staleStepIds: Set<string>;
   /** Steps whose bridge quote can no longer be signed. */
@@ -19,14 +22,19 @@ interface CostPreviewProps {
 /** What the whole plan costs: one line, with a receipt folded under it. */
 export function CostPreview({
   result,
-  totalUsd,
+  plannedTotalUsd,
   isLoading,
+  error,
   staleStepIds,
   expiredStepIds,
   onRefetch,
 }: CostPreviewProps) {
-  if (isLoading && !result) {
-    return <p className="text-[17px] text-lichen-soft">Adding up the cost</p>;
+  if (!result) {
+    return error && !isLoading ? (
+      <CostNotLoaded plannedTotalUsd={plannedTotalUsd} onRetry={onRefetch} />
+    ) : (
+      <p className="text-[17px] text-lichen-soft">Adding up the cost</p>
+    );
   }
   const isExpired = expiredStepIds.size > 0;
 
@@ -49,22 +57,54 @@ export function CostPreview({
           </button>
         </div>
       )}
-      {result && <Outlook result={result} />}
+      {error && (
+        <p role="status" className="mb-4 text-[15px] text-lichen-soft">
+          The latest costs did not load, so these are from a little earlier.
+        </p>
+      )}
+      <Outlook result={result} />
       <details className="group">
         <summary className="-my-2 inline-flex min-h-11 py-2 cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-1 rounded-lg text-[17px] text-lichen-soft [&::-webkit-details-marker]:hidden">
           <span>
             Total cost{' '}
-            <span className="text-xl font-bold text-primrose">{formatUsd(totalUsd)}</span>
+            <span className="text-xl font-bold text-primrose">
+              {formatUsd(result.totalCostUsd)}
+            </span>
           </span>
           <span className="link text-[15px]">
             <span className="group-open:hidden">Show itemized receipt</span>
             <span className="hidden group-open:inline">Hide itemized receipt</span>
           </span>
         </summary>
-        {result && (
-          <Receipt result={result} staleStepIds={staleStepIds} expiredStepIds={expiredStepIds} />
-        )}
+        <Receipt result={result} staleStepIds={staleStepIds} expiredStepIds={expiredStepIds} />
       </details>
+    </div>
+  );
+}
+
+/** The stored total is only an estimate, and an old one, so it never stands alone. */
+function CostNotLoaded({
+  plannedTotalUsd,
+  onRetry,
+}: {
+  plannedTotalUsd: number;
+  onRetry: () => void;
+}) {
+  return (
+    <div role="status" className="text-[17px] text-lichen-soft">
+      <p>
+        The current costs did not load.
+        {plannedTotalUsd > 0 && (
+          <>
+            {' '}
+            When you made this plan, its total cost was estimated at{' '}
+            <span className="font-bold text-primrose">{formatUsd(plannedTotalUsd)}</span>.
+          </>
+        )}
+      </p>
+      <button type="button" onClick={onRetry} className="btn btn-secondary btn-sm mt-3">
+        Load costs again
+      </button>
     </div>
   );
 }

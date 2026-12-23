@@ -246,8 +246,10 @@ export interface BridgePlugin {
   supportedRoutes: Array<{ from: ChainId; to: ChainId }>
   /** Get a quote. Returns null if route unsupported. */
   getQuote(params: BridgeQuoteParams): Promise<BridgeQuote | null>
-  /** Build the bridge initiation transaction */
-  buildBridgeTx(quote: BridgeQuote): Promise<UnsignedTx>
+  /** Why this bridge is not offered, when it cannot carry a step through to delivery yet */
+  unavailableReason?: string
+  /** Every transaction the wallet must sign, in order: an exact approval if needed, then the bridge */
+  buildBridgeTx(quote: BridgeQuote): Promise<UnsignedTx[]>
   /**
    * Poll for bridge completion. `context` carries bridge-specific data threaded from the
    * status route — e.g. NEAR Intents needs the `depositAddress`.
@@ -632,7 +634,14 @@ N-step sequencer capable of handling complex position migrations.
 ```typescript
 // types/sequencer.ts  (imported as @/types/sequencer)
 
-export type StepStatus = 'pending' | 'simulating' | 'ready' | 'signing' | 'confirmed' | 'failed'
+export type StepStatus = 'pending' | 'simulating' | 'ready' | 'signing' | 'bridging' | 'confirmed' | 'failed'
+
+export interface StepTransaction {
+  unsignedTx: UnsignedTx
+  txHash?: string            // set as soon as the wallet returns it
+  nonce?: number             // the wallet's nonce when it was asked to sign
+  confirmed?: boolean        // mined successfully
+}
 
 export interface SequenceStep {
   id: string
@@ -640,8 +649,10 @@ export interface SequenceStep {
   label: string
   /** Which chain this step executes on */
   chain: ChainId
-  /** The unsigned transaction (populated after simulation) */
-  unsignedTx?: UnsignedTx
+  /** What the step signs, in order (populated by simulation, e.g. approve then supply) */
+  transactions?: StepTransaction[]
+  /** The bridge route that was quoted and simulated (bridge steps) */
+  route?: BridgeRoute
   /** Simulation result */
   simulation?: SimulationResult
   status: StepStatus
@@ -695,6 +706,11 @@ READY (sign button enabled for step[0])
 SIGNING step[0]
   │ (tx submitted)
   ▼
+mined ── more to sign? ──▶ back to SIMULATING step[0], for what is left
+  │ (last transaction)
+  ▼
+BRIDGING step[0] (bridge steps only, until the funds arrive)
+  ▼
 CONFIRMED step[0]
   │ (simulate step[1])
   ▼
@@ -703,6 +719,20 @@ SIMULATING step[1]
   ▼
 COMPLETE (all steps confirmed)
 ```
+
+A step can take several transactions, such as an approval and then a supply. All that are left are
+simulated together, in order, so each runs on the state the one before it leaves. A step is
+`confirmed` only when its last transaction is mined and, for a bridge, delivered. A mined
+transaction is never built or offered again, and a reload resumes from the recorded ones.
+
+Amounts in plan steps and template params are **base units** (`extraParams.isWei: true` on protocol
+steps). Forms and the builder canvas hold token units and convert once, with `lib/utils/units.ts`.
+
+The wallet is asked to switch network before the step counts as signing. If the wallet's answer is
+lost, the step stays in `signing`: it is offered again only after the server has checked that the
+wallet's nonce has not moved, or resumed from a hash the server has matched to the step.
+The server saves each mined transaction before the client moves on, and every update is answered with
+the saved plan, which replaces the client's. Reporting the same event twice changes nothing.
 
 On simulation failure: step moves to `failed`, user sees revert reason, can edit parameters or
 abort.
@@ -719,8 +749,12 @@ interface UseSequencerReturn {
   plan: SequencePlan | null
   currentStep: SequenceStep | null
   createPlan(template: TemplateId, params: TemplateParams): Promise<SequencePlan>
-  simulateStep(stepId: string): Promise<SimulationResult>
-  executeStep(stepId: string): Promise<string> // returns txHash
+  simulateStep(stepId: string, bridgeId?: BridgeId): Promise<SimulationResult>
+  executeStep(stepId: string): Promise<string> // signs the next transaction, returns its hash
+  resumeStep(stepId: string): Promise<string>  // waits again for a sent transaction
+  recoverStep(stepId: string, txHash?: string): Promise<string> // settles a lost wallet answer
+  completeBridge(stepId: string): Promise<void>
+  busyStepId: string | null
   reset(): void
 }
 ```
@@ -815,8 +849,8 @@ sequencer state machine — the `ready` state is only reached after a successful
 
 **EVM Simulation:**
 
-Primary: `eth_call` via Alchemy RPC (free tier)
-- Simulates the transaction and returns success or revert data
+Primary: `eth_simulateV1` via Alchemy RPC
+- Simulates a step's transactions in order, each on the state the last one leaves
 - Decodes revert reason using ABI error selectors where possible
 - Returns state diffs for display (optional enhancement)
 
@@ -1115,11 +1149,12 @@ bridge plugins in parallel (10s timeout) and caches the result.
 
 ```typescript
 // Body: { bridgeId, quote, walletAddress }
-// Response: { unsignedTx: SerializedUnsignedTx }
+// Response: { transactions: SerializedUnsignedTx[] }
 ```
 
 Verifies `quote.rawQuote.recipientAddress === walletAddress`, resolves the origin chain, and
-simulates before returning the unsigned tx.
+simulates them together before returning them. The app itself no longer calls this route: bridge
+steps are quoted and built by `POST /api/sequencer/simulate`.
 
 **`GET /api/bridges/status?txHash={hash}&fromChain={chain}&bridgeId={bridge}`**
 
@@ -1138,7 +1173,7 @@ Returns `BridgeStatus` by polling the selected bridge plugin.
 **`POST /api/sequencer/simulate`**
 
 ```typescript
-// Body: { planId, stepId, walletAddress }
+// Body: { planId, stepId, walletAddress, bridgeId? }   // bridgeId picks the route of a bridge step
 // Response: { simulation: SimulationResult, updatedStep: SequenceStep }   // ownership-checked
 ```
 
@@ -1156,8 +1191,8 @@ Returns the full `SequencePlan` from the DB.
 **`PATCH /api/sequencer/plan/{planId}/step/{stepId}`**
 
 ```typescript
-// Body: { status: StepStatus, walletAddress, txHash?, simulation?, acknowledged? }
-// Enforces valid status transitions and plan ownership.
+// Body: { status: 'pending' | 'ready' | 'signing' | 'confirmed' | 'failed', walletAddress, txHash?, replaces?, acknowledged?, verify? }
+// Enforces plan ownership. A transition the step does not allow is a 409 with the reason.
 ```
 
 ### 15.4 Rewards & Harvest Routes
@@ -1697,7 +1732,7 @@ The following are explicitly out of scope for this phase:
 ### Technical
 
 - [ ] Position display covers supply, borrow, Pendle PT/YT, and wallet tokens across ETH, ARB, Base, Solana
-- [ ] Every EVM transaction is simulated via `eth_call` before sign prompt is shown
+- [ ] Every EVM transaction is simulated before sign prompt is shown
 - [ ] Sequencer correctly executes Bridge+Deposit and De-leverage Aave templates end-to-end on mainnet
 - [ ] All 3 bridge providers return quotes; user can select preferred bridge
 - [ ] USDC (Circle CCTP v2) bridging works ETH↔ARB, ETH↔Base, ARB↔Base

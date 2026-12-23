@@ -10,9 +10,9 @@ import { useSequenceCost } from '@/hooks/useSequenceCost';
 import { useSequencer } from '@/hooks/useSequencer';
 import { useWallet } from '@/hooks/useWallet';
 import { loadDemoPlan } from '@/lib/demo/sequencer';
-import { getFocusedStep } from '@/lib/sequencer/engine';
+import { currentTransaction, getFocusedStep, isBridgeStep } from '@/lib/sequencer/engine';
 import { fetchWithTimeout } from '@/lib/utils/fetch';
-import type { BridgeQuote } from '@/types/shared';
+import type { BridgeId } from '@/types/shared';
 
 const IS_DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
 
@@ -36,7 +36,17 @@ function BackToPositions() {
 
 export default function SequenceExecutionPage({ params }: { params: { planId: string } }) {
   const { address } = useWallet();
-  const { plan, currentStep, simulateStep, executeStep, signStep, setPlan } = useSequencer();
+  const {
+    plan,
+    currentStep,
+    simulateStep,
+    executeStep,
+    resumeStep,
+    recoverStep,
+    completeBridge,
+    busyStepId,
+    setPlan,
+  } = useSequencer();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   /**
@@ -46,11 +56,13 @@ export default function SequenceExecutionPage({ params }: { params: { planId: st
    */
   const [problem, setProblem] = useState<StepProblem | null>(null);
 
-  const simulatingStepId = useRef<string | null>(null);
+  const simulatedStepId = useRef<string | null>(null);
+  const resumedHash = useRef<string | null>(null);
 
   const {
     result: costResult,
     isLoading: costLoading,
+    error: costError,
     staleStepIds,
     expiredStepIds,
     refetch: refetchCost,
@@ -62,9 +74,9 @@ export default function SequenceExecutionPage({ params }: { params: { planId: st
   // A reverted simulation comes back as HTTP 200 and the step carries the
   // reason; this only rejects when the request itself fails.
   const runSimulation = useCallback(
-    async (stepId: string) => {
+    async (stepId: string, bridgeId?: BridgeId) => {
       try {
-        return await simulateStep(stepId);
+        return await simulateStep(stepId, bridgeId);
       } catch (err: unknown) {
         setProblem({
           stepId,
@@ -92,6 +104,7 @@ export default function SequenceExecutionPage({ params }: { params: { planId: st
 
     if (!address) return;
 
+    setError('');
     fetchWithTimeout(`/api/sequencer/plan/${params.planId}?wallet=${address}`)
       .then((res) => {
         if (!res.ok) throw new Error('Plan not found or unauthorized');
@@ -108,55 +121,51 @@ export default function SequenceExecutionPage({ params }: { params: { planId: st
   }, [params.planId, address, setPlan]);
 
   useEffect(() => {
-    if (
-      plan &&
-      currentStep &&
-      currentStep.status === 'pending' &&
-      simulatingStepId.current !== currentStep.id
-    ) {
-      simulatingStepId.current = currentStep.id;
-      // runSimulation already kept the message; clearing the guard allows a retry.
-      runSimulation(currentStep.id).catch(() => {
-        simulatingStepId.current = null;
-      });
+    // A bridge step waits for its routes, then simulates the chosen one itself.
+    if (!plan || currentStep?.status !== 'pending' || isBridgeStep(currentStep)) {
+      // It has moved on. If it comes back, it has another transaction to simulate.
+      simulatedStepId.current = null;
+      return;
     }
+    if (simulatedStepId.current === currentStep.id) return;
+    simulatedStepId.current = currentStep.id;
+    // runSimulation already kept the message; clearing the guard allows a retry.
+    runSimulation(currentStep.id).catch(() => {
+      simulatedStepId.current = null;
+    });
 
     // Intentionally depends on primitive values only — re-running on every
     // plan/currentStep object identity change would re-trigger simulation on
-    // each refetch; the simulatingStepId ref additionally guards against
+    // each refetch; the simulatedStepId ref additionally guards against
     // double-simulating the same step.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plan?.id, currentStep?.id, currentStep?.status, simulateStep]);
 
-  const focusedStepId = useMemo(() => (plan ? (getFocusedStep(plan)?.id ?? null) : null), [plan]);
+  const focusedStep = useMemo(() => (plan ? getFocusedStep(plan) : null), [plan]);
 
-  const retrySimulation = (stepId: string) => {
-    setProblem(null);
-    simulatingStepId.current = stepId;
-    runSimulation(stepId).catch(() => {
-      simulatingStepId.current = null;
-    });
-  };
-
-  const sign = async (stepId: string) => {
+  /** Runs a wallet action and keeps the reason if it does not go through. */
+  const attempt = useCallback(async (stepId: string, action: () => Promise<unknown>) => {
     setProblem(null);
     try {
-      await executeStep(stepId);
+      await action();
     } catch (err: unknown) {
       setProblem({ stepId, message: err instanceof Error ? err.message : 'Action failed' });
     }
-  };
+  }, []);
 
-  const recordBridge = async (stepId: string, txHash: string, quote: BridgeQuote) => {
+  // A transaction sent before a reload is still out there: wait for it again.
+  const sentStepId = focusedStep?.status === 'signing' ? focusedStep.id : null;
+  const sentHash = focusedStep ? currentTransaction(focusedStep)?.txHash : undefined;
+  useEffect(() => {
+    if (!sentStepId || !sentHash || busyStepId || resumedHash.current === sentHash) return;
+    resumedHash.current = sentHash;
+    attempt(sentStepId, () => resumeStep(sentStepId));
+  }, [sentStepId, sentHash, busyStepId, attempt, resumeStep]);
+
+  const simulate = (stepId: string, bridgeId?: BridgeId) => {
     setProblem(null);
-    try {
-      await signStep(stepId, txHash, quote);
-    } catch (err: unknown) {
-      setProblem({
-        stepId,
-        message: err instanceof Error ? err.message : 'Could not record the bridge transaction',
-      });
-    }
+    // runSimulation already kept the message.
+    runSimulation(stepId, bridgeId).catch(() => {});
   };
 
   if (!address)
@@ -192,13 +201,17 @@ export default function SequenceExecutionPage({ params }: { params: { planId: st
   return (
     <SequencePlanView
       plan={plan}
-      currentStepId={focusedStepId}
+      currentStepId={focusedStep?.id ?? null}
       problem={problem}
-      onSign={sign}
-      onRetrySimulation={retrySimulation}
-      onBridged={recordBridge}
+      busyStepId={busyStepId}
+      onSign={(stepId) => attempt(stepId, () => executeStep(stepId))}
+      onSimulate={simulate}
+      onResume={(stepId) => attempt(stepId, () => resumeStep(stepId))}
+      onRecover={(stepId, txHash) => attempt(stepId, () => recoverStep(stepId, txHash))}
+      onBridgeArrived={completeBridge}
       costResult={costResult}
       costLoading={costLoading}
+      costError={costError}
       staleStepIds={staleStepIds}
       expiredStepIds={expiredStepIds}
       onRefetchCost={refetchCost}

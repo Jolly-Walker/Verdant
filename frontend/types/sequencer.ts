@@ -16,11 +16,47 @@ export type TemplateId =
   | 'exitPendle'
   | 'custom';
 
-export type StepStatus = 'pending' | 'simulating' | 'ready' | 'signing' | 'confirmed' | 'failed';
+/**
+ * `signing` runs from the wallet prompt until the transaction is mined.
+ * `bridging` means every transaction of a bridge step is mined and the funds are
+ * on their way. A step with more to sign goes back to `pending`, so each
+ * signature passes the simulation gate.
+ */
+export type StepStatus =
+  | 'pending'
+  | 'simulating'
+  | 'ready'
+  | 'signing'
+  | 'bridging'
+  | 'confirmed'
+  | 'failed';
+
+/** One wallet confirmation of a step, such as an approval or the deposit after it. */
+export interface StepTransaction {
+  unsignedTx: UnsignedTx;
+  /** Set as soon as the wallet broadcasts it. A transaction with a hash is never sent again. */
+  txHash?: string;
+  /** The wallet's next nonce when it was asked to sign: while that is unused, nothing was sent. */
+  nonce?: number;
+  /** Mined and successful. */
+  confirmed?: boolean;
+}
+
+/** The bridge quote the current transactions of a bridge step were built from. */
+export interface BridgeRoute {
+  bridgeId: BridgeId;
+  feeUsd: number;
+  estimatedTimeSeconds: number;
+  /** ISO time. */
+  expiresAt: string;
+  /** NEAR Intents tracks delivery by this, not by transaction hash. */
+  depositAddress?: string;
+}
 
 export interface StateChange {
   asset: string;
   assetAddress: string;
+  /** Signed, in the token's base units. */
   change: string;
   type: 'balance' | 'allowance' | 'position';
   decimals: number;
@@ -48,9 +84,12 @@ export interface SequenceStep {
   id: string;
   label: string;
   chain: ChainId;
-  unsignedTx?: UnsignedTx;
+  /** Everything the step has the wallet sign, in order. Built when it is first simulated. */
+  transactions?: StepTransaction[];
+  route?: BridgeRoute;
   simulation?: SimulationResult;
   status: StepStatus;
+  /** The transaction that completed the step: the last one. */
   txHash?: string;
   dependsOn: string[];
   pluginId: ProtocolId | BridgeId;
@@ -63,8 +102,12 @@ export interface SerializedUnsignedTx extends Omit<UnsignedTx, 'value' | 'gasLim
   gasLimit?: string;
 }
 
-export interface SerializedSequenceStep extends Omit<SequenceStep, 'unsignedTx' | 'simulation'> {
-  unsignedTx?: SerializedUnsignedTx;
+export interface SerializedStepTransaction extends Omit<StepTransaction, 'unsignedTx'> {
+  unsignedTx: SerializedUnsignedTx;
+}
+
+export interface SerializedSequenceStep extends Omit<SequenceStep, 'transactions' | 'simulation'> {
+  transactions?: SerializedStepTransaction[];
   simulation?: SerializedSimulationResult;
   projectedHealthFactor?: number;
 }
@@ -88,6 +131,7 @@ export interface SerializedSequencePlan
   templateId?: TemplateId;
 }
 
+/** Every token amount in the template params is in base units. Forms convert what the user types. */
 export interface BridgeAndDepositParams {
   asset: string;
   amount: string;

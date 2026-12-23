@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { simulateTransaction } from '@/lib/simulation/simulate';
+import { simulateTransactions } from '@/lib/simulation/simulate';
 import { POST } from '../route';
 
 vi.mock('server-only', () => ({}));
@@ -8,19 +8,16 @@ vi.mock('server-only', () => ({}));
 vi.mock('@/lib/plugins/bridges', () => ({
   BRIDGE_REGISTRY: {
     across: {
-      buildBridgeTx: vi.fn().mockResolvedValue({
-        chainId: 1,
-        to: '0xContract',
-        data: '0xData',
-        value: 1000000000000000000n,
-        description: 'Test Bridge',
-      }),
+      buildBridgeTx: vi.fn().mockResolvedValue([
+        { chainId: 1, to: '0xToken', data: '0xApprove', value: 0n, description: 'Approve' },
+        { chainId: 1, to: '0xContract', data: '0xData', value: 1n, description: 'Test Bridge' },
+      ]),
     },
   },
 }));
 
 vi.mock('@/lib/simulation/simulate', () => ({
-  simulateTransaction: vi.fn(),
+  simulateTransactions: vi.fn(),
 }));
 
 describe('Bridge Build API Route', () => {
@@ -85,7 +82,7 @@ describe('Bridge Build API Route', () => {
   });
 
   it('returns 400 if simulation fails', async () => {
-    vi.mocked(simulateTransaction).mockResolvedValue({
+    vi.mocked(simulateTransactions).mockResolvedValue({
       success: false,
       revertReason: 'Insufficient balance',
       simulatedAt: new Date(),
@@ -103,8 +100,8 @@ describe('Bridge Build API Route', () => {
     expect(data.error).toBe('Insufficient balance');
   });
 
-  it('returns 200 and unsignedTx if simulation succeeds', async () => {
-    vi.mocked(simulateTransaction).mockResolvedValue({
+  it('returns every transaction, simulated together, if simulation succeeds', async () => {
+    vi.mocked(simulateTransactions).mockResolvedValue({
       success: true,
       gasEstimate: 21000n,
       gasCostUsd: 0.5,
@@ -120,7 +117,7 @@ describe('Bridge Build API Route', () => {
     const res = await POST(req);
     expect(res.status).toBe(200);
     const data = await res.json();
-    expect(data.unsignedTx).toBeDefined();
-    expect(data.unsignedTx.to).toBe('0xContract');
+    expect(data.transactions.map((t: { to: string }) => t.to)).toEqual(['0xToken', '0xContract']);
+    expect(vi.mocked(simulateTransactions).mock.calls[0][0].transactions).toHaveLength(2);
   });
 });

@@ -3,6 +3,7 @@ import { DEMO_POSITIONS } from '@/lib/demo/positions';
 import { buildDemoPlan } from '@/lib/demo/sequencer';
 import { readHeldLoan } from '@/lib/sequencer/loanSafety';
 import { SAFE_TARGET_HF } from '@/lib/sequencer/templates/deleverageAave';
+import { toTokenBaseUnits } from '@/lib/utils/units';
 import type { Position } from '@/types/position';
 import { type TemplateParamValues, validateTemplateParams } from '../templateParams';
 
@@ -151,8 +152,8 @@ describe('validateTemplateParams against the held loan', () => {
           const plan = buildDemoPlan('deleverageAave', {
             borrowAsset: 'USDC',
             collateralAsset: 'WETH',
-            totalDebt: values.amount,
-            totalCollateral: values.collateralAmount,
+            totalDebt: toTokenBaseUnits(values.amount, 'USDC'),
+            totalCollateral: toTokenBaseUnits(values.collateralAmount, 'WETH'),
             initialHealthFactor: loan.sliceHealthFactor(amount, collateralAmount) ?? 0,
             cycles,
             protocol: 'aave',

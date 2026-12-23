@@ -6,6 +6,7 @@ import { fetchMerklClaims, MERKL_DISTRIBUTOR_ADDRESS } from '@/lib/data/merkl';
 import { fetchTokenPrices } from '@/lib/data/prices';
 import { CHAIN_REGISTRY } from '@/lib/plugins/chains';
 import { getPublicClient } from '@/lib/server/rpc';
+import { readableAmount, toBaseUnits } from '@/lib/utils/units';
 import type { ChainId, RawPosition, Reward, TxBuildParams, UnsignedTx } from '@/types/shared';
 import type { ClaimParams, ProtocolPlugin, RewardFetcher } from '../types/protocol-plugin';
 
@@ -191,9 +192,10 @@ export const eulerPlugin: ProtocolPlugin = {
         ? 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffn
         : isWei
           ? BigInt(amount)
-          : BigInt(Math.floor(Number(amount) * 10 ** decimals));
+          : toBaseUnits(amount, decimals);
 
       const chainId = 1; // Ethereum mainnet
+      const shown = readableAmount(amount, asset, isWei);
       const txs: UnsignedTx[] = [];
 
       if (action === 'supply') {
@@ -208,7 +210,7 @@ export const eulerPlugin: ProtocolPlugin = {
           to: assetAddress,
           data: approveData,
           value: 0n,
-          description: `Approve Euler EVault to spend ${amount} ${asset}`,
+          description: `Approve Euler EVault to spend ${shown} ${asset}`,
         });
 
         // 2. Deposit (Supply)
@@ -222,7 +224,7 @@ export const eulerPlugin: ProtocolPlugin = {
           to: vaultAddress,
           data: depositData,
           value: 0n,
-          description: `Supply ${amount} ${asset} to Euler EVault`,
+          description: `Supply ${shown} ${asset} to Euler EVault`,
         });
       } else if (action === 'withdraw') {
         if (isMax) {
@@ -256,7 +258,7 @@ export const eulerPlugin: ProtocolPlugin = {
             to: vaultAddress,
             data: withdrawData,
             value: 0n,
-            description: `Withdraw ${amount} ${asset} from Euler EVault`,
+            description: `Withdraw ${shown} ${asset} from Euler EVault`,
           });
         }
       } else if (action === 'borrow') {
@@ -270,7 +272,7 @@ export const eulerPlugin: ProtocolPlugin = {
           to: vaultAddress,
           data: borrowData,
           value: 0n,
-          description: `Borrow ${amount} ${asset} from Euler EVault`,
+          description: `Borrow ${shown} ${asset} from Euler EVault`,
         });
       } else if (action === 'repay') {
         // 1. Approve
@@ -284,7 +286,7 @@ export const eulerPlugin: ProtocolPlugin = {
           to: assetAddress,
           data: approveData,
           value: 0n,
-          description: `Approve Euler EVault to spend ${isMax ? 'unlimited' : `${amount} ${asset}`}`,
+          description: `Approve Euler EVault to spend ${isMax ? 'unlimited' : `${shown} ${asset}`}`,
         });
 
         // 2. Repay
@@ -298,7 +300,7 @@ export const eulerPlugin: ProtocolPlugin = {
           to: vaultAddress,
           data: repayData,
           value: 0n,
-          description: `Repay ${isMax ? 'all' : `${amount} ${asset}`} borrow position on Euler EVault`,
+          description: `Repay ${isMax ? 'all' : `${shown} ${asset}`} borrow position on Euler EVault`,
         });
       } else {
         throw new Error(`Unsupported action ${action} on Euler plugin`);
