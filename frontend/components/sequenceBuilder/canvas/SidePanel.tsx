@@ -139,19 +139,11 @@ export function SidePanel({
           <SourceCard step={step} userPositions={userPositions} onSelect={onSourceSelect} />
         )}
         {step.kind === 'deposit' && (
-          <div className="flex min-h-full flex-col justify-between gap-3">
-            <DepositCard
-              tokenIn={step.tokenIn}
-              selectedDestination={step.destination.id ? step.destination : undefined}
-              onSelect={onDepositSelect}
-            />
-            {earned && (
-              // In view while the markets scroll, unless the screen is too short for both.
-              <div className="-bottom-1 -mx-3 bg-floor-wet px-3 pt-2 pb-1 [@media(min-height:700px)]:sticky">
-                <MoveOutlook dailyGainUsd={earned.dailyGainUsd} costUsd={earned.costUsd} stacked />
-              </div>
-            )}
-          </div>
+          <DepositCard
+            tokenIn={step.tokenIn}
+            selectedDestination={step.destination.id ? step.destination : undefined}
+            onSelect={onDepositSelect}
+          />
         )}
         {step.kind === 'repay' && (
           <RepayCard
@@ -195,6 +187,18 @@ export function SidePanel({
           />
         )}
       </div>
+
+      {/* Under the scrolling markets, so it is in view for whichever is chosen. A short
+          phone has no room for both; the plan page shows it there. */}
+      {step.kind === 'deposit' && (
+        <div aria-live="polite" className="max-sm:[@media(max-height:699px)]:hidden">
+          {earned && (
+            <div className="pt-3">
+              <MoveOutlook {...earned} stacked />
+            </div>
+          )}
+        </div>
+      )}
 
       {showContinue && (
         <button type="button" onClick={onFocusPalette} className="btn btn-primary mt-3 w-full">

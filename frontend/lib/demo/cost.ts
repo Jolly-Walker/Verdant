@@ -4,7 +4,7 @@ import {
   depositTargetName,
   SAMPLE_GAS_PER_STEP_USD,
 } from '@/lib/sequenceBuilder/fixtures';
-import { payback } from '@/lib/utils/payback';
+import { breakEvenDays, dailyGain } from '@/lib/utils/payback';
 import { detectWarnings } from '@/lib/utils/warnings';
 import type { CostPreviewResult, StepCost } from '@/types/quote';
 import type { SequencePlan, SequenceStep } from '@/types/sequencer';
@@ -124,14 +124,12 @@ export function demoPlanCost(plan: SequencePlan): CostPreviewResult {
   const amountUsd = plan.positionSizeUsd ?? 0;
   const yields = demoYield(plan);
   const netUpliftDecimal = yields && yields.target - yields.current;
-  const earned =
-    yields &&
-    payback({
-      amountUsd,
-      currentApy: yields.current,
-      targetApy: yields.target,
-      costUsd: totalCostUsd,
-    });
+  // After a swap the price of the new asset matters more than the two rates.
+  const swaps = plan.steps.some(
+    (s) => 'action' in s.buildParams && s.buildParams.action === 'swap',
+  );
+  const dailyYieldGainUsd =
+    yields && !swaps ? dailyGain(amountUsd, yields.current, yields.target) : null;
 
   const result: CostPreviewResult = {
     steps,
@@ -143,8 +141,9 @@ export function demoPlanCost(plan: SequencePlan): CostPreviewResult {
     currentApyDecimal: yields?.current ?? 0,
     targetApyDecimal: yields?.target ?? 0,
     netUpliftDecimal,
-    dailyYieldGainUsd: earned?.dailyGainUsd ?? null,
-    breakEvenDays: earned?.days ?? null,
+    dailyYieldGainUsd,
+    breakEvenDays:
+      dailyYieldGainUsd === null ? null : breakEvenDays(dailyYieldGainUsd, totalCostUsd),
     targetUtilisationDecimal: null,
     quoteFetchedAt: new Date(),
     warnings: [],

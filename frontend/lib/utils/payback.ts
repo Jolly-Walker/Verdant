@@ -1,21 +1,11 @@
-/** What a move changes in a day, and how long that takes to cover what the move cost. */
-export interface Payback {
-  /** Negative when the funds earn less after the move. */
-  dailyGainUsd: number;
-  costUsd: number;
-  /** `null` when the move never earns its cost back. */
-  days: number | null;
+/** What a higher rate adds in a day. Negative when the funds earn less after the move. */
+export function dailyGain(amountUsd: number, currentApy: number, targetApy: number): number {
+  return ((targetApy - currentApy) * amountUsd) / 365;
 }
 
-export function payback(move: {
-  amountUsd: number;
-  currentApy: number;
-  targetApy: number;
-  costUsd: number;
-}): Payback {
-  const dailyGainUsd = ((move.targetApy - move.currentApy) * move.amountUsd) / 365;
-  const { costUsd } = move;
-  return { dailyGainUsd, costUsd, days: dailyGainUsd > 0 ? costUsd / dailyGainUsd : null };
+/** Days until a move has earned its cost back, or `null` when it never does. */
+export function breakEvenDays(dailyGainUsd: number, costUsd: number): number | null {
+  return dailyGainUsd > 0 ? costUsd / dailyGainUsd : null;
 }
 
 /**
@@ -27,8 +17,8 @@ export function formatPayback(days: number): string {
   const hours = days * 24;
   if (hours <= 1) return 'under an hour';
   if (hours <= 48) return `about ${Math.ceil(hours)} hours`;
-  if (days <= 60) return `about ${Math.ceil(days)} days`;
-  if (days <= 730) return `about ${Math.ceil((days * 12) / 365)} months`;
+  if (days <= 90) return `about ${Math.ceil(days)} days`;
+  if (days <= 1095) return `about ${Math.ceil((days * 12) / 365)} months`;
   return `about ${Math.ceil(days / 365)} years`;
 }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { demoPlanCost } from '@/lib/demo/cost';
+import { DEPOSIT_DESTINATIONS } from '@/lib/sequenceBuilder/destinations.mock';
 import type { ChainId } from '@/types/shared';
 import {
   builderStepsToSequencePlan,
@@ -108,7 +109,7 @@ describe('Sequence Builder Logic', () => {
       });
       expect(delta.totalFeeUsd).toBe(1.6);
       expect(delta.feeBreakdown).toEqual([
-        { label: 'Bridge fee (sample quote)', feeUsd: 1.2 },
+        { label: 'Sample bridge fee', feeUsd: 1.2 },
         { label: 'Swap fee', feeUsd: 0.4 },
       ]);
     });
@@ -391,6 +392,8 @@ describe('Sequence Builder Logic', () => {
       sourcePositionId: 'aave-supply-usdc-arb',
       positionType: 'supply',
     };
+    const gauntlet = DEPOSIT_DESTINATIONS.find((d) => d.apy === 0.068 && d.chain === 'base');
+    if (!gauntlet) throw new Error('sample market missing');
     const market = (apy: number) => ({ apy }) as DepositDestination;
     const move = (tokenOut: TokenState, apy: number): BuilderStep[] => [
       { kind: 'source', tokenOut },
@@ -401,7 +404,48 @@ describe('Sequence Builder Logic', () => {
       const steps = move(token, 0.0765);
       const earned = movePayback(steps, mockPositions);
       expect(earned?.dailyGainUsd).toBeCloseTo(0.1);
-      expect(earned?.days).toBeCloseTo(estimateGasUsd(steps) / 0.1);
+      expect(earned?.costUsd).toBeCloseTo(estimateGasUsd(steps));
+    });
+
+    it('includes the bridge fee, and agrees with the plan page', () => {
+      const onBase: TokenState = { token: 'USDC', chain: 'base', amount: 999.1, amountUsd: 999.1 };
+      const steps: BuilderStep[] = [
+        { kind: 'source', tokenOut: token },
+        {
+          kind: 'withdraw',
+          tokenIn: token,
+          sourcePositionId: token.sourcePositionId ?? '',
+          tokenOut: token,
+        },
+        {
+          kind: 'bridge',
+          tokenIn: token,
+          toChain: 'base',
+          bridgeId: 'across',
+          feeUsd: 0.9,
+          tokenOut: onBase,
+        },
+        { kind: 'deposit', tokenIn: onBase, destination: gauntlet },
+      ];
+      // The rate the demo holds this position at, which the plan page looks up.
+      const positions = mockPositions.map((p) => ({ ...p, currentApy: 0.042 }));
+      const earned = movePayback(steps, positions);
+      const page = demoPlanCost(builderStepsToSequencePlan(steps, '0x1', positions));
+      expect(earned?.costUsd).toBeCloseTo(3.5);
+      expect(page.totalCostUsd).toBeCloseTo(3.5);
+      expect(page.dailyYieldGainUsd).toBeCloseTo(earned?.dailyGainUsd ?? 0);
+    });
+
+    it('claims nothing for a move into another asset, whose price moves too', () => {
+      const steps = move(token, 0.06);
+      steps.splice(1, 0, {
+        kind: 'swap',
+        tokenIn: token,
+        toToken: 'WETH',
+        feeUsd: 1,
+        tokenOut: token,
+      });
+      expect(movePayback(steps, mockPositions)).toBeNull();
     });
 
     it('counts an idle wallet balance as earning nothing', () => {

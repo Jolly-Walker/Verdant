@@ -177,8 +177,8 @@ const Sum = ({ children }: { children: string }) => (
 /** Stays out of the receipt: it is what the cost is weighed against. */
 function Outlook({ result }: { result: CostPreviewResult }) {
   const saved = result.deleverageBreakEven;
-  // Two zero rates mean they were not looked up, not that nothing changes.
-  const isKnown = saved || result.currentApyDecimal > 0 || result.targetApyDecimal > 0;
+  // The live calculator writes a rate it was not given as 0.
+  const isKnown = saved || result.targetApyDecimal > 0;
   const daily = saved ? saved.netAnnualUpliftUsd / 365 : result.dailyYieldGainUsd;
   if (!isKnown || daily === null) return null;
   return (

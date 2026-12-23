@@ -1,23 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { formatGain, formatPayback, gainAfter, payback } from '../payback';
+import { breakEvenDays, dailyGain, formatGain, formatPayback, gainAfter } from '../payback';
 
-const MOVE = { amountUsd: 180_000, currentApy: 0.042, targetApy: 0.068, costUsd: 3.5 };
-
-describe('payback', () => {
+describe('breakEvenDays', () => {
   it('divides the cost by what the move adds each day', () => {
-    const { dailyGainUsd, days } = payback(MOVE);
-    expect(dailyGainUsd).toBeCloseTo(12.82, 2);
-    expect(days).toBeCloseTo(0.273, 3);
+    const daily = dailyGain(180_000, 0.042, 0.068);
+    expect(daily).toBeCloseTo(12.82, 2);
+    expect(breakEvenDays(daily, 3.5)).toBeCloseTo(0.273, 3);
   });
 
-  it('never pays back at the same rate or a lower one', () => {
-    expect(payback({ ...MOVE, targetApy: 0.042 })).toMatchObject({
-      dailyGainUsd: 0,
-      days: null,
-    });
-    const worse = payback({ ...MOVE, targetApy: 0.03 });
-    expect(worse.dailyGainUsd).toBeLessThan(0);
-    expect(worse.days).toBeNull();
+  it('never comes at the same rate or a lower one', () => {
+    expect(breakEvenDays(dailyGain(1000, 0.04, 0.04), 1)).toBeNull();
+    expect(breakEvenDays(dailyGain(1000, 0.04, 0.03), 1)).toBeNull();
   });
 });
 
@@ -27,10 +20,11 @@ describe('formatPayback', () => {
     [0.273, 'about 7 hours'],
     [2, 'about 48 hours'],
     [2.01, 'about 3 days'],
-    [60, 'about 60 days'],
-    [61, 'about 3 months'],
+    [61, 'about 61 days'],
+    [91, 'about 3 months'],
     [365, 'about 12 months'],
-    [731, 'about 3 years'],
+    [760, 'about 25 months'],
+    [1096, 'about 4 years'],
   ])('puts %d days in words, rounded up', (days, words) => {
     expect(formatPayback(days)).toBe(words);
   });
@@ -38,7 +32,7 @@ describe('formatPayback', () => {
 
 describe('gainAfter', () => {
   it('takes the cost off once, however long the funds stay', () => {
-    const { dailyGainUsd } = payback(MOVE);
+    const dailyGainUsd = dailyGain(180_000, 0.042, 0.068);
     expect(gainAfter(1, dailyGainUsd, 3.5)).toBeCloseTo(386.5);
     expect(gainAfter(3, dailyGainUsd, 3.5)).toBeCloseTo(1166.5);
     expect(gainAfter(12, dailyGainUsd, 3.5)).toBeCloseTo(4676.5);

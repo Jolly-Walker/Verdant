@@ -1,6 +1,6 @@
 import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
 import { getChainDisplayName } from '@/lib/utils/chains';
-import { type Payback, payback } from '@/lib/utils/payback';
+import { dailyGain } from '@/lib/utils/payback';
 import type { Position } from '@/types/position';
 import type { SequencePlan, SequenceStep } from '@/types/sequencer';
 import type { BridgeQuoteParams, ChainId, TxBuildParams } from '@/types/shared';
@@ -69,7 +69,7 @@ export function computeTokenDelta(steps: BuilderStep[]): {
   for (const step of steps) {
     if (step.kind === 'bridge') {
       totalFeeUsd += step.feeUsd;
-      feeBreakdown.push({ label: 'Bridge fee (sample quote)', feeUsd: step.feeUsd });
+      feeBreakdown.push({ label: 'Sample bridge fee', feeUsd: step.feeUsd });
       outputChain = step.toChain;
       outputAmount = step.tokenOut.amount;
     } else if (step.kind === 'swap') {
@@ -127,16 +127,20 @@ export function estimateGasUsd(steps: BuilderStep[]): number {
 }
 
 /**
- * How soon a move earns its cost back, or `null` when the rates before and after
- * cannot be compared: it does not end in a deposit, it repays debt, or a rate is
- * unknown. Positions and markets report an unknown rate as 0, and reading that as
- * "earns nothing" would flatter the move.
+ * What a move adds in a day and what it costs, or `null` when the rates before and
+ * after do not settle that: it does not end in a deposit, it repays debt, a rate is
+ * unknown, or it swaps, after which the price of the new asset matters more.
+ * Positions and markets report an unknown rate as 0, and reading that as "earns
+ * nothing" would flatter the move.
  */
-export function movePayback(steps: BuilderStep[], positions: Position[]): Payback | null {
+export function movePayback(
+  steps: BuilderStep[],
+  positions: Position[],
+): { dailyGainUsd: number; costUsd: number } | null {
   const source = steps[0];
   const last = steps[steps.length - 1];
   if (source?.kind !== 'source' || last.kind !== 'deposit') return null;
-  if (steps.some((s) => s.kind === 'repayAndWithdraw')) return null;
+  if (steps.some((s) => s.kind === 'repayAndWithdraw' || s.kind === 'swap')) return null;
 
   const { sourcePositionId, amountUsd } = source.tokenOut;
   // No position behind it means an idle wallet balance, which really earns nothing.
@@ -148,7 +152,7 @@ export function movePayback(steps: BuilderStep[], positions: Position[]): Paybac
   if (!(targetApy > 0) || !(amountUsd > 0)) return null;
 
   const costUsd = computeTokenDelta(steps).totalFeeUsd + estimateGasUsd(steps);
-  return payback({ amountUsd, currentApy, targetApy, costUsd });
+  return { dailyGainUsd: dailyGain(amountUsd, currentApy, targetApy), costUsd };
 }
 
 /** Names a custom plan after what it does, e.g. "Withdraw, bridge, and deposit USDC". */

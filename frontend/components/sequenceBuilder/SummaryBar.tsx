@@ -87,7 +87,7 @@ function Outcome({ steps }: { steps: BuilderStep[] }) {
         label="Costs"
         value={formatUsd(totalFeeUsd + gasUsd)}
         // Narrow enough to stay beside the others: a second row outgrows the dialog.
-        detail={<span className="block lg:max-w-[210px]">{costs}</span>}
+        detail={<span className="block lg:max-w-[185px]">{costs}</span>}
         owed
       />
     </dl>
