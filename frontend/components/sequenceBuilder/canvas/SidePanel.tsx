@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { MoveOutlook } from '@/components/execute/MoveOutlook';
 import { activeStep, isPaletteOpen, PALETTE_METADATA } from '@/lib/sequenceBuilder/canvas';
+import { movePayback } from '@/lib/sequenceBuilder/logic';
 import type {
   ActionType,
   BuilderStep,
@@ -103,6 +105,7 @@ export function SidePanel({
 
   const step = activeStep(steps, activeStepIndex);
   const { heading, line } = introduce(step);
+  const earned = step.kind === 'deposit' ? movePayback(steps, userPositions) : null;
   // The palette is open behind a step the user navigated back to (or is still
   // typing into), so offer the way forward without stealing the form.
   const showContinue = step.kind !== 'action-select' && isPaletteOpen(steps);
@@ -184,6 +187,18 @@ export function SidePanel({
           />
         )}
       </div>
+
+      {/* Under the scrolling markets, so it is in view for whichever is chosen. A short
+          phone has no room for both; the plan page shows it there. */}
+      {step.kind === 'deposit' && (
+        <div aria-live="polite" className="max-sm:[@media(max-height:699px)]:hidden">
+          {earned && (
+            <div className="pt-3">
+              <MoveOutlook {...earned} stacked />
+            </div>
+          )}
+        </div>
+      )}
 
       {showContinue && (
         <button type="button" onClick={onFocusPalette} className="btn btn-primary mt-3 w-full">

@@ -83,7 +83,13 @@ function Outcome({ steps }: { steps: BuilderStep[] }) {
           detail={`${output.label}, ${getChainDisplayName(output.chain)}`}
         />
       )}
-      <Total label="Costs" value={formatUsd(totalFeeUsd + gasUsd)} detail={costs} owed />
+      <Total
+        label="Costs"
+        value={formatUsd(totalFeeUsd + gasUsd)}
+        // Narrow enough to stay beside the others: a second row outgrows the dialog.
+        detail={<span className="block lg:max-w-[185px]">{costs}</span>}
+        owed
+      />
     </dl>
   );
 }

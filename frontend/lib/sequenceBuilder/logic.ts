@@ -1,5 +1,6 @@
 import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
 import { getChainDisplayName } from '@/lib/utils/chains';
+import { dailyGain } from '@/lib/utils/payback';
 import type { Position } from '@/types/position';
 import type { SequencePlan, SequenceStep } from '@/types/sequencer';
 import type { BridgeQuoteParams, ChainId, TxBuildParams } from '@/types/shared';
@@ -68,7 +69,7 @@ export function computeTokenDelta(steps: BuilderStep[]): {
   for (const step of steps) {
     if (step.kind === 'bridge') {
       totalFeeUsd += step.feeUsd;
-      feeBreakdown.push({ label: 'Bridge fee (sample quote)', feeUsd: step.feeUsd });
+      feeBreakdown.push({ label: 'Sample bridge fee', feeUsd: step.feeUsd });
       outputChain = step.toChain;
       outputAmount = step.tokenOut.amount;
     } else if (step.kind === 'swap') {
@@ -123,6 +124,35 @@ function plannedTransactions(steps: BuilderStep[]): string[] {
 /** Flat gas estimate. Bridges carry none: their sample fee is all-in. */
 export function estimateGasUsd(steps: BuilderStep[]): number {
   return plannedTransactions(steps).filter((t) => t !== 'bridge').length * SAMPLE_GAS_PER_STEP_USD;
+}
+
+/**
+ * What a move adds in a day and what it costs, or `null` when the rates before and
+ * after do not settle that: it does not end in a deposit, it repays debt, a rate is
+ * unknown, or it swaps, after which the price of the new asset matters more.
+ * Positions and markets report an unknown rate as 0, and reading that as "earns
+ * nothing" would flatter the move.
+ */
+export function movePayback(
+  steps: BuilderStep[],
+  positions: Position[],
+): { dailyGainUsd: number; costUsd: number } | null {
+  const source = steps[0];
+  const last = steps[steps.length - 1];
+  if (source?.kind !== 'source' || last.kind !== 'deposit') return null;
+  if (steps.some((s) => s.kind === 'repayAndWithdraw' || s.kind === 'swap')) return null;
+
+  const { sourcePositionId, amountUsd } = source.tokenOut;
+  // No position behind it means an idle wallet balance, which really earns nothing.
+  const currentApy = sourcePositionId
+    ? positions.find((p) => p.id === sourcePositionId)?.currentApy
+    : 0;
+  const targetApy = last.destination.apy;
+  if (currentApy === undefined || (sourcePositionId && currentApy <= 0)) return null;
+  if (!(targetApy > 0) || !(amountUsd > 0)) return null;
+
+  const costUsd = computeTokenDelta(steps).totalFeeUsd + estimateGasUsd(steps);
+  return { dailyGainUsd: dailyGain(amountUsd, currentApy, targetApy), costUsd };
 }
 
 /** Names a custom plan after what it does, e.g. "Withdraw, bridge, and deposit USDC". */

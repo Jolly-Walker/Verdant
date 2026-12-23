@@ -137,6 +137,7 @@ describe('demoPlanCost', () => {
     const cost = demoPlanCost(planOf(fromPt, protocolStep('supply')));
     expect(cost.currentApyDecimal).toBe(0.083);
     expect(cost.netUpliftDecimal).toBeLessThan(0);
+    expect(cost.dailyYieldGainUsd).toBeNull();
     expect(cost.breakEvenDays).toBeNull();
   });
 
