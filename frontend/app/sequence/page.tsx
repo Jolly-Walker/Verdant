@@ -108,7 +108,7 @@ function SequenceTemplatePicker() {
           <Clearing
             id={SETUP}
             bleed={isStacked ? 'left right' : 'top right'}
-            bank={isStacked ? { top: 120 } : { left: 110, 'bottom right': 150 }}
+            bank={isStacked ? { top: 120 } : { 'bottom right': 150 }}
             flush
             className="flex-1 px-5 pb-14 pt-9 sm:px-10 xl:px-14"
           >

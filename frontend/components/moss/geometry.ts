@@ -48,20 +48,11 @@ export interface Trail {
   open: number;
 }
 
-export interface Meter {
-  box: Box;
-  /** Where the growth stops, 0 to 1 across the box. */
-  to: number;
-}
-
 export interface Lay {
   plants: readonly Plant[];
   clearings: readonly ClearingShape[];
   trails: readonly Trail[];
-  meter: Meter;
 }
-
-export const BARE_METER: Meter = { box: NO_BOX, to: 0 };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -244,14 +235,7 @@ export function mixLay(from: Lay, to: Lay, t: number): Lay {
     .filter((s) => !staying.has(s.key))
     .map((s) => ({ ...s, open: Math.max(0, s.open * (1 - t)) }))
     .filter((s) => s.open > 0);
-
-  // A meter that is arriving grows from its bare end instead of sliding in.
-  const arriving = from.meter.box[2] === 0 || to.meter.box[2] === 0;
-  const meter = {
-    box: arriving ? to.meter.box : mixBox(from.meter.box, to.meter.box, t),
-    to: lerp(arriving ? 0 : from.meter.to, to.meter.to, t),
-  };
-  return { plants, clearings, trails: [...opening, ...closing], meter };
+  return { plants, clearings, trails: [...opening, ...closing] };
 }
 
 /** How much moss a device is asked to draw. `flat` draws none. */

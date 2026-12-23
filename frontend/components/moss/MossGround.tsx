@@ -33,8 +33,8 @@ interface MossGroundProps extends Omit<HTMLAttributes<HTMLDivElement>, 'style'> 
 
 /**
  * The forest floor a page stands on, open except where moss is planted: along
- * `edges`, and along the `bank` of any `Clearing`. Clearings, `MossPath` and
- * `HealthMeter` inside it shape the ground they stand on. One per page.
+ * `edges`, and along the `bank` of any `Clearing`. Clearings and
+ * `MossPath` inside it shape the ground they stand on. One per page.
  */
 export function MossGround({ edges = EDGES, className = '', children, ...rest }: MossGroundProps) {
   const host = useRef<HTMLDivElement>(null);
@@ -134,7 +134,6 @@ function useSurvey(host: RefObject<HTMLElement>, edges: Planting) {
 /** The same ground with no moss on it: what shows before the moss loads, and where it cannot. */
 function FlatGround({ lay }: Survey) {
   const byTone = [...lay.clearings].sort((a, b) => Number(a.wet) - Number(b.wet));
-  const { box, to } = lay.meter;
   return (
     <svg aria-hidden="true" className="absolute inset-0 h-full w-full">
       {lay.plants.map(({ key, box: [x, y, width, height], radius }) => (
@@ -165,21 +164,6 @@ function FlatGround({ lay }: Survey) {
           <rect {...{ x, y, width, height }} rx={16} className="fill-floor-wet" />
         </g>
       ))}
-      {box[2] > 0 && (
-        <>
-          <rect
-            x={box[0]}
-            y={box[1]}
-            width={box[2]}
-            height={box[3]}
-            rx={box[3] / 2}
-            className="fill-floor-bank"
-          />
-          <svg x={box[0]} y={box[1]} width={box[2] * to} height={box[3]} aria-hidden="true">
-            <rect width={box[2]} height={box[3]} rx={box[3] / 2} className="fill-moss" />
-          </svg>
-        </>
-      )}
     </svg>
   );
 }

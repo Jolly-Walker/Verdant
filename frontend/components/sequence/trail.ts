@@ -6,7 +6,7 @@ export interface TrailStep {
   position: number;
 }
 
-/** One opening in the moss along the trail, holding one step or several. */
+/** One entry in the list of steps, holding one step or several. */
 export interface Stop {
   /** The id of its first step, so a stop keeps its place as steps are confirmed. */
   id: string;
@@ -14,7 +14,7 @@ export interface Stop {
   steps: TrailStep[];
 }
 
-/** Openings the ground can keep clear beside the header and the current step. */
+/** More than this no longer fit beside the current step. */
 export const MAX_STOPS = 5;
 
 /**

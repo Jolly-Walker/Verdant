@@ -1,6 +1,5 @@
 import { createContext } from 'react';
 import {
-  BARE_METER,
   type Box,
   bankPlants,
   clearingFrom,
@@ -21,8 +20,7 @@ export type Place =
       bank: Planting;
       radius: number;
     }
-  | { kind: 'path'; from: string; to: string }
-  | { kind: 'meter'; el: HTMLElement; to: number };
+  | { kind: 'path'; from: string; to: string };
 
 /** Put a place on the ground. Returns how to take it away again. */
 export type PlaceOnGround = (key: string, place: Place) => () => void;
@@ -59,7 +57,6 @@ export function survey(
   const clearings: Lay['clearings'][number][] = [];
   const trails: Lay['trails'][number][] = [];
   const cleared = new Set<Element>();
-  let meter = BARE_METER;
 
   for (const [key, place] of places) {
     if (place.kind !== 'clearing') continue;
@@ -71,10 +68,7 @@ export function survey(
     plants.push(...bankPlants(clearing, place.bank, width));
   }
   for (const place of places.values()) {
-    if (place.kind === 'meter') {
-      const box = boxWithin(place.el, host);
-      if (box) meter = { box, to: place.to };
-    } else if (place.kind === 'path') {
+    if (place.kind === 'path') {
       const from = document.getElementById(place.from);
       const to = document.getElementById(place.to);
       const fromBox = from && boxWithin(from, host);
@@ -85,5 +79,5 @@ export function survey(
       trails.push(trailBetween(key, fromBox, toBox, !cleared.has(from)));
     }
   }
-  return { plants, clearings, trails, meter };
+  return { plants, clearings, trails };
 }

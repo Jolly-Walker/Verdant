@@ -35,8 +35,6 @@ const LAY = /* glsl */ `
   uniform vec4 uTrail[${MAX_TRAILS}];
   uniform vec2 uTrod[${MAX_TRAILS}];
   uniform vec4 uTread[${MAX_TRAILS}];
-  uniform vec4 uMeter;
-  uniform float uMeterTo;
 
   float hash(vec2 p) {
     vec3 q = fract(vec3(p.xyx) * .1031);
@@ -129,7 +127,6 @@ const FLOOR_FRAGMENT = /* glsl */ `
     float hollow = near.y + ragged(p) * .35 * (1. - under);
     float wet = merge(tread, merge(hollow, near.z, 46.) - 30. * under, 22.);
     vec3 c = mix(uWet, uFern, smoothstep(-.7, .7, wet));
-    c *= 1. + (noise(p / 150.) - .5) * .07;
     // The bank stands above the floor and the light comes from the upper left.
     float shade = smoothstep(-16., 12., open(p - vec2(15., 20.)));
     float close = smoothstep(-26., 4., d);
@@ -139,12 +136,6 @@ const FLOOR_FRAGMENT = /* glsl */ `
     shade = max(shade, lip * smoothstep(2., 0., hollow) * .7);
     c *= 1. - .38 * shade - .18 * close;
     c = mix(c, vec3(.045, .150, .085), smoothstep(-2., 10., d));
-    // The meter's bed: a shallow trough.
-    if (uMeter.z > 1.) {
-      float m = box(p, uMeter, uMeter.w * .5);
-      float rim = smoothstep(-9., 0., box(p - vec2(2., 5.), uMeter, uMeter.w * .5));
-      c = mix(c, uWet * mix(.62, .4, rim), smoothstep(.7, -.7, m));
-    }
     gl_FragColor = vec4(c, 1.);
   }
 `;
@@ -170,22 +161,6 @@ const SPRIG_VERTEX = /* glsl */ `
     grow *= mix(.62, 1., smoothstep(0., 26., bare));
     float ground = root.z;
     float size = root.w * 11.6 * uSprig;
-
-    if (uMeter.z > 1.) {
-      vec4 bed = vec4(uMeter.xy + vec2(3., 7.), uMeter.zw - vec2(6., 8.));
-      float at = (p.x - uMeter.x) / uMeter.z;
-      float inBed = smoothstep(1., -4., box(p, bed, bed.w * .5));
-      // Bare at liquidation, thickening with every step away from it.
-      float lush = smoothstep(-.02, .36, at);
-      float up = inBed * step(at + (noise(p / 9.) - .5) * .05, uMeterTo) * step(vary.x, .3 + lush);
-      if (box(p, uMeter, uMeter.w * .5) < 0.) {
-        grow = up * mix(.5, 1., lush);
-        ground = 3. + 10. * lush * sin(3.14 * clamp((p.y - uMeter.y) / uMeter.w, 0., 1.));
-        size *= 1.08;
-        slope = vec2(0., (p.y - uMeter.y) / uMeter.w - .5) * .8;
-        crest = 1.01;
-      }
-    }
 
     grow *= smoothstep(vary.y * .45, vary.y * .45 + .55, uGrown);
 
@@ -347,8 +322,6 @@ export class MossScene {
       uTrail: { value: zeros(MAX_TRAILS * 4) },
       uTrod: { value: zeros(MAX_TRAILS * 2) },
       uTread: { value: zeros(MAX_TRAILS * 4) },
-      uMeter: { value: [0, 0, 0, 0] },
-      uMeterTo: { value: 0 },
       uTouch: { value: [0, 0, 0] },
       uGrown: { value: 0 },
       uSprig: { value: SPACING_BY_TIER[tier] / SPACING },
@@ -389,11 +362,10 @@ export class MossScene {
   }
 
   /** Make sure there is moss to show wherever `lay` wants some. Grown moss is kept. */
-  plant({ plants, meter }: Lay) {
-    const wanted = [...plants.map((p) => p.box), ...(meter.box[2] > 0 ? [meter.box] : [])];
+  plant({ plants }: Lay) {
     const [width, height] = this.size;
-    const plots = wanted
-      .map((box) => plotAround(box, width, height))
+    const plots = plants
+      .map(({ box }) => plotAround(box, width, height))
       .filter((plot) => !this.plots.some((have) => holds(have, plot)));
     if (plots.length === 0) return;
     this.plots = [
@@ -436,7 +408,7 @@ export class MossScene {
     this.queue();
   }
 
-  lay({ plants, clearings, trails, meter }: Lay) {
+  lay({ plants, clearings, trails }: Lay) {
     const u = this.uniforms;
     u.uClearings.value = Math.min(clearings.length, MAX_CLEARINGS);
     u.uClearing.value = pack(clearings, MAX_CLEARINGS, 4, (c) => [...c.box]);
@@ -449,8 +421,6 @@ export class MossScene {
     u.uTrail.value = pack(trails, MAX_TRAILS, 4, (s) => [...s.a, ...s.b]);
     u.uTrod.value = pack(trails, MAX_TRAILS, 2, (s) => [s.half, s.open]);
     u.uTread.value = pack(trails, MAX_TRAILS, 4, (s) => [...s.tread]);
-    u.uMeter.value = [...meter.box];
-    u.uMeterTo.value = meter.to;
     this.queue();
   }
 

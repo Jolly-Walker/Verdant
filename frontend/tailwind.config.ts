@@ -10,15 +10,15 @@ import type { Config } from 'tailwindcss';
  */
 export const palette = {
   floor: {
-    fern: '#22583c', // open ground: the page
-    wet: '#143f2d', // a hollow: panels, dialogs, whatever is chosen
-    bank: '#0b2416', // the dark under the edge: fields, troughs, tooltips, the dim behind a dialog
-    step: '#2f6b4a', // a raised stone: secondary buttons, chips, hover at /50
+    fern: '#17452f', // open ground: the page
+    wet: '#092619', // a hollow: panels, dialogs, whatever is chosen
+    bank: '#04130b', // the dark under the edge: fields, troughs, tooltips, the dim behind a dialog
+    step: '#2a6345', // a raised stone: secondary buttons, chips, hover at /50
     lift: '#377553', // step, hovered
   },
   lichen: {
-    DEFAULT: '#eef3e2', // text on any floor
-    soft: '#bfd3b8', // secondary text on fern, wet and bank, never on step
+    DEFAULT: '#f6faef', // text on any floor
+    soft: '#d0e0ca', // secondary text on any floor
   },
   // Something you can do.
   foxglove: {
@@ -36,9 +36,9 @@ export const palette = {
     DEFAULT: '#9c3224', // the fill, under lichen text
     pale: '#ffb8a3', // text and outlines on fern, wet or bank
   },
-  // Growth: how far along, how much is there. Never "good".
+  // The plant itself. Never an amount, and never "good".
   moss: {
-    DEFAULT: '#6d9f3f', // a filled amount
+    DEFAULT: '#6d9f3f', // the wallet dialog's connected dot
     shade: '#33683a', // moss where none can be drawn
   },
 } as const;
