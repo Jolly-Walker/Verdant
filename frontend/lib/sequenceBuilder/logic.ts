@@ -1,5 +1,6 @@
 import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
 import { getChainDisplayName } from '@/lib/utils/chains';
+import { type Payback, payback } from '@/lib/utils/payback';
 import type { Position } from '@/types/position';
 import type { SequencePlan, SequenceStep } from '@/types/sequencer';
 import type { BridgeQuoteParams, ChainId, TxBuildParams } from '@/types/shared';
@@ -123,6 +124,31 @@ function plannedTransactions(steps: BuilderStep[]): string[] {
 /** Flat gas estimate. Bridges carry none: their sample fee is all-in. */
 export function estimateGasUsd(steps: BuilderStep[]): number {
   return plannedTransactions(steps).filter((t) => t !== 'bridge').length * SAMPLE_GAS_PER_STEP_USD;
+}
+
+/**
+ * How soon a move earns its cost back, or `null` when the rates before and after
+ * cannot be compared: it does not end in a deposit, it repays debt, or a rate is
+ * unknown. Positions and markets report an unknown rate as 0, and reading that as
+ * "earns nothing" would flatter the move.
+ */
+export function movePayback(steps: BuilderStep[], positions: Position[]): Payback | null {
+  const source = steps[0];
+  const last = steps[steps.length - 1];
+  if (source?.kind !== 'source' || last.kind !== 'deposit') return null;
+  if (steps.some((s) => s.kind === 'repayAndWithdraw')) return null;
+
+  const { sourcePositionId, amountUsd } = source.tokenOut;
+  // No position behind it means an idle wallet balance, which really earns nothing.
+  const currentApy = sourcePositionId
+    ? positions.find((p) => p.id === sourcePositionId)?.currentApy
+    : 0;
+  const targetApy = last.destination.apy;
+  if (currentApy === undefined || (sourcePositionId && currentApy <= 0)) return null;
+  if (!(targetApy > 0) || !(amountUsd > 0)) return null;
+
+  const costUsd = computeTokenDelta(steps).totalFeeUsd + estimateGasUsd(steps);
+  return payback({ amountUsd, currentApy, targetApy, costUsd });
 }
 
 /** Names a custom plan after what it does, e.g. "Withdraw, bridge, and deposit USDC". */

@@ -2,6 +2,7 @@ import { Badge } from '@/components/ui/Badge';
 import { getChainDisplayName } from '@/lib/utils/chains';
 import { formatPercent, formatUsd } from '@/lib/utils/formatting';
 import type { CostPreviewResult, StepCost } from '@/types/quote';
+import { MoveOutlook } from './MoveOutlook';
 
 interface CostPreviewProps {
   /** `null` until the first estimate arrives. */
@@ -48,6 +49,7 @@ export function CostPreview({
           </button>
         </div>
       )}
+      {result && <Outlook result={result} />}
       <details className="group">
         <summary className="-my-2 inline-flex min-h-11 py-2 cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-1 rounded-lg text-[17px] text-lichen-soft [&::-webkit-details-marker]:hidden">
           <span>
@@ -111,7 +113,7 @@ function Receipt({
           In all, {listOf(kinds.map((kind) => `${formatUsd(kind.usd)} is ${kind.name}`))}.
         </p>
       )}
-      <Payback result={result} />
+      <YieldChange result={result} />
     </div>
   );
 }
@@ -132,8 +134,8 @@ function partsOf(step: StepCost): string {
 const listOf = (parts: string[]) =>
   parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
 
-/** What the move is worth, and how long it takes to earn its cost back. */
-function Payback({ result }: { result: CostPreviewResult }) {
+/** The rates or interest behind the break-even time. */
+function YieldChange({ result }: { result: CostPreviewResult }) {
   const { deleverageBreakEven: saved, currentApyDecimal, targetApyDecimal } = result;
   if (saved) {
     return (
@@ -142,7 +144,6 @@ function Payback({ result }: { result: CostPreviewResult }) {
         and give up <Sum>{formatUsd(saved.annualCollateralCostUsd)}</Sum> a year in collateral
         yield. {saved.netAnnualUpliftUsd >= 0 ? 'You gain' : 'You lose'}{' '}
         <Sum>{formatUsd(Math.abs(saved.netAnnualUpliftUsd))}</Sum> a year.
-        <BreakEven days={saved.breakEvenDays} />
       </p>
     );
   }
@@ -165,7 +166,6 @@ function Payback({ result }: { result: CostPreviewResult }) {
         </>
       )}
       .
-      <BreakEven days={result.breakEvenDays} />
     </p>
   );
 }
@@ -174,13 +174,16 @@ const Sum = ({ children }: { children: string }) => (
   <span className="font-semibold text-lichen">{children}</span>
 );
 
-function BreakEven({ days }: { days: number | null }) {
-  if (days === null || !Number.isFinite(days) || days <= 0) return null;
-  const whole = Math.ceil(days);
+/** Stays out of the receipt: it is what the cost is weighed against. */
+function Outlook({ result }: { result: CostPreviewResult }) {
+  const saved = result.deleverageBreakEven;
+  // Two zero rates mean they were not looked up, not that nothing changes.
+  const isKnown = saved || result.currentApyDecimal > 0 || result.targetApyDecimal > 0;
+  const daily = saved ? saved.netAnnualUpliftUsd / 365 : result.dailyYieldGainUsd;
+  if (!isKnown || daily === null) return null;
   return (
-    <>
-      {' '}
-      That earns the cost back in <Sum>{`${whole} ${whole === 1 ? 'day' : 'days'}`}</Sum>.
-    </>
+    <div className="mb-4">
+      <MoveOutlook dailyGainUsd={daily} costUsd={result.totalCostUsd} />
+    </div>
   );
 }

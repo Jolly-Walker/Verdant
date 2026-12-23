@@ -29,7 +29,7 @@ The flag is read at build time, so a build made without it is not a demo build.
    1. Withdraw, then confirm.
    2. Bridge. Set "To Chain" to **Base** first, because it opens on Ethereum. Then choose Across ($0.90).
    3. Deposit into Morpho Gauntlet USDC.
-4. **Execute.** The plan page shows one step at a time and a total cost of $3.50.
+4. **Execute.** The plan page shows one step at a time and a total cost of $3.50, which breaks even in about 7 hours. After costs the move is $387 ahead in 1 month, $1,167 in 3 and $4,677 in 12, at the sample rates.
 5. **Sign each step.** The bridge step offers a quote. Choose "Approve & Bridge 180,000 USDC".
 6. **Sequence complete.** The page says that every step was simulated.
 

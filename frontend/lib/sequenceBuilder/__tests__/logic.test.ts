@@ -6,6 +6,7 @@ import {
   computeTokenDelta,
   estimateGasUsd,
   getEligibleActions,
+  movePayback,
 } from '../logic';
 import type { BuilderStep, DepositDestination, TokenState } from '../types';
 import { mockPositions } from './fixtures';
@@ -378,6 +379,52 @@ describe('Sequence Builder Logic', () => {
       expect(params.asset).toBe('WBTC'); // from tokenOut, not 'WETH'
       expect(params.amount).toBe('0.01'); // from tokenOut, not 'max'
       expect(params.protocol).toBe('aave'); // falls back to the repay protocol
+    });
+  });
+
+  describe('movePayback', () => {
+    const token: TokenState = {
+      token: 'USDC',
+      chain: 'arbitrum',
+      amount: 1000,
+      amountUsd: 1000,
+      sourcePositionId: 'aave-supply-usdc-arb',
+      positionType: 'supply',
+    };
+    const market = (apy: number) => ({ apy }) as DepositDestination;
+    const move = (tokenOut: TokenState, apy: number): BuilderStep[] => [
+      { kind: 'source', tokenOut },
+      { kind: 'deposit', tokenIn: tokenOut, destination: market(apy) },
+    ];
+
+    it('weighs the cost shown in the summary against the higher rate', () => {
+      const steps = move(token, 0.0765);
+      const earned = movePayback(steps, mockPositions);
+      expect(earned?.dailyGainUsd).toBeCloseTo(0.1);
+      expect(earned?.days).toBeCloseTo(estimateGasUsd(steps) / 0.1);
+    });
+
+    it('counts an idle wallet balance as earning nothing', () => {
+      const idle = { ...token, sourcePositionId: undefined, positionType: 'wallet' as const };
+      expect(movePayback(move(idle, 0.0365), mockPositions)?.dailyGainUsd).toBeCloseTo(0.1);
+    });
+
+    it('claims nothing when a rate is unknown', () => {
+      const unpriced = mockPositions.map((p) => ({ ...p, currentApy: 0 }));
+      expect(movePayback(move(token, 0.06), unpriced)).toBeNull();
+      expect(movePayback(move(token, 0.06), [])).toBeNull();
+      expect(movePayback(move(token, 0), mockPositions)).toBeNull();
+    });
+
+    it('claims nothing for a move that repays debt', () => {
+      const steps = move(token, 0.06);
+      steps.splice(1, 0, {
+        kind: 'repayAndWithdraw',
+        tokenIn: token,
+        targetPositionId: 'aave-borrow-usdc-arb',
+        tokenOut: token,
+      });
+      expect(movePayback(steps, mockPositions)).toBeNull();
     });
   });
 });

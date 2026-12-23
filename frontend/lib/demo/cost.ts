@@ -4,6 +4,7 @@ import {
   depositTargetName,
   SAMPLE_GAS_PER_STEP_USD,
 } from '@/lib/sequenceBuilder/fixtures';
+import { payback } from '@/lib/utils/payback';
 import { detectWarnings } from '@/lib/utils/warnings';
 import type { CostPreviewResult, StepCost } from '@/types/quote';
 import type { SequencePlan, SequenceStep } from '@/types/sequencer';
@@ -123,7 +124,14 @@ export function demoPlanCost(plan: SequencePlan): CostPreviewResult {
   const amountUsd = plan.positionSizeUsd ?? 0;
   const yields = demoYield(plan);
   const netUpliftDecimal = yields && yields.target - yields.current;
-  const dailyYieldGainUsd = netUpliftDecimal && (netUpliftDecimal * amountUsd) / 365;
+  const earned =
+    yields &&
+    payback({
+      amountUsd,
+      currentApy: yields.current,
+      targetApy: yields.target,
+      costUsd: totalCostUsd,
+    });
 
   const result: CostPreviewResult = {
     steps,
@@ -135,9 +143,8 @@ export function demoPlanCost(plan: SequencePlan): CostPreviewResult {
     currentApyDecimal: yields?.current ?? 0,
     targetApyDecimal: yields?.target ?? 0,
     netUpliftDecimal,
-    dailyYieldGainUsd,
-    breakEvenDays:
-      dailyYieldGainUsd && dailyYieldGainUsd > 0 ? totalCostUsd / dailyYieldGainUsd : null,
+    dailyYieldGainUsd: earned?.dailyGainUsd ?? null,
+    breakEvenDays: earned?.days ?? null,
     targetUtilisationDecimal: null,
     quoteFetchedAt: new Date(),
     warnings: [],
