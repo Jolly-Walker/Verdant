@@ -15,6 +15,7 @@ import type { SequencePlan } from '@/types/sequencer';
 import type { BridgeQuote } from '@/types/shared';
 import { CurrentStep, type StepProblem } from './CurrentStep';
 import { SequenceComplete } from './SequenceComplete';
+import { StepProgress } from './StepProgress';
 import { StepTrail } from './StepTrail';
 
 const CLEARING = 'current-step';
@@ -36,8 +37,8 @@ interface SequencePlanViewProps {
 }
 
 /**
- * A plan as one trail through the moss. The wide clearing holds the step to act
- * on, first in the document and on the page; the trail beside it holds them all.
+ * The wide clearing holds the step to act on, first in the document and on the
+ * page; the list beside it holds them all.
  */
 export function SequencePlanView({
   plan,
@@ -102,6 +103,12 @@ export function SequencePlanView({
           className="relative px-5 pb-10 pt-9 sm:px-10"
         >
           <div ref={clearing} className="lg:sticky lg:top-8">
+            <div className="mb-6">
+              <StepProgress
+                done={plan.steps.filter((s) => s.status === 'confirmed').length}
+                total={plan.steps.length}
+              />
+            </div>
             <AnimatePresence mode="popLayout" initial={false}>
               <motion.div
                 key={at}
@@ -156,15 +163,25 @@ export function SequencePlanView({
           </div>
         </Clearing>
 
-        <div className="ml-auto w-full max-w-[460px] sm:pr-10 lg:max-w-none lg:pr-0 lg:pt-10">
-          <StepTrail plan={plan} currentStepId={currentStepId} to={CLEARING} />
-        </div>
+        {/* However long the list, the moss stops short of it. */}
+        <Clearing
+          tone="fern"
+          bleed="right"
+          flush
+          className="ml-auto w-full max-lg:pb-10 lg:self-start lg:pb-6 lg:pt-10"
+        >
+          <StepTrail
+            plan={plan}
+            currentStepId={currentStepId}
+            to={isStacked ? undefined : CLEARING}
+          />
+        </Clearing>
       </main>
     </MossGround>
   );
 }
 
-/** The right of the page is forest, and the trail runs through it. */
-const EDGES = { right: 522, bottom: 60 };
+/** The steps are read, so the forest stays under them. */
+const EDGES = { bottom: 60, 'bottom right': 210 };
 /** Without room for forest beside the clearing, it lies above and below. */
 const STACKED_BANK = { top: 120, bottom: 120 };

@@ -139,7 +139,6 @@ describe('mixLay', () => {
     plants: [],
     clearings: [],
     trails: [],
-    meter: { box: [0, 0, 0, 0], to: 0 },
     ...over,
   });
   const trail = (key: string) => trailBetween(key, [0, 0, 100, 60], [300, 0, 300, 300], true);
@@ -166,11 +165,6 @@ describe('mixLay', () => {
   it('opens a new clearing from its middle', () => {
     const start = mixLay(lay({}), lay({ clearings: [clearingFrom(spec(), W, H)] }), 0);
     expect(start.clearings[0].box).toEqual([850, 300, 0, 0]);
-  });
-
-  it('grows an arriving meter in place instead of sliding it in', () => {
-    const to = lay({ meter: { box: [700, 400, 300, 48], to: 0.4 } });
-    expect(mixLay(lay({}), to, 0.5).meter).toEqual({ box: [700, 400, 300, 48], to: 0.2 });
   });
 });
 

@@ -7,7 +7,7 @@ import { HarvestHistory } from '@/components/harvest/HarvestHistory';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { DemoNotice } from '@/components/layout/DemoNotice';
 import { Page } from '@/components/layout/Page';
-import { MossGround, MossPath } from '@/components/moss/MossGround';
+import { MossGround } from '@/components/moss/MossGround';
 import { money } from '@/components/positions/describe';
 import { BigFigure } from '@/components/ui/BigFigure';
 import { Clearing } from '@/components/ui/Clearing';
@@ -17,8 +17,6 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useRewards } from '@/hooks/useRewards';
 import { useWallet } from '@/hooks/useWallet';
 
-const READY = 'rewards-ready';
-const CLAIMED = 'rewards-claimed';
 /** `lg`. From here what is ready and what was claimed stand side by side. */
 const SIDE_BY_SIDE = '(min-width: 1024px)';
 
@@ -40,7 +38,7 @@ export default function HarvestPage() {
   return <Harvest address={evmAddress} />;
 }
 
-/** What is ready in its clearing, and the path to where it goes once it is claimed. */
+/** What is ready in its clearing, and beside it what was claimed before. */
 function Harvest({ address }: { address?: string }) {
   const { rewards, totalRewardsUsd, isLoading, error, refetch } = useRewards();
   const sideBySide = useMediaQuery(SIDE_BY_SIDE);
@@ -63,19 +61,17 @@ function Harvest({ address }: { address?: string }) {
       : 'Ready to claim';
 
   return (
-    <MossGround edges={{ bottom: 170 }} className="min-h-dvh">
+    <MossGround edges={{ bottom: sideBySide ? 84 : 170 }} className="min-h-dvh">
       <AppHeader />
-      <MossPath from={READY} to={CLAIMED} />
 
       <main className="lg:flex lg:min-h-[calc(100dvh-80px)]">
-        <div className="flex min-w-0 flex-col lg:flex-1 lg:pb-[130px]">
+        <div className="flex min-w-0 flex-col lg:flex-1 lg:pb-[90px]">
           <Clearing
-            id={READY}
             bleed={sideBySide ? 'top left' : 'top left right'}
-            bank={sideBySide ? { right: 104, 'bottom left': 180 } : { bottom: 110 }}
+            bank={sideBySide ? { 'bottom left': 180 } : { bottom: 110 }}
             flush
             aria-live="polite"
-            className="flex-1 px-5 pb-14 pt-6 sm:px-10 lg:pb-[200px] lg:pr-16 lg:pt-10"
+            className="flex-1 px-5 pb-14 pt-6 sm:px-10 lg:pb-[150px] lg:pr-16 lg:pt-10"
           >
             <h1
               className={
@@ -136,17 +132,7 @@ function Harvest({ address }: { address?: string }) {
           flush
           className="mb-[100px] mt-[92px] space-y-11 px-2 pb-12 sm:mt-[136px] sm:px-7 lg:mb-10 lg:ml-[86px] lg:mt-0 lg:w-[clamp(400px,38vw,600px)] lg:shrink-0 lg:pt-10"
         >
-          {address && (
-            <div className="relative">
-              {/* The path stops here, short of the text. */}
-              <span
-                id={CLAIMED}
-                aria-hidden="true"
-                className="absolute inset-x-0 -top-14 h-0.5 lg:inset-x-auto lg:inset-y-0 lg:-left-11 lg:h-auto lg:w-0.5"
-              />
-              <HarvestHistory address={address} />
-            </div>
-          )}
+          {address && <HarvestHistory address={address} />}
           {address && <AutoCompound address={address} />}
           <DemoNotice className="px-3" />
         </Clearing>

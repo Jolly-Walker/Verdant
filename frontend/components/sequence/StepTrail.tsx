@@ -1,9 +1,6 @@
 'use client';
 
-import { useReducedMotion } from 'framer-motion';
-import { useEffect, useState } from 'react';
 import { MossPath } from '@/components/moss/MossGround';
-import { Clearing } from '@/components/ui/Clearing';
 import { TxLink } from '@/components/ui/TxLink';
 import { getChainDisplayName } from '@/lib/utils/chains';
 import type { SequencePlan } from '@/types/sequencer';
@@ -12,14 +9,9 @@ import { type Stop, type TrailStep, trailStops } from './trail';
 
 const stopId = (stop: Stop) => `stop-${stop.id}`;
 
-/** The trail wanders, so the stops do not stand in a column. */
-const WANDER = ['lg:mr-9', 'lg:ml-9', 'lg:mr-4 lg:ml-3'];
-/** On a phone the stops need moss of their own to stand in. */
-const BANK = { bottom: 130 };
-
 /**
- * Every step of the plan as stops along one trail. It is trodden as far as the
- * current step and turns off there into the clearing named `to`.
+ * Every step of the plan, in order. Beside the clearing named `to`, the current
+ * one opens into it, as a chosen row of a list does.
  */
 export function StepTrail({
   plan,
@@ -28,54 +20,31 @@ export function StepTrail({
 }: {
   plan: SequencePlan;
   currentStepId: string | null;
-  to: string;
+  /** Leave it out where the clearing is above the list, not beside it. */
+  to?: string;
 }) {
   const stops = trailStops(plan, currentStepId);
-  const reached = stops.filter((s) => s.reached !== 'ahead').map(stopId);
-  const turnOff = useWalkTo(reached[reached.length - 1]);
+  const here = stops.find((s) => s.reached === 'here');
 
   return (
     <section aria-labelledby="trail-heading">
       <h2 id="trail-heading" className="sr-only">
         All steps
       </h2>
-      <ol className="flex flex-col gap-[72px]">
-        {stops.map((stop, i) => (
-          <li key={stop.id} className={WANDER[i % WANDER.length]}>
-            <Clearing
-              tone="fern"
-              radius={46}
-              bank={BANK}
-              flush
-              className="relative px-5 py-11 sm:px-10 sm:pt-9"
-            >
-              {/* What the trail treads down. It runs on under the moss, so no dry rim shows. */}
-              <span id={stopId(stop)} aria-hidden="true" className="absolute -inset-7 -z-10" />
-              <StopSteps stop={stop} />
-            </Clearing>
+      <ol className="space-y-3">
+        {stops.map((stop) => (
+          <li
+            key={stop.id}
+            id={stopId(stop)}
+            className={`rounded-2xl px-5 py-4 ${stop === here && !to ? 'bg-floor-wet' : ''}`}
+          >
+            <StopSteps stop={stop} />
           </li>
         ))}
       </ol>
-      {reached.slice(1).map((id, i) => (
-        <MossPath key={id} from={reached[i]} to={id} />
-      ))}
-      {turnOff && <MossPath from={turnOff} to={to} />}
+      {here && to && <MossPath from={stopId(here)} to={to} />}
     </section>
   );
-}
-
-/** How long the trail takes to reach the next stop before it turns off there, in ms. */
-const WALK = 300;
-
-/** The stop the trail turns off at: `id`, a moment after it changes, so the path is seen to lead there. */
-function useWalkTo(id: string | undefined): string | undefined {
-  const still = useReducedMotion() ?? false;
-  const [at, setAt] = useState(id);
-  useEffect(() => {
-    const arrive = setTimeout(() => setAt(id), still ? 0 : WALK);
-    return () => clearTimeout(arrive);
-  }, [id, still]);
-  return at;
 }
 
 function StopSteps({ stop }: { stop: Stop }) {

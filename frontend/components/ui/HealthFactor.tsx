@@ -1,7 +1,3 @@
-'use client';
-
-import { useContext, useId, useLayoutEffect, useRef } from 'react';
-import { GroundContext } from '@/components/moss/ground';
 import { AlertIcon } from './AlertIcon';
 
 /** A position at 1 is liquidated, so that is where the meter starts. */
@@ -27,51 +23,29 @@ function read(value: number, maxScale: number) {
 interface HealthMeterProps {
   value: number;
   maxScale?: number;
-  /** Sets the size. The dashboard's is `h-12`, an inline one `h-3`. */
+  /** Sets the size. The dashboard's is `h-4`, an inline one `h-3`. */
   className?: string;
-  /** Drawn as a flat bar even on a `MossGround`, which has moss for one meter only. */
-  flat?: boolean;
 }
 
-/**
- * Moss that thickens the further a position is from liquidation. Real moss
- * inside a `MossGround`, for the one meter a page is about; `HealthFactor` has
- * the small flat one.
- */
-export function HealthMeter({
-  value,
-  maxScale = FULL,
-  className = 'h-12',
-  flat = false,
-}: HealthMeterProps) {
-  const ground = useContext(GroundContext);
-  const place = flat ? null : ground;
-  const el = useRef<HTMLDivElement>(null);
-  const key = useId();
+/** A plain bar from liquidation on the left. Primrose until the position is out of risk. */
+export function HealthMeter({ value, maxScale = FULL, className = 'h-4' }: HealthMeterProps) {
   const { text, at, zone } = read(value, maxScale);
   const to = Math.min(1, Math.max(0, (at - BARE) / (maxScale - BARE)));
 
-  useLayoutEffect(() => {
-    if (place && el.current) return place(key, { kind: 'meter', el: el.current, to });
-  }, [place, key, to]);
-
   return (
-    // biome-ignore lint/a11y/useSemanticElements: the moss is the fill, which a native <meter> cannot show
+    // biome-ignore lint/a11y/useSemanticElements: a native <meter> cannot be styled the same in every browser
     <div
-      ref={el}
       role="meter"
       aria-label={`Health factor ${text}, ${zone}`}
       aria-valuemin={0}
       aria-valuemax={maxScale}
       aria-valuenow={Number(Math.min(at, maxScale).toFixed(2))}
-      className={`min-w-0 overflow-hidden rounded-full ${place ? '' : 'bg-floor-bank'} ${className}`}
+      className={`trough min-w-0 ${className}`}
     >
-      {!place && (
-        <div
-          className="h-full rounded-full bg-moss transition-[width] duration-300 ease-out"
-          style={{ width: `${to * 100}%` }}
-        />
-      )}
+      <div
+        className={`h-full rounded-full transition-[width] duration-300 ease-out ${zone === 'healthy' ? 'bg-lichen' : 'bg-primrose'}`}
+        style={{ width: `${to * 100}%` }}
+      />
     </div>
   );
 }
@@ -92,7 +66,7 @@ export function HealthFactor({ value, maxScale = FULL, showLabel = true }: Healt
     <div className="flex flex-col items-end gap-1">
       {showLabel && <p className="text-sm text-lichen-soft">Health factor</p>}
       <div className="flex items-center gap-2.5">
-        <HealthMeter value={value} maxScale={maxScale} className="h-3 w-24" flat />
+        <HealthMeter value={value} maxScale={maxScale} className="h-3 w-24" />
         <p
           className={`flex items-center gap-1 text-base font-bold ${zone === 'healthy' ? '' : 'text-primrose'}`}
         >

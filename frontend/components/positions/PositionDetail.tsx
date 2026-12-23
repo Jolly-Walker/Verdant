@@ -183,7 +183,7 @@ function Maturity({ date }: { date: Date }) {
   );
 }
 
-/** Health factor: the number, and moss that thickens the further it is from liquidation. */
+/** Health factor: the number, and how far along the bar it is from liquidation. */
 function Health({
   value,
   asset,
@@ -207,10 +207,10 @@ function Health({
         </p>
       </div>
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-3 text-[15px] text-lichen-soft">
-          <span aria-hidden="true">1.00</span>
-          <HealthMeter value={value} className="h-14 flex-1" />
-          <span aria-hidden="true">3.00</span>
+        <HealthMeter value={value} />
+        <div aria-hidden="true" className="mt-2 flex justify-between text-[15px] text-lichen-soft">
+          <span>1.00, liquidated</span>
+          <span>3.00 or more</span>
         </div>
         {value < HF_CRITICAL && (
           <p className="mt-2 flex items-center gap-1.5 text-[15px] font-semibold text-primrose">

@@ -118,7 +118,7 @@ export function Workspace({
   );
 
   return (
-    <MossGround edges={{ bottom: 190 }} className="min-h-dvh">
+    <MossGround edges={{ bottom: sideBySide ? 84 : 190 }} className="min-h-dvh">
       <AppHeader onSequence={() => onOpenBuilder()} />
       {chosen && <MossPath from={opened ? BACK : rowId(chosen)} to={DETAIL} />}
 
@@ -218,9 +218,7 @@ export function Workspace({
           <Clearing
             id={DETAIL}
             bleed={sideBySide ? 'top right' : 'left right'}
-            bank={
-              sideBySide ? { left: 104, 'bottom right': 262 } : { top: 110, 'bottom right': 210 }
-            }
+            bank={sideBySide ? { 'bottom right': 230 } : { top: 110, 'bottom right': 210 }}
             flush
             aria-live="polite"
             className={`relative flex-1 ${MOSS_ABOVE}`}
