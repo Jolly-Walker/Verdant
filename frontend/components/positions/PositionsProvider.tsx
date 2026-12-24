@@ -13,13 +13,9 @@ import {
 import { DEFAULT_MIN_USD_THRESHOLD } from '@/constants/settings';
 import { useDemoPositions } from '@/hooks/useDemoPositions';
 import { useWallet } from '@/hooks/useWallet';
+import { isDemoMode } from '@/lib/demo/wallet';
 import { computePortfolioTotals, type PortfolioTotals } from '@/lib/utils/portfolio';
 import type { Position } from '@/types/position';
-
-// process.env.NEXT_PUBLIC_DEMO_MODE is a build-time constant — it never changes
-// between renders. Here it selects a *component type* rather than branching hook
-// calls, so the demo and real providers never share a hook order.
-const IS_DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
 
 /** The value shared by `PositionsProvider` and returned by `usePositions()`. */
 export interface PositionsState {
@@ -132,12 +128,4 @@ function DemoPositionsProvider({ children }: { children: ReactNode }) {
   return <PositionsContext.Provider value={value}>{children}</PositionsContext.Provider>;
 }
 
-/**
- * Performs the positions fetch once and shares it with every `usePositions()`
- * consumer below it. Mount it above anything that reads positions — the
- * dashboard mounts it around the whole page, modals included.
- */
-export function PositionsProvider({ children }: { children: ReactNode }) {
-  const Provider = IS_DEMO ? DemoPositionsProvider : RealPositionsProvider;
-  return <Provider>{children}</Provider>;
-}
+export const PositionsProvider = isDemoMode() ? DemoPositionsProvider : RealPositionsProvider;

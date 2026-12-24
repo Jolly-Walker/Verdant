@@ -14,11 +14,11 @@ export interface ClaimParams {
   // Additional params if needed
 }
 
-export interface PositionFetcher {
+interface PositionFetcher {
   fetchPositions(address: string, chain: ChainId): Promise<RawPosition[]>;
 }
 
-export interface TxBuilder {
+interface TxBuilder {
   buildTx(params: TxBuildParams): Promise<UnsignedTx[]>;
   describeAction(params: TxBuildParams): string;
 }
@@ -28,7 +28,7 @@ export interface RewardFetcher {
   buildClaimTx(params: ClaimParams): Promise<UnsignedTx[]>;
 }
 
-export interface ProtocolAddresses {
+interface ProtocolAddresses {
   poolAddress?: string;
   [key: string]: string | undefined;
 }

@@ -17,7 +17,7 @@ export function demoStepGasUsd(step: SequenceStep): number {
 }
 
 /** The fee recorded on the step itself, where bridge and swap steps keep it. */
-export function stepOwnFeeUsd(step: SequenceStep): number | undefined {
+function stepOwnFeeUsd(step: SequenceStep): number | undefined {
   const fee =
     'fromChain' in step.buildParams
       ? step.buildParams.feeUsd
@@ -25,7 +25,7 @@ export function stepOwnFeeUsd(step: SequenceStep): number | undefined {
   return typeof fee === 'number' ? fee : undefined;
 }
 
-export interface DemoRoute {
+interface DemoRoute {
   bridgeId: BridgeId;
   feeUsd: number;
   timeSeconds: number;

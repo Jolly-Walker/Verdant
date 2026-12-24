@@ -92,28 +92,3 @@ export async function updateSequencePlanStep(
     return false;
   }
 }
-
-export async function markPlanComplete(id: string): Promise<boolean> {
-  try {
-    await getDb()
-      .update(sequencePlans)
-      .set({ status: 'complete', completedAt: new Date() })
-      .where(eq(sequencePlans.id, id));
-
-    return true;
-  } catch (error) {
-    console.error('Error marking plan complete:', error);
-    return false;
-  }
-}
-
-export async function markPlanFailed(id: string): Promise<boolean> {
-  try {
-    await getDb().update(sequencePlans).set({ status: 'failed' }).where(eq(sequencePlans.id, id));
-
-    return true;
-  } catch (error) {
-    console.error('Error marking plan failed:', error);
-    return false;
-  }
-}

@@ -1,6 +1,6 @@
 import type { ChainId } from '@/types/shared';
 
-export interface TokenConfig {
+interface TokenConfig {
   symbol: string;
   name: string;
   decimals: number;
@@ -104,8 +104,6 @@ export const SUPPORTED_TOKENS: Record<string, TokenConfig> = {
     addresses: {},
   },
 };
-
-export const SUPPORTED_ASSET_SYMBOLS = Object.keys(SUPPORTED_TOKENS);
 
 /** Tokens the app shows amounts for but does not list in the registry above. */
 const UNREGISTERED_TOKEN_DECIMALS: Record<string, number> = {

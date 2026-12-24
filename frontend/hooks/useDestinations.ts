@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { isDemoMode } from '@/lib/demo/wallet';
 import type { DepositDestination } from '@/lib/sequenceBuilder/types';
 import type { ChainId } from '@/types/shared';
 
@@ -26,9 +27,7 @@ export function useDestinations(token: string, chain: ChainId): UseDestinationsR
     setIsLoading(true);
     setError(null);
 
-    const isDemo = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
-
-    if (isDemo) {
+    if (isDemoMode()) {
       // Fall back to static fixture destinations from the old DEPOSIT_DESTINATIONS
       import('@/lib/sequenceBuilder/destinations.mock')
         .then((m) => {

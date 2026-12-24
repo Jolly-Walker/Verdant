@@ -10,11 +10,10 @@ import { useSequenceCost } from '@/hooks/useSequenceCost';
 import { useSequencer } from '@/hooks/useSequencer';
 import { useWallet } from '@/hooks/useWallet';
 import { loadDemoPlan } from '@/lib/demo/sequencer';
+import { isDemoMode } from '@/lib/demo/wallet';
 import { currentTransaction, getFocusedStep, isBridgeStep } from '@/lib/sequencer/engine';
 import { fetchWithTimeout } from '@/lib/utils/fetch';
 import type { BridgeId } from '@/types/shared';
-
-const IS_DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
 
 /** A page with no plan to show, and what to do about it. */
 function PageNotice({ title, children }: { title: string; children?: ReactNode }) {
@@ -91,7 +90,7 @@ export default function SequenceExecutionPage({ params }: { params: { planId: st
 
   useEffect(() => {
     // Demo plans live in sessionStorage; the real API has no record of them.
-    if (IS_DEMO) {
+    if (isDemoMode()) {
       const demoPlan = loadDemoPlan(params.planId);
       if (demoPlan) {
         setPlan(demoPlan);

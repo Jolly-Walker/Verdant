@@ -28,4 +28,3 @@ export function useLoopModal() {
     closeLoop,
   };
 }
-export type UseLoopModalReturn = ReturnType<typeof useLoopModal>;

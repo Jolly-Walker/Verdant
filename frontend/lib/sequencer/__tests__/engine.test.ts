@@ -3,8 +3,6 @@ import type { SequencePlan, SequenceStep, StepStatus } from '@/types/sequencer';
 import type { ChainId } from '@/types/shared';
 import {
   applyStepUpdate,
-  canExecuteStep,
-  canSimulateStep,
   computePlanStatus,
   currentTransaction,
   deserializeSequencePlan,
@@ -187,47 +185,6 @@ describe('Sequencer Engine', () => {
       // Active should be 1, because its dependencies are empty (all confirmed)
       const active = getActiveStep(plan);
       expect(active?.id).toBe('1');
-    });
-  });
-
-  describe('canSimulateStep', () => {
-    it('returns true if step is pending and dependencies are confirmed', () => {
-      const plan = createBasePlan();
-      plan.steps = [createStep('1', 'confirmed'), createStep('2', 'pending', ['1'])];
-      expect(canSimulateStep(plan, '2')).toBe(true);
-    });
-
-    it('returns false if step is not pending', () => {
-      const plan = createBasePlan();
-      plan.steps = [createStep('1', 'ready')];
-      expect(canSimulateStep(plan, '1')).toBe(false);
-    });
-
-    it('returns false if dependencies are not confirmed', () => {
-      const plan = createBasePlan();
-      plan.steps = [createStep('1', 'ready'), createStep('2', 'pending', ['1'])];
-      expect(canSimulateStep(plan, '2')).toBe(false);
-    });
-  });
-
-  describe('canExecuteStep', () => {
-    it('returns true if step is ready', () => {
-      const plan = createBasePlan();
-      const step = createStep('1', 'ready');
-      step.simulation = {
-        success: true,
-        gasEstimate: 21000n,
-        gasCostUsd: 0.5,
-        simulatedAt: new Date(),
-      };
-      plan.steps = [step];
-      expect(canExecuteStep(plan, '1')).toBe(true);
-    });
-
-    it('returns false if step is not ready', () => {
-      const plan = createBasePlan();
-      plan.steps = [createStep('1', 'simulating')];
-      expect(canExecuteStep(plan, '1')).toBe(false);
     });
   });
 

@@ -23,7 +23,7 @@ import { SwapCard } from '../SwapCard';
 import { WithdrawCard } from '../WithdrawCard';
 import { PalettePanel } from './PalettePanel';
 
-export interface SidePanelProps {
+interface SidePanelProps {
   steps: BuilderStep[];
   activeStepIndex: number;
   userPositions: Position[];

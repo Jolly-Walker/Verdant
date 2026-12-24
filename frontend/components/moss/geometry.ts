@@ -4,7 +4,7 @@
 export type Box = readonly [x: number, y: number, w: number, h: number];
 export type Side = 'top' | 'right' | 'bottom' | 'left';
 type Dome = readonly [x: number, y: number, radius: number];
-export type Corner = 'top left' | 'top right' | 'bottom left' | 'bottom right';
+type Corner = 'top left' | 'top right' | 'bottom left' | 'bottom right';
 
 /** Uniform array sizes. A lay that asks for more keeps the first ones. */
 export const MAX_PLANTS = 8;
@@ -20,13 +20,13 @@ const NO_BOX: Box = [0, 0, 0, 0];
 export type Planting = Partial<Record<Side | Corner, number>>;
 
 /** Where moss grows, as long as nothing clears it. */
-export interface Plant {
+interface Plant {
   key: string;
   box: Box;
   radius: number;
 }
 
-export interface ClearingShape {
+interface ClearingShape {
   key: string;
   box: Box;
   radius: number;
@@ -151,7 +151,7 @@ export function bankPlants(clearing: ClearingShape, bank: Planting, width: numbe
   ];
 }
 
-export interface ClearingSpec extends Omit<ClearingShape, 'dome'> {
+interface ClearingSpec extends Omit<ClearingShape, 'dome'> {
   bleed: ReadonlySet<Side>;
   bank: Planting;
 }

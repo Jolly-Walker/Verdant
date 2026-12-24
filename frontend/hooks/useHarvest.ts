@@ -4,13 +4,9 @@ import { useCallback, useState } from 'react';
 import { useSendTransaction } from 'wagmi';
 import { useDemoHarvest } from '@/hooks/useDemoHarvest';
 import { useWallet } from '@/hooks/useWallet';
+import { isDemoMode } from '@/lib/demo/wallet';
 import { fetchWithTimeout } from '@/lib/utils/fetch';
 import type { ChainId, UnsignedTx } from '@/types/shared';
-
-// process.env.NEXT_PUBLIC_DEMO_MODE is a build-time constant — it never
-// changes between renders, so branching on it is safe and the eslint
-// rules-of-hooks suppression below is intentional and documented.
-const IS_DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
 
 const CHAIN_ID_MAP: Partial<Record<ChainId, number>> = {
   ethereum: 1,
@@ -30,14 +26,7 @@ export interface UseHarvestReturn extends HarvestState {
   harvest: (protocol: string, chain: ChainId) => Promise<void>;
 }
 
-export function useHarvest(): UseHarvestReturn {
-  if (IS_DEMO) {
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    return useDemoHarvest();
-  }
-  // eslint-disable-next-line react-hooks/rules-of-hooks
-  return useRealHarvest();
-}
+export const useHarvest: () => UseHarvestReturn = isDemoMode() ? useDemoHarvest : useRealHarvest;
 
 function useRealHarvest(): UseHarvestReturn {
   const { evmAddress } = useWallet();

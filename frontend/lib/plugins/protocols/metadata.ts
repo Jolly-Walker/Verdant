@@ -1,6 +1,6 @@
 import type { ProtocolId, RawPosition } from '@/types/shared';
 
-export interface ProtocolDisplayMetadata {
+interface ProtocolDisplayMetadata {
   id: ProtocolId;
   displayName: string;
   zerionIds: string[];

@@ -6,7 +6,7 @@ import type { z } from 'zod';
  * `NextResponse` with a 400 and the first validation message — so route handlers
  * stay free of repeated `safeParse` / error-shaping boilerplate.
  */
-export type Parsed<T> = { ok: true; data: T } | { ok: false; response: NextResponse };
+type Parsed<T> = { ok: true; data: T } | { ok: false; response: NextResponse };
 
 /** Build a JSON error response (`{ error }`) with the given status. */
 export function jsonError(message: string, status = 400): NextResponse {

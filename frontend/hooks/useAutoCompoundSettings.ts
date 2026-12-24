@@ -3,11 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useDemoAutoCompoundSettings } from '@/hooks/useDemoHarvest';
 import type { AutoCompoundSetting } from '@/lib/data/autoCompoundSettings';
-
-// process.env.NEXT_PUBLIC_DEMO_MODE is a build-time constant — it never
-// changes between renders, so branching on it is safe and the eslint
-// rules-of-hooks suppression below is intentional and documented.
-const IS_DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
+import { isDemoMode } from '@/lib/demo/wallet';
 
 export interface UseAutoCompoundSettingsReturn {
   settings: AutoCompoundSetting[];
@@ -17,16 +13,11 @@ export interface UseAutoCompoundSettingsReturn {
   setEnabled: (setting: AutoCompoundSetting, enabled: boolean) => Promise<void>;
 }
 
-export function useAutoCompoundSettings(
+export const useAutoCompoundSettings: (
   address: string | undefined,
-): UseAutoCompoundSettingsReturn {
-  if (IS_DEMO) {
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    return useDemoAutoCompoundSettings();
-  }
-  // eslint-disable-next-line react-hooks/rules-of-hooks
-  return useRealAutoCompoundSettings(address);
-}
+) => UseAutoCompoundSettingsReturn = isDemoMode()
+  ? useDemoAutoCompoundSettings
+  : useRealAutoCompoundSettings;
 
 function useRealAutoCompoundSettings(address: string | undefined): UseAutoCompoundSettingsReturn {
   const [settings, setSettings] = useState<AutoCompoundSetting[]>([]);

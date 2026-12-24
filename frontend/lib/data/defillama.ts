@@ -92,7 +92,7 @@ export function resetDefillamaCache(): void {
  * Defillama's /poolsBorrow endpoint. Cached for 15 minutes. Fails soft to an
  * empty map so a borrow-rate outage never blocks position display.
  */
-export async function fetchBorrowApyMap(): Promise<Map<string, number>> {
+async function fetchBorrowApyMap(): Promise<Map<string, number>> {
   if (borrowCache && Date.now() - borrowCache.fetchedAt < CACHE_TTL_MS) {
     return borrowCache.data;
   }

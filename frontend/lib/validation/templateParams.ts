@@ -10,15 +10,15 @@ import type { ChainId, ProtocolId } from '@/types/shared';
 import { positiveAmountSchema } from './primitives';
 
 /** Blocks the form like an error does, but it is a wait and passes by itself. */
-export const READING_POSITIONS = 'Reading your positions';
+const READING_POSITIONS = 'Reading your positions';
 
-export const LOADING_VAULTS = 'Loading the Morpho vaults';
+const LOADING_VAULTS = 'Loading the Morpho vaults';
 
 /** Problems that pass by themselves, so they are not shown as errors. */
 export const isWait = (message?: string) =>
   message === READING_POSITIONS || message === LOADING_VAULTS;
 
-export interface VaultChoice {
+interface VaultChoice {
   address: string;
   name: string;
 }

@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from 'react';
 
-export interface OpenBuilderOptions {
+interface OpenBuilderOptions {
   positionId?: string;
 }
 
@@ -27,4 +27,3 @@ export function useSequenceBuilderModal() {
     closeBuilder,
   };
 }
-export type UseSequenceBuilderModalReturn = ReturnType<typeof useSequenceBuilderModal>;

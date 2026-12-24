@@ -42,7 +42,7 @@ const MULTICALL = mainnet.contracts.multicall3.address;
 const TIME_LIMIT_MS = 15_000;
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
-export type VaultCheck =
+type VaultCheck =
   | {
       ok: true;
       depositsUsd: number;

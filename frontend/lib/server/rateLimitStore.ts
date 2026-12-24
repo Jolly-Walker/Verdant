@@ -28,7 +28,7 @@ export interface RateLimitResult {
   retryAfterSeconds: number;
 }
 
-export interface RateLimitStore {
+interface RateLimitStore {
   hit(key: string, limit: number, windowMs: number): Promise<RateLimitResult>;
 }
 
@@ -110,7 +110,7 @@ export function rateLimitSync(key: string, limit: number, windowMs: number): Rat
   return { ok: true, remaining: limit - recent.length, retryAfterSeconds: 0 };
 }
 
-export class InMemoryRateLimitStore implements RateLimitStore {
+class InMemoryRateLimitStore implements RateLimitStore {
   async hit(key: string, limit: number, windowMs: number): Promise<RateLimitResult> {
     return rateLimitSync(key, limit, windowMs);
   }
@@ -157,7 +157,7 @@ interface UpstashCommandResult {
   error?: string;
 }
 
-export class UpstashRateLimitStore implements RateLimitStore {
+class UpstashRateLimitStore implements RateLimitStore {
   constructor(
     private readonly url: string,
     private readonly token: string,

@@ -33,11 +33,6 @@ export interface MerklClaim {
   proof: string[];
 }
 
-export interface MerklResponse {
-  chainId: number;
-  claims: MerklClaim[];
-}
-
 interface MerklEntry {
   accumulated?: string;
   claimed?: string;
@@ -97,32 +92,4 @@ export async function fetchMerklClaims(userAddress: string, chain: string): Prom
     console.error(`[merkl] Failed to fetch claims for ${userAddress} on ${chain}:`, err);
     return [];
   }
-}
-
-/**
- * Encodes the calldata for the Merkl Distributor `claim` function.
- *
- * function claim(
- *   address[] calldata users,
- *   address[] calldata tokens,
- *   uint256[] calldata amounts,
- *   bytes32[][] calldata proofs
- * )
- */
-export function encodeMerklClaim(userAddress: string, claims: MerklClaim[]): string {
-  // Manual ABI encoding — avoids importing viem's parseAbi at this layer
-  // Selector: keccak256("claim(address[],address[],uint256[],bytes32[][])") = 0x2e7ba6ef
-  const selector = '0x2e7ba6ef';
-
-  // Use dynamic ABI encoding via the same viem encodeFunctionData pattern
-  // but we return a structured object so callers can use it with viem
-  // This function is deliberately simple — return the encoded tuple as JSON
-  // so the route handler / buildClaimTx can encode it properly with viem.
-  return JSON.stringify({
-    selector,
-    users: [userAddress],
-    tokens: claims.map((c) => c.token),
-    amounts: claims.map((c) => c.claimableAmount),
-    proofs: claims.map((c) => c.proof),
-  });
 }

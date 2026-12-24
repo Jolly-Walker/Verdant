@@ -1,5 +1,4 @@
 export const DEMO_WALLET_ADDRESS = '0xdemo0000000000000000000000000000000000001' as `0x${string}`;
-export const DEMO_EVM_ADDRESS = DEMO_WALLET_ADDRESS;
 
 /**
  * Whether the app is running in demo mode. `NEXT_PUBLIC_DEMO_MODE` is a

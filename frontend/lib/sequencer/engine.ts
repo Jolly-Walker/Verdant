@@ -97,20 +97,6 @@ export function getFocusedStep(plan: SequencePlan): SequenceStep | null {
   );
 }
 
-export function canSimulateStep(plan: SequencePlan, stepId: string): boolean {
-  const step = plan.steps.find((s) => s.id === stepId);
-  if (!step) return false;
-  if (step.status !== 'pending') return false;
-
-  return dependenciesConfirmed(plan, step);
-}
-
-export function canExecuteStep(plan: SequencePlan, stepId: string): boolean {
-  const step = plan.steps.find((s) => s.id === stepId);
-  if (!step) return false;
-  return step.status === 'ready' && step.simulation?.success === true && !!currentTransaction(step);
-}
-
 /** Only a bridge step's params carry both chains. Its id and plugin can be anything. */
 export function isBridgeStep(step: SequenceStep): boolean {
   return 'fromChain' in step.buildParams;

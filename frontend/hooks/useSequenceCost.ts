@@ -2,13 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDemoSequenceCost } from '@/hooks/useDemoSequenceCost';
+import { isDemoMode } from '@/lib/demo/wallet';
 import type { CostPreviewResult, StepCost } from '@/types/quote';
 import type { SequencePlan } from '@/types/sequencer';
-
-// process.env.NEXT_PUBLIC_DEMO_MODE is a build-time constant — it never
-// changes between renders, so branching on it is safe and the eslint
-// rules-of-hooks suppression below is intentional and documented.
-const IS_DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
 
 export const STALE_WARN_MS = 30_000; // 30s → orange warning
 export const STALE_EXPIRE_MS = 60_000; // 60s → disable execution
@@ -77,22 +73,8 @@ interface UseSequenceCostReturn {
   refetch: () => void;
 }
 
-/**
- * Hook for fetching multi-step sequence cost preview with staleness tracking.
- *
- * - Fetches cost via /api/sequencer/cost when plan changes
- * - Tracks per-step bridge quote staleness against StepCost.quoteExpiresAt
- * - staleStepIds: steps with quotes older than 30s
- * - expiredStepIds: steps with quotes older than 60s (execution blocked)
- */
-export function useSequenceCost(options: UseSequenceCostOptions): UseSequenceCostReturn {
-  if (IS_DEMO) {
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    return useDemoSequenceCost(options);
-  }
-  // eslint-disable-next-line react-hooks/rules-of-hooks
-  return useRealSequenceCost(options);
-}
+export const useSequenceCost: (options: UseSequenceCostOptions) => UseSequenceCostReturn =
+  isDemoMode() ? useDemoSequenceCost : useRealSequenceCost;
 
 function useRealSequenceCost({
   plan,

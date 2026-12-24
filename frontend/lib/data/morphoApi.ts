@@ -8,7 +8,7 @@ import { fetchWithTimeout } from '@/lib/utils/fetch';
 
 const MORPHO_API = 'https://blue-api.morpho.org/graphql';
 
-export interface MorphoVaultPosition {
+interface MorphoVaultPosition {
   vaultAddress: string;
   vaultName: string;
   assetAddress: string;

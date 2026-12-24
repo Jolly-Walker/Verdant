@@ -4,7 +4,7 @@ import { getDb } from '@/lib/db/client';
 import { bridgeQuotesCache } from '@/lib/db/schema';
 import type { BridgeQuote, ChainId } from '@/types/shared';
 
-export interface BridgeQuoteCacheKey {
+interface BridgeQuoteCacheKey {
   fromChain: ChainId;
   toChain: ChainId;
   token: string;

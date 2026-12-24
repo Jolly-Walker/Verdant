@@ -103,7 +103,7 @@ function computeDeleverageBreakEven(params: {
   };
 }
 
-export interface SequencePlanCostInput {
+interface SequencePlanCostInput {
   plan: SequencePlan;
   currentApy?: number;
   targetApy?: number;

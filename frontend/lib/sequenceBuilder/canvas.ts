@@ -409,7 +409,7 @@ function formatTokenAmount(token: TokenState | undefined): string {
 }
 
 /** The open spot at the end of the trail, and the amount waiting there. */
-export type NextSpot = { position: { x: number; y: number }; label: string };
+type NextSpot = { position: { x: number; y: number }; label: string };
 
 /**
  * Materializes every non-action-select step as a node (id `step-${index}`,

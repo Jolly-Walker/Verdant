@@ -28,14 +28,6 @@ export function getExplorerTxUrl(chain: ChainId, txHash: string): string {
 }
 
 /**
- * Get a block explorer URL for an address.
- */
-export function getExplorerAddressUrl(chain: ChainId, address: string): string {
-  const config = CHAIN_DISPLAY_MAP[chain];
-  return `${config.explorerUrl}/address/${address}`;
-}
-
-/**
  * Get the human-readable display name for a chain.
  */
 export function getChainDisplayName(chain: ChainId): string {

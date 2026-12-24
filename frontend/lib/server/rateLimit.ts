@@ -76,7 +76,7 @@ export function getClientIp(req: Request): string {
   return 'unknown';
 }
 
-export interface EnforceOptions {
+interface EnforceOptions {
   /** Logical bucket name so different route groups have independent windows. */
   bucket: string;
   limit: number;

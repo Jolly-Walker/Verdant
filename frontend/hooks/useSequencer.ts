@@ -2,6 +2,7 @@ import { useWallet as useSolanaWallet } from '@solana/wallet-adapter-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { Hex } from 'viem';
 import { useConfig, useSendTransaction, useSwitchChain } from 'wagmi';
+import { isDemoMode } from '@/lib/demo/wallet';
 import {
   applyStepUpdate,
   computePlanStatus,
@@ -38,11 +39,6 @@ import { useWallet } from './useWallet';
 
 export { TEMPLATE_REGISTRY };
 
-// process.env.NEXT_PUBLIC_DEMO_MODE is a build-time constant — it never
-// changes between renders, so branching on it is safe and the eslint
-// rules-of-hooks suppression below is intentional and documented.
-const IS_DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
-
 const PATCH_TRIES = 3;
 const RETRY_DELAY_MS = 500;
 /** The server may wait for the last transaction, quote a bridge and simulate, one after the other. */
@@ -66,14 +62,7 @@ function assertDependencies(plan: SequencePlan | null, step: SequenceStep, actio
   }
 }
 
-export function useSequencer() {
-  if (IS_DEMO) {
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    return useDemoSequencer();
-  }
-  // eslint-disable-next-line react-hooks/rules-of-hooks
-  return useRealSequencer();
-}
+export const useSequencer = isDemoMode() ? useDemoSequencer : useRealSequencer;
 
 function useRealSequencer() {
   const { address } = useWallet();

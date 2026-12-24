@@ -1,4 +1,4 @@
-export const DEFAULT_TIMEOUT = 30000;
+const DEFAULT_TIMEOUT = 30000;
 
 export async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
   const timeoutPromise = new Promise<T>((_, reject) =>

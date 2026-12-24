@@ -12,7 +12,7 @@ export interface AutoCompoundSetting {
   min_threshold_usd: number | null;
 }
 
-export interface UpsertAutoCompoundSettingInput {
+interface UpsertAutoCompoundSettingInput {
   address: string;
   protocol: string;
   chain: string;

@@ -3,11 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useDemoHarvestHistory } from '@/hooks/useDemoHarvest';
 import type { HarvestRecord } from '@/lib/data/harvestHistory';
-
-// process.env.NEXT_PUBLIC_DEMO_MODE is a build-time constant — it never
-// changes between renders, so branching on it is safe and the eslint
-// rules-of-hooks suppression below is intentional and documented.
-const IS_DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
+import { isDemoMode } from '@/lib/demo/wallet';
 
 export interface UseHarvestHistoryReturn {
   history: HarvestRecord[];
@@ -15,14 +11,9 @@ export interface UseHarvestHistoryReturn {
   error: string | null;
 }
 
-export function useHarvestHistory(address: string): UseHarvestHistoryReturn {
-  if (IS_DEMO) {
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    return useDemoHarvestHistory();
-  }
-  // eslint-disable-next-line react-hooks/rules-of-hooks
-  return useRealHarvestHistory(address);
-}
+export const useHarvestHistory: (address: string) => UseHarvestHistoryReturn = isDemoMode()
+  ? useDemoHarvestHistory
+  : useRealHarvestHistory;
 
 function useRealHarvestHistory(address: string): UseHarvestHistoryReturn {
   const [history, setHistory] = useState<HarvestRecord[]>([]);
