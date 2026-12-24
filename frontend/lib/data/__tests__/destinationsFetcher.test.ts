@@ -30,7 +30,6 @@ describe('fetchDepositDestinations', () => {
         apyMean30d: null,
         tvlUsd: 2_000_000,
         stablecoin: true,
-        audits: '1',
         exposure: 'single',
         poolMeta: null,
         underlyingTokens: ['0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'],
@@ -49,46 +48,12 @@ describe('fetchDepositDestinations', () => {
         apyMean30d: null,
         tvlUsd: 500_000, // below floor
         stablecoin: true,
-        audits: '1',
         exposure: 'single',
         poolMeta: null,
         underlyingTokens: ['0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'],
         rewardTokens: null,
         ilRisk: 'no',
         category: 'Lending',
-      },
-    ];
-
-    vi.spyOn(defillama, 'fetchPoolApys').mockResolvedValue(mockPools as defillama.DefillamaPool[]);
-
-    const result = await fetchDepositDestinations('USDC', 'ethereum');
-    expect(result.length).toBe(1);
-    expect(result[0].id).toBe('pool-1');
-  });
-
-  it('filters by audited pools', async () => {
-    const mockPools: Partial<defillama.DefillamaPool>[] = [
-      {
-        pool: 'pool-1',
-        project: 'aave-v3',
-        chain: 'Ethereum',
-        symbol: 'USDC',
-        apy: 5.0,
-        tvlUsd: 2_000_000,
-        exposure: 'single',
-        audits: '1', // audited
-        poolMeta: null,
-      },
-      {
-        pool: 'pool-2',
-        project: 'aave-v3',
-        chain: 'Ethereum',
-        symbol: 'USDC',
-        apy: 5.0,
-        tvlUsd: 2_000_000,
-        exposure: 'single',
-        audits: null, // not audited
-        poolMeta: null,
       },
     ];
 
@@ -109,7 +74,6 @@ describe('fetchDepositDestinations', () => {
         apy: 5.0,
         tvlUsd: 2_000_000,
         exposure: 'single',
-        audits: '1',
         poolMeta: null,
       },
       {
@@ -120,7 +84,6 @@ describe('fetchDepositDestinations', () => {
         apy: 5.0,
         tvlUsd: 2_000_000,
         exposure: 'multi', // LP exposure
-        audits: '1',
         poolMeta: null,
       },
       {
@@ -131,7 +94,6 @@ describe('fetchDepositDestinations', () => {
         apy: 5.0,
         tvlUsd: 2_000_000,
         exposure: 'single',
-        audits: '1',
         category: 'Liquidity Pool', // LP category
         poolMeta: null,
       },
@@ -148,13 +110,12 @@ describe('fetchDepositDestinations', () => {
     const mockPools: Partial<defillama.DefillamaPool>[] = [
       {
         pool: 'pool-1',
-        project: 'pendle', // Pendle is registered but doesn't support 'supply'
+        project: 'pendle-v2', // Pendle is registered but doesn't support 'supply'
         chain: 'Ethereum',
         symbol: 'USDC',
         apy: 5.0,
         tvlUsd: 2_000_000,
         exposure: 'single',
-        audits: '1',
         poolMeta: null,
       },
       {
@@ -165,7 +126,6 @@ describe('fetchDepositDestinations', () => {
         apy: 5.0,
         tvlUsd: 2_000_000,
         exposure: 'single',
-        audits: '1',
         poolMeta: null,
       },
     ];
@@ -187,7 +147,6 @@ describe('fetchDepositDestinations', () => {
         apy: 5.0,
         tvlUsd: 2_000_000,
         exposure: 'single',
-        audits: '1',
         poolMeta: null,
       },
       {
@@ -198,7 +157,6 @@ describe('fetchDepositDestinations', () => {
         apy: 4.0,
         tvlUsd: 2_000_000,
         exposure: 'single',
-        audits: '1',
         poolMeta: null,
       },
       {
@@ -209,7 +167,6 @@ describe('fetchDepositDestinations', () => {
         apy: 6.0,
         tvlUsd: 2_000_000,
         exposure: 'single',
-        audits: '1',
         poolMeta: null,
       },
     ];
@@ -239,7 +196,6 @@ describe('fetchDepositDestinations', () => {
         apy: 5.0,
         tvlUsd: 2_000_000,
         exposure: 'single',
-        audits: '1',
         poolMeta: '90-day lock period',
       },
       {
@@ -250,7 +206,6 @@ describe('fetchDepositDestinations', () => {
         apy: 5.0,
         tvlUsd: 2_000_000,
         exposure: 'single',
-        audits: '1',
         poolMeta: 'Vested / Locked duration',
       },
     ];
