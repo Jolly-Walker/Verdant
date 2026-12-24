@@ -7,8 +7,7 @@ export type ProtocolId = (typeof ALL_PROTOCOLS)[number] | string;
 export const ALL_BRIDGES = ['across', 'layerzero', 'nearIntents', 'chainlink'] as const;
 export type BridgeId = (typeof ALL_BRIDGES)[number];
 
-export const ALL_TOKENS = ['ETH', 'USDC', 'USDT', 'WBTC', 'wstETH', 'SOL', 'LINK'] as const;
-export type TokenSymbol = (typeof ALL_TOKENS)[number] | string;
+export type TokenSymbol = string;
 
 export type PositionType =
   | 'wallet'
@@ -37,6 +36,8 @@ export interface RawPosition {
   /** Yearly rate as a decimal. Null when it is unknown; 0 is a real zero. */
   currentApy: number | null;
   positionType: PositionType;
+  /** Of the whole loan account the position is in. */
+  healthFactor?: number;
   claimableRewards: Reward[];
   metadata: Record<string, unknown>;
 }

@@ -105,9 +105,6 @@ export const SUPPORTED_TOKENS: Record<string, TokenConfig> = {
   },
 };
 
-export const SUPPORTED_ASSET_SYMBOLS = Object.keys(SUPPORTED_TOKENS);
-
-/** Tokens the app shows amounts for but does not list in the registry above. */
 const UNREGISTERED_TOKEN_DECIMALS: Record<string, number> = {
   ETH: 18,
   SOL: 9,

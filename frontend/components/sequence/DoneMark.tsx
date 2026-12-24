@@ -2,7 +2,6 @@
 
 import { motion, useReducedMotion } from 'framer-motion';
 
-/** A tick, drawn as it arrives. The words beside it say what is done. */
 export function DoneMark({ size = 24 }: { size?: number }) {
   const still = useReducedMotion() ?? false;
   return (

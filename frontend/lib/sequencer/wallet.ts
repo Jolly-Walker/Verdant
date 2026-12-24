@@ -2,27 +2,16 @@ import { Connection, VersionedTransaction } from '@solana/web3.js';
 import type { Hex } from 'viem';
 import type { Config } from 'wagmi';
 import { getAccount, getPublicClient } from 'wagmi/actions';
+import { EVM_CHAIN_IDS, type EvmChain } from '@/lib/plugins/chains/metadata';
 import { getChainDisplayName } from '@/lib/utils/chains';
 import type { ChainId, UnsignedTx } from '@/types/shared';
 
-/** What the sequencer asks of a wallet and the chain behind it. Browser only. */
-
-type EvmChain = Exclude<ChainId, 'solana'>;
-
-export const EVM_CHAIN_IDS = {
-  ethereum: 1,
-  arbitrum: 42161,
-  base: 8453,
-} as const satisfies Record<EvmChain, number>;
-
 type EvmChainId = (typeof EVM_CHAIN_IDS)[EvmChain];
 
-/** `voided` says why the transaction did nothing, when it did nothing. */
 export type MinedOutcome =
   | { txHash: string; voided?: undefined }
   | { voided: string; txHash?: undefined };
 
-/** Asks the wallet to move to the step's network, if it is on another one. */
 export async function requireNetwork(
   config: Config,
   chain: EvmChain,
@@ -43,7 +32,6 @@ export async function requireNetwork(
   }
 }
 
-/** Waits for a transaction, following it if the wallet speeds it up or cancels it. */
 export async function waitUntilMined(
   config: Config,
   chainId: EvmChainId,
@@ -89,7 +77,6 @@ export async function waitUntilMinedOnSolana(txHash: string): Promise<MinedOutco
     : { txHash };
 }
 
-/** Thrown before anything reached the wallet's send. */
 class NotSentError extends Error {}
 
 /** wagmi raises these before it asks the wallet to send. */
@@ -99,14 +86,11 @@ const RAISED_BEFORE_SENDING = [
   'ConnectorNotConnectedError',
 ];
 
-/**
- * Why a failed send is certain to have sent nothing, or `null` if it is not
- * certain. A wallet that times out or loses its connection may have sent it.
- */
+/** `null` when it is not certain: a wallet that timed out may still have sent it. */
 export function whyNothingWasSent(err: unknown, chain: ChainId): string | null {
   if (err instanceof NotSentError) return err.message;
   if (isUserRejection(err)) return 'Transaction cancelled by user. Nothing was sent.';
-  const name = causes(err).find((c) => RAISED_BEFORE_SENDING.includes(c.name ?? ''))?.name;
+  const name = selfAndCauses(err).find((c) => RAISED_BEFORE_SENDING.includes(c.name ?? ''))?.name;
   if (!name) return null;
   return name === 'ConnectorChainMismatchError'
     ? `Your wallet is not on ${getChainDisplayName(chain)}. Nothing was sent. Switch it, then sign again.`
@@ -120,8 +104,7 @@ interface ErrorLike {
   cause?: unknown;
 }
 
-/** An error and everything it wraps. */
-function causes(err: unknown): ErrorLike[] {
+function selfAndCauses(err: unknown): ErrorLike[] {
   const found: ErrorLike[] = [];
   let next: unknown = err;
   while (typeof next === 'object' && next !== null && found.length < 10) {
@@ -133,7 +116,7 @@ function causes(err: unknown): ErrorLike[] {
 }
 
 function isUserRejection(err: unknown): boolean {
-  return causes(err).some(
+  return selfAndCauses(err).some(
     (c) =>
       c.code === 4001 ||
       c.name === 'UserRejectedRequestError' ||

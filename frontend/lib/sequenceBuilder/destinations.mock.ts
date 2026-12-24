@@ -2,7 +2,6 @@ import type { ChainId } from '@/types/shared';
 import type { DepositDestination } from './types';
 
 export const DEPOSIT_DESTINATIONS: DepositDestination[] = [
-  // Ethereum
   {
     id: 'aave-usdc-eth',
     protocol: 'aave',
@@ -140,7 +139,6 @@ export const DEPOSIT_DESTINATIONS: DepositDestination[] = [
     lockDescription: null,
   },
 
-  // Arbitrum
   {
     id: 'aave-usdc-arb',
     protocol: 'aave',
@@ -210,7 +208,6 @@ export const DEPOSIT_DESTINATIONS: DepositDestination[] = [
     lockDescription: null,
   },
 
-  // Base
   {
     id: 'aave-usdc-base',
     protocol: 'aave',
@@ -301,5 +298,5 @@ export const DEPOSIT_DESTINATIONS: DepositDestination[] = [
 export function getDepositDestinations(token: string, chain: ChainId): DepositDestination[] {
   return DEPOSIT_DESTINATIONS.filter((d) => d.token === token && d.chain === chain).sort(
     (a, b) => b.apy - a.apy,
-  ); // highest APY first
+  );
 }

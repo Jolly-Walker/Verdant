@@ -11,7 +11,6 @@ const variantStyles = {
   error: 'bg-rowan text-lichen',
 } as const;
 
-/** A small tag for a state. Prefer words in the sentence where they fit. */
 export function Badge({ children, variant = 'default', className = '', ...props }: BadgeProps) {
   return (
     <span

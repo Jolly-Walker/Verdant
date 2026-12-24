@@ -2,16 +2,12 @@
 
 import { useCallback, useState } from 'react';
 
-export interface OpenBuilderOptions {
-  positionId?: string;
-}
-
 export function useSequenceBuilderModal() {
   const [isOpen, setIsOpen] = useState(false);
   const [builderPositionId, setBuilderPositionId] = useState<string | undefined>(undefined);
 
-  const openBuilder = useCallback((opts?: OpenBuilderOptions) => {
-    setBuilderPositionId(opts?.positionId);
+  const openBuilder = useCallback((positionId?: string) => {
+    setBuilderPositionId(positionId);
     setIsOpen(true);
   }, []);
 
@@ -27,4 +23,3 @@ export function useSequenceBuilderModal() {
     closeBuilder,
   };
 }
-export type UseSequenceBuilderModalReturn = ReturnType<typeof useSequenceBuilderModal>;

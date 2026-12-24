@@ -14,9 +14,9 @@ describe('isValidAddress', () => {
   });
 
   it('fails on invalid formats', () => {
-    expect(isValidAddress('0x123')).toBe(false); // too short EVM
+    expect(isValidAddress('0x123')).toBe(false);
     expect(isValidAddress('not-an-address')).toBe(false);
-    expect(isValidAddress('0xG123...')).toBe(false); // invalid hex
+    expect(isValidAddress('0xG123...')).toBe(false);
   });
 
   it('validates specific chain formats', () => {

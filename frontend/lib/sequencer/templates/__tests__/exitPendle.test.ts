@@ -7,7 +7,7 @@ import { bridgeParams, expectStructurallyValidPlan, getStep, txParams } from './
 const baseParams: ExitPendleParams = {
   ptAsset: 'PT-eETH',
   ptAddress: '0x35D1A6fD38F0839e3F9329C356391d4e0258B0A8',
-  amount: '950000000000000000', // 0.95 PT
+  amount: '950000000000000000',
   amountUsd: 3000,
   underlyingAsset: 'WETH',
   fromChain: 'ethereum',
@@ -17,7 +17,7 @@ const baseParams: ExitPendleParams = {
   slippagePercent: 0.5,
 };
 
-const PREVIEW = '1000000000000000000'; // 1 WETH previewed out of the redemption
+const PREVIEW = '1000000000000000000';
 
 describe('buildExitPendlePlan', () => {
   it('builds structurally valid plans for both same-chain and cross-chain exits', () => {
@@ -40,7 +40,7 @@ describe('buildExitPendlePlan', () => {
     expect(p.action).toBe('withdraw');
     expect(p.protocol).toBe('pendle');
     expect(p.asset).toBe('PT-eETH');
-    expect(p.amount).toBe(baseParams.amount); // the PT amount, not the preview
+    expect(p.amount).toBe(baseParams.amount);
     expect(p.userAddress).toBe(baseParams.walletAddress);
     expect(p.extraParams).toMatchObject({
       ptAddress: baseParams.ptAddress,
@@ -80,7 +80,6 @@ describe('buildExitPendlePlan', () => {
   });
 
   it('floors (never rounds up) the slippage-buffered downstream amount', () => {
-    // 999 * (10000 - 10) / 10000 = 998.001 -> floors to 998
     const plan = buildExitPendlePlan({ ...baseParams, slippagePercent: 0.1 }, '999');
     expect(bridgeParams(getStep(plan, 'bridge')).amount).toBe('998');
     expect(txParams(getStep(plan, 'deposit')).amount).toBe('998');
@@ -88,7 +87,6 @@ describe('buildExitPendlePlan', () => {
 
   it('applies the slippage floor to the same-chain deposit too', () => {
     const plan = buildExitPendlePlan({ ...baseParams, toChain: 'ethereum' }, PREVIEW);
-    // 1e18 * (10000 - 50) / 10000
     expect(txParams(getStep(plan, 'deposit')).amount).toBe('995000000000000000');
   });
 

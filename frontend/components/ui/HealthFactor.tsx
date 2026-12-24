@@ -1,79 +1,60 @@
 import { AlertIcon } from './AlertIcon';
 
-/** A position at 1 is liquidated, so that is where the meter starts. */
-const BARE = 1;
-const FULL = 3;
+const LIQUIDATED_AT = 1;
+const FULL_METER_AT = 3;
 
-// Risk thresholds (Aave-style): < 1.2 danger, 1.2–2.0 caution, >= 2.0 healthy.
-const DANGER_MAX = 1.2;
-const CAUTION_MAX = 2.0;
+export const DANGER_BELOW = 1.2;
+export const CAUTION_BELOW = 2;
 
-function classifyZone(value: number) {
-  if (value >= CAUTION_MAX) return 'healthy';
-  return value >= DANGER_MAX ? 'caution' : 'danger';
+function zoneOf(value: number) {
+  if (value < DANGER_BELOW) return 'danger';
+  return value < CAUTION_BELOW ? 'caution' : 'healthy';
 }
 
-/** What to print, and the number to place on a scale. Infinity and NaN mean there is no debt. */
-function read(value: number, maxScale: number) {
-  const finite = Number.isFinite(value);
-  const at = finite ? Math.max(value, 0) : maxScale;
-  return { text: finite ? at.toFixed(2) : '∞', at, zone: classifyZone(at) };
+function read(value: number) {
+  const hasDebt = Number.isFinite(value);
+  const reading = hasDebt ? Math.max(value, 0) : FULL_METER_AT;
+  return { text: hasDebt ? reading.toFixed(2) : '∞', reading, zone: zoneOf(reading) };
 }
 
 interface HealthMeterProps {
   value: number;
-  maxScale?: number;
-  /** Sets the size. The dashboard's is `h-4`, an inline one `h-3`. */
   className?: string;
 }
 
-/** A plain bar from liquidation on the left. Primrose until the position is out of risk. */
-export function HealthMeter({ value, maxScale = FULL, className = 'h-4' }: HealthMeterProps) {
-  const { text, at, zone } = read(value, maxScale);
-  const to = Math.min(1, Math.max(0, (at - BARE) / (maxScale - BARE)));
+export function HealthMeter({ value, className = 'h-4' }: HealthMeterProps) {
+  const { text, reading, zone } = read(value);
+  const filled = (reading - LIQUIDATED_AT) / (FULL_METER_AT - LIQUIDATED_AT);
 
   return (
-    // biome-ignore lint/a11y/useSemanticElements: a native <meter> cannot be styled the same in every browser
+    // biome-ignore lint/a11y/useSemanticElements: browsers do not let a native <meter> be styled alike
     <div
       role="meter"
       aria-label={`Health factor ${text}, ${zone}`}
       aria-valuemin={0}
-      aria-valuemax={maxScale}
-      aria-valuenow={Number(Math.min(at, maxScale).toFixed(2))}
+      aria-valuemax={FULL_METER_AT}
+      aria-valuenow={Number(Math.min(reading, FULL_METER_AT).toFixed(2))}
       className={`trough min-w-0 ${className}`}
     >
       <div
         className={`h-full rounded-full transition-[width] duration-300 ease-out ${zone === 'healthy' ? 'bg-lichen' : 'bg-primrose'}`}
-        style={{ width: `${to * 100}%` }}
+        style={{ width: `${Math.min(1, Math.max(0, filled)) * 100}%` }}
       />
     </div>
   );
 }
 
-interface HealthFactorProps {
-  /** Aave-style health factor. e.g. 1.05 = near liquidation, 2.5 = safe, Infinity = no debt. */
-  value: number;
-  /** Optional override for the upper bound of the meter scale (defaults to 3.0). */
-  maxScale?: number;
-  /** Hide the "Health factor" caption (e.g. when used inline). */
-  showLabel?: boolean;
-}
-
-/** The compact reading for lists and forms: number and short meter on one line. */
-export function HealthFactor({ value, maxScale = FULL, showLabel = true }: HealthFactorProps) {
-  const { text, zone } = read(value, maxScale);
+export function HealthFactor({ value }: { value: number }) {
+  const { text, zone } = read(value);
   return (
-    <div className="flex flex-col items-end gap-1">
-      {showLabel && <p className="text-sm text-lichen-soft">Health factor</p>}
-      <div className="flex items-center gap-2.5">
-        <HealthMeter value={value} maxScale={maxScale} className="h-3 w-24" />
-        <p
-          className={`flex items-center gap-1 text-base font-bold ${zone === 'healthy' ? '' : 'text-primrose'}`}
-        >
-          {zone === 'danger' && <AlertIcon kind="warning" className="h-4 w-4" />}
-          {text}
-        </p>
-      </div>
+    <div className="flex items-center gap-2.5">
+      <HealthMeter value={value} className="h-3 w-24" />
+      <p
+        className={`flex items-center gap-1 text-base font-bold ${zone === 'healthy' ? '' : 'text-primrose'}`}
+      >
+        {zone === 'danger' && <AlertIcon kind="warning" className="h-4 w-4" />}
+        {text}
+      </p>
     </div>
   );
 }

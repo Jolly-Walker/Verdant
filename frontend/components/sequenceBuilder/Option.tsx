@@ -7,14 +7,11 @@ interface OptionProps {
   detail: ReactNode;
   value: ReactNode;
   valueDetail?: ReactNode;
-  /** The value is a debt or a cost. */
   owed?: boolean;
-  /** A line under both columns, for what does not fit a comparison. */
   note?: ReactNode;
   disabled?: boolean;
 }
 
-/** One choice in a list that is read down its right-hand column. Goes inside `Options`. */
 export function Option({
   chosen,
   onChoose,
@@ -72,7 +69,6 @@ function Mark({ chosen, disabled }: { chosen: boolean; disabled: boolean }) {
   );
 }
 
-/** The list around `Option`s. Pulled out so the marks line up with the panel's text. */
 export function Options({ label, children }: { label?: string; children: ReactNode }) {
   return (
     <div>

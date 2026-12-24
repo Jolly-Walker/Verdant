@@ -9,23 +9,29 @@ import {
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
 import { confirmedTransactions } from '@/lib/sequencer/engine';
 import type { SequenceStep } from '@/types/sequencer';
-import type { UnsignedTx } from '@/types/shared';
+import type { ChainId, UnsignedTx } from '@/types/shared';
 import { getPublicClient } from './rpc';
 
 const RECEIPT_TIMEOUT_MS = 15_000;
 const APPROVE_SELECTOR = '0x095ea7b3';
 
-function readApproval(tx: UnsignedTx): { spender: Hex; amount: bigint } | null {
+interface Approval {
+  token: Hex;
+  spender: Hex;
+  amount: bigint;
+}
+
+function readApproval(tx: UnsignedTx): Approval | null {
   if (!tx.data.startsWith(APPROVE_SELECTOR)) return null;
   try {
     const { functionName, args } = decodeFunctionData({ abi: erc20Abi, data: tx.data as Hex });
-    return functionName === 'approve' ? { spender: args[0], amount: args[1] } : null;
+    if (functionName !== 'approve') return null;
+    return { token: tx.to as Hex, spender: args[0], amount: args[1] };
   } catch {
     return null;
   }
 }
 
-/** The block of the step's last mined transaction, once this RPC has seen it too. */
 async function lastMinedBlock(
   client: PublicClient,
   step: SequenceStep,
@@ -39,11 +45,33 @@ async function lastMinedBlock(
   return receipt.blockNumber;
 }
 
-/**
- * What a step still has to sign, out of everything its plugin built for it: an
- * approval the chain already holds is left out, so a step that is resumed never
- * asks for it twice. Plugins put approvals before the step's one action.
- */
+/** Reads at `minedBlock`, because a node that lags behind it then fails instead of giving the old allowance. */
+async function readAllowance(
+  client: PublicClient,
+  walletAddress: string,
+  { token, spender }: Approval,
+  minedBlock: Promise<bigint | undefined>,
+): Promise<bigint | null> {
+  try {
+    return await client.readContract({
+      address: token,
+      abi: erc20Abi,
+      functionName: 'allowance',
+      args: [walletAddress as Hex, spender],
+      blockNumber: await minedBlock,
+    });
+  } catch (err) {
+    console.warn('Could not read the allowance:', err);
+    return null;
+  }
+}
+
+/** USDT on Ethereum refuses to change one non-zero allowance into another. */
+function mustResetFirst(chain: ChainId, { token }: Approval, allowance: bigint | null): boolean {
+  const usdt = SUPPORTED_TOKENS.USDT.addresses.ethereum;
+  return !!allowance && chain === 'ethereum' && token.toLowerCase() === usdt?.toLowerCase();
+}
+
 export async function remainingTransactions(
   step: SequenceStep,
   built: UnsignedTx[],
@@ -51,10 +79,13 @@ export async function remainingTransactions(
 ): Promise<UnsignedTx[]> {
   if (step.chain === 'solana' || !built.some(readApproval)) return built;
   const client = getPublicClient(step.chain);
-  const confirmed = confirmedTransactions(step).map((tx) => tx.unsignedTx);
+  const minedBlock = lastMinedBlock(client, step);
+  const alreadyMined = (tx: UnsignedTx) =>
+    confirmedTransactions(step).some(
+      ({ unsignedTx }) => unsignedTx.to === tx.to && unsignedTx.data === tx.data,
+    );
 
   const remaining: UnsignedTx[] = [];
-  let minedBlock: Promise<bigint | undefined> | undefined;
   for (const tx of built) {
     const approval = readApproval(tx);
     if (!approval) {
@@ -62,31 +93,10 @@ export async function remainingTransactions(
       continue;
     }
 
-    let allowance: bigint;
-    try {
-      minedBlock ??= lastMinedBlock(client, step);
-      allowance = await client.readContract({
-        address: tx.to as Hex,
-        abi: erc20Abi,
-        functionName: 'allowance',
-        args: [walletAddress as Hex, approval.spender],
-        // A node behind that block fails here rather than answer with the old allowance.
-        blockNumber: await minedBlock,
-      });
-    } catch (err) {
-      console.warn('Could not read the allowance:', err);
-      // Unknown, so ask, unless this step has already had it mined.
-      if (!confirmed.some((c) => c.to === tx.to && c.data === tx.data)) remaining.push(tx);
-      continue;
-    }
-
-    if (allowance >= approval.amount) continue;
-    // USDT on Ethereum refuses to change one non-zero allowance into another.
-    const mustReset =
-      allowance > 0n &&
-      step.chain === 'ethereum' &&
-      tx.to.toLowerCase() === SUPPORTED_TOKENS.USDT.addresses.ethereum?.toLowerCase();
-    if (mustReset) {
+    const allowance = await readAllowance(client, walletAddress, approval, minedBlock);
+    const isGiven = allowance === null ? alreadyMined(tx) : allowance >= approval.amount;
+    if (isGiven) continue;
+    if (mustResetFirst(step.chain, approval, allowance)) {
       remaining.push({
         ...tx,
         data: encodeFunctionData({

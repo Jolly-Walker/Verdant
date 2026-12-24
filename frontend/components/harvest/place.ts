@@ -1,14 +1,8 @@
-import { CHAIN_DISPLAY_MAP } from '@/lib/plugins/chains/metadata';
+import { chainName } from '@/components/chainName';
 import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
-import { ALL_CHAINS, type ChainId } from '@/types/shared';
 
-/** The history and settings tables keep `chain` as unconstrained text. */
-export function isChainId(chain: string): chain is ChainId {
-  return ALL_CHAINS.some((c) => c === chain);
-}
+const payerName = (source: string): string =>
+  source === 'merkl' ? 'Merkl' : getProtocolDisplayName(source);
 
-/** "Euler on Base". */
-export function place(protocol: string, chain: string): string {
-  const on = isChainId(chain) ? CHAIN_DISPLAY_MAP[chain].displayName : chain;
-  return `${getProtocolDisplayName(protocol)} on ${on}`;
-}
+export const place = (source: string, chain: string): string =>
+  `${payerName(source)} on ${chainName(chain)}`;

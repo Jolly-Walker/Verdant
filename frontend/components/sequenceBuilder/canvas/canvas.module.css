@@ -1,24 +1,7 @@
-/* React Flow theme hooks for the sequence canvas. Every colour resolves
-   through Tailwind's theme() so the canvas stays on the palette;
-   the `-default` custom properties are @xyflow/react v12's documented
-   override points.
-
-   The class is doubled deliberately: these variables land on the very element
-   that also carries React Flow's own `.react-flow`, which sets the same
-   properties at specificity (0,1,0). Next.js emits the package stylesheet and
-   this module as separate chunks, so a plain `.flow` would be a pure
-   stylesheet-order coin flip. The ground is painted by `SequenceCanvas` itself,
-   from Tailwind, so it is there before either chunk is. */
-.flow.flow {
-  --xy-background-color-default: transparent;
-}
-
-/* A still of the app's own moss. It never moves, and the trail runs over it. */
 .growth {
   background: url("./growth.webp") right bottom / contain no-repeat;
 }
 
-/* A new leg of trail is walked from the step before it. */
 .extendAcross {
   animation: extend-across 0.5s cubic-bezier(0.3, 0.7, 0.3, 1) both;
 }
@@ -60,7 +43,6 @@
     transform: translateY(-6px);
   }
 }
-/* The app-wide guard shortens animations but not their delays. */
 @media (prefers-reduced-motion: reduce) {
   .extendAcross,
   .extendDown,

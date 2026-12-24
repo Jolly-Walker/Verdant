@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { FieldError } from '@/components/ui/FieldError';
 import { Spinner } from '@/components/ui/Spinner';
 import { WarningBanner } from '@/components/ui/WarningBanner';
@@ -10,10 +10,6 @@ import { place } from './place';
 
 export function AutoCompound({ address }: { address: string }) {
   const { settings, isLoading, error, setEnabled } = useAutoCompoundSettings(address);
-  // The load starts in an effect, so the first render is loading too even though
-  // `isLoading` does not say so yet.
-  const [asked, setAsked] = useState(false);
-  useEffect(() => setAsked(true), []);
 
   return (
     <section aria-labelledby="auto-compound">
@@ -33,7 +29,7 @@ export function AutoCompound({ address }: { address: string }) {
             />
           ))}
         </ul>
-      ) : isLoading || !asked ? (
+      ) : isLoading ? (
         <div role="status" className="mt-3 flex items-center gap-3 px-3 text-[15px] font-medium">
           <Spinner size="sm" />
           Loading your settings
@@ -53,7 +49,6 @@ export function AutoCompound({ address }: { address: string }) {
 
 interface AutoCompoundSwitchProps {
   setting: AutoCompoundSetting;
-  /** Rejects when the change was not saved. */
   onToggle: (enabled: boolean) => Promise<void>;
 }
 

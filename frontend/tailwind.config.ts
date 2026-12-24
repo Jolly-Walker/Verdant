@@ -1,45 +1,33 @@
 import type { Config } from 'tailwindcss';
 
-/**
- * Understory, by role. The only place a colour is written down: classes come
- * from here, CSS reads it through theme(), and code that needs a raw value
- * (WebGL, the wallet widgets, theme-color) imports `palette`.
- *
- * Contrast is measured against the floor it may sit on. Where a pairing is
- * missing from a comment, it fails 4.5:1.
- */
 export const palette = {
   floor: {
-    fern: '#17452f', // open ground: the page
-    wet: '#092619', // a hollow: panels, dialogs, whatever is chosen
-    bank: '#04130b', // the dark under the edge: fields, troughs, tooltips, the dim behind a dialog
-    step: '#2a6345', // a raised stone: secondary buttons, chips, hover at /50
-    lift: '#377553', // step, hovered
+    fern: '#17452f',
+    wet: '#092619',
+    bank: '#04130b',
+    step: '#2a6345',
+    lift: '#377553',
   },
   lichen: {
-    DEFAULT: '#f6faef', // text on any floor
-    soft: '#d0e0ca', // secondary text on any floor
+    DEFAULT: '#f6faef',
+    soft: '#d0e0ca',
   },
-  // Something you can do.
   foxglove: {
-    DEFAULT: '#f0a3c6', // the filled action
-    pale: '#f7bcd6', // the same as text on fern, wet or bank, and the filled action hovered
-    ink: '#3a0c25', // text on either
+    DEFAULT: '#f0a3c6',
+    pale: '#f7bcd6',
+    ink: '#3a0c25',
   },
-  // Debt, cost or risk.
   primrose: {
-    DEFAULT: '#f6df7c', // text on any floor, or a fill
-    ink: '#33290a', // text on the fill
+    DEFAULT: '#f6df7c',
+    ink: '#33290a',
   },
-  // Something failed. Always with AlertIcon and words, never colour alone.
   rowan: {
-    DEFAULT: '#9c3224', // the fill, under lichen text
-    pale: '#ffb8a3', // text and outlines on fern, wet or bank
+    DEFAULT: '#9c3224',
+    pale: '#ffb8a3',
   },
-  // The plant itself. Never an amount, and never "good".
   moss: {
-    DEFAULT: '#6d9f3f', // the wallet dialog's connected dot
-    shade: '#33683a', // moss where none can be drawn
+    DEFAULT: '#6d9f3f',
+    shade: '#33683a',
   },
 } as const;
 
@@ -53,9 +41,7 @@ const config: Config = {
         display: ['var(--font-display)', 'sans-serif'],
       },
       boxShadow: {
-        // The bank stands over a hollow and the light comes from the upper left.
         hollow: `inset 7px 10px 16px -6px ${palette.floor.bank}`,
-        // Menus, tooltips and anything else that floats above the floor.
         over: `0 14px 40px -8px ${palette.floor.bank}`,
       },
     },

@@ -10,11 +10,9 @@ interface MoveOutlookProps {
   /** Negative when the funds earn less after the move. Null when the current rate is unknown. */
   dailyGainUsd: number | null;
   costUsd: number;
-  /** For a narrow column: the break-even time gets a line to itself. */
   stacked?: boolean;
 }
 
-/** When a move has earned its cost back, and how far ahead it is after that. */
 export function MoveOutlook({ dailyGainUsd, costUsd, stacked = false }: MoveOutlookProps) {
   if (dailyGainUsd === null) {
     return (
@@ -24,7 +22,6 @@ export function MoveOutlook({ dailyGainUsd, costUsd, stacked = false }: MoveOutl
     );
   }
   const days = breakEvenDays(dailyGainUsd, costUsd);
-  // Seven-figure positions have to fit a narrow column on one row.
   const figure = `whitespace-nowrap font-display text-lg font-extrabold ${stacked ? '' : 'xl:text-xl'}`;
   return (
     <div>

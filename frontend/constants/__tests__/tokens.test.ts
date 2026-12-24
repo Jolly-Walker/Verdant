@@ -3,11 +3,6 @@ import { isAddress } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { SUPPORTED_TOKENS } from '../tokens';
 
-// A wrong-but-well-formed address sends user funds into the void, and a
-// truncated one throws at PublicKey construction — both shipped before
-// (USDC/WETH/WBTC Solana mints). Structural checks catch truncation; the
-// pinned mints below catch lookalike regressions.
-
 describe('SUPPORTED_TOKENS address integrity', () => {
   const entries = Object.entries(SUPPORTED_TOKENS);
 
@@ -27,7 +22,6 @@ describe('SUPPORTED_TOKENS address integrity', () => {
     }
   });
 
-  // Canonical mints verified against Solscan/Circle/Wormhole (2026-07).
   it('pins the canonical Solana mints', () => {
     expect(SUPPORTED_TOKENS.USDC.addresses.solana).toBe(
       'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',

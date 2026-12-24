@@ -45,9 +45,7 @@ const build = (fields: Partial<TxBuildParams> = {}) =>
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(getPublicClient).mockReturnValue({ multicall } as unknown as ReturnType<
-    typeof getPublicClient
-  >);
+  vi.mocked(getPublicClient, { partial: true }).mockReturnValue({ multicall });
   vi.mocked(checkVault).mockResolvedValue(healthy);
 });
 

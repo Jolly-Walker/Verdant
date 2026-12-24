@@ -1,177 +1,145 @@
 import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
 import { formatAtomicToken } from '@/lib/utils/formatting';
-import type { DeleverageAaveParams, SequencePlan } from '@/types/sequencer';
+import type { DeleverageAaveParams, SequencePlan, SequenceStep } from '@/types/sequencer';
+import { draftPlan, protocolStep } from './steps';
 
-// The health-factor floor every intermediate cycle must stay above; also the
-// default target for computeOptimalCycles and the number quoted in the UI.
 export const SAFE_TARGET_HF = 1.05;
+const FLOAT_TOLERANCE = 0.001;
+const FRACTION_SCALE = 1_000_000;
+const MOST_CYCLES_TRIED = 20;
 
-export function computeOptimalCycles(
-  totalDebtUsd: number,
-  totalCollateralUsd: number,
-  lt: number,
-  targetHF: number = SAFE_TARGET_HF,
-  maxCycles: number = 20,
-): number {
-  for (let i = 1; i <= maxCycles; i++) {
-    const repayPerCycle = totalDebtUsd / i;
-    let debt = totalDebtUsd;
-    let collateral = totalCollateralUsd;
-    let feasible = true;
+type Loan = Omit<DeleverageAaveParams, 'cycles' | 'walletAddress'>;
 
-    for (let c = 0; c < i; c++) {
-      debt = Math.max(0, debt - repayPerCycle);
-      const maxWithdraw =
-        debt === 0 ? collateral : Math.max(0, collateral - (debt * targetHF) / lt);
-      collateral = Math.max(0, collateral - maxWithdraw);
-      if (debt > 0 && (collateral * lt) / debt < targetHF - 0.0001) {
-        feasible = false;
-        break;
-      }
-    }
+interface Cycle {
+  repay: bigint;
+  withdraw: bigint;
+  healthFactorRepaid: number;
+  healthFactorWithdrawn: number;
+}
 
-    if (feasible) return i;
+function splitIntoCycles(loan: Loan, requested: number): Cycle[] {
+  const { totalDebtUsd, totalCollateralUsd } = loan;
+  const liquidationThreshold = (loan.initialHealthFactor * totalDebtUsd) / totalCollateralUsd;
+  const totalDebt = BigInt(loan.totalDebt);
+  const totalCollateral = BigInt(loan.totalCollateral);
+  const cycles = cyclesThatEachRepay(totalDebt, requested);
+  const evenRepay = totalDebt / BigInt(cycles);
+
+  let collateralUsd = totalCollateralUsd;
+  let withdrawn = 0n;
+
+  return Array.from({ length: cycles }, (_, i) => {
+    const cyclesLeft = cycles - 1 - i;
+    const isLastCycle = cyclesLeft === 0;
+    const debtLeftUsd = (totalDebtUsd * cyclesLeft) / cycles;
+    const healthFactorWith = (securedByUsd: number) =>
+      isLastCycle ? Infinity : (securedByUsd * liquidationThreshold) / debtLeftUsd;
+
+    const repay = isLastCycle ? totalDebt - evenRepay * BigInt(i) : evenRepay;
+    const healthFactorRepaid = healthFactorWith(collateralUsd);
+
+    const lockedUsd = isLastCycle ? 0 : (debtLeftUsd * SAFE_TARGET_HF) / liquidationThreshold;
+    const withdrawUsd = Math.max(0, collateralUsd - lockedUsd);
+    const withdraw = isLastCycle
+      ? totalCollateral - withdrawn
+      : fractionOf(totalCollateral, withdrawUsd / totalCollateralUsd);
+    collateralUsd -= withdrawUsd;
+    withdrawn += withdraw;
+
+    return {
+      repay,
+      withdraw,
+      healthFactorRepaid,
+      healthFactorWithdrawn: healthFactorWith(collateralUsd),
+    };
+  });
+}
+
+const isUnsafe = ({ healthFactorWithdrawn }: Cycle) =>
+  healthFactorWithdrawn < SAFE_TARGET_HF - FLOAT_TOLERANCE;
+
+/**
+ * The fewest cycles that `held` base units of the borrowed token can pay for, or `undefined` if
+ * no number can. A withdrawal pays for the next repayment only when it is in the same token.
+ */
+export function fewestFundedCycles(loan: Loan, held: bigint): number | undefined {
+  if (held >= BigInt(loan.totalDebt)) return 1;
+  if (loan.borrowAsset !== loan.collateralAsset) return undefined;
+
+  for (let count = 2; count <= MOST_CYCLES_TRIED; count++) {
+    const cycles = splitIntoCycles(loan, count);
+    if (cycles.some(isUnsafe)) return undefined;
+    if (canFund(cycles, held)) return cycles.length;
   }
-  return maxCycles;
+  return undefined;
+}
+
+function canFund(cycles: Cycle[], held: bigint): boolean {
+  let funds = held;
+  return cycles.every(({ repay, withdraw }) => {
+    const isFunded = funds >= repay;
+    funds += withdraw - repay;
+    return isFunded;
+  });
 }
 
 export function buildDeleverageAavePlan(params: DeleverageAaveParams): SequencePlan {
-  const plan: SequencePlan = {
-    id: crypto.randomUUID(),
-    walletAddress: params.walletAddress,
-    createdAt: new Date(),
-    status: 'draft',
-    totalCostUsd: 0,
-    positionSizeUsd: params.totalDebtUsd,
-    description: `De-leverage ${params.collateralAsset}/${params.borrowAsset} loop on ${getProtocolDisplayName(params.protocol)}`,
-    steps: [],
-  };
-
-  const totalDebtUsd = params.totalDebtUsd;
-  const totalCollateralUsd = params.totalCollateralUsd;
-
+  const { totalDebtUsd, totalCollateralUsd, borrowAsset, collateralAsset } = params;
   if (totalDebtUsd === 0) throw new Error('Total debt must be greater than zero for de-leveraging');
-  if (totalCollateralUsd === 0)
+  if (totalCollateralUsd === 0) {
     throw new Error('Total collateral must be greater than zero for de-leveraging');
-
-  const lt = (params.initialHealthFactor * totalDebtUsd) / totalCollateralUsd;
-
-  // Integrate computeOptimalCycles as a floor
-  const optimalCycles = computeOptimalCycles(totalDebtUsd, totalCollateralUsd, lt);
-  let cycles = Math.max(params.cycles || optimalCycles, optimalCycles);
-
-  const totalDebtBI = BigInt(params.totalDebt);
-  const totalCollateralBI = BigInt(params.totalCollateral);
-
-  // More cycles than atomic debt units would emit zero-amount repay steps.
-  if (BigInt(cycles) > totalDebtBI) cycles = Math.max(1, Number(totalDebtBI));
-
-  let currentCollateralUsd = totalCollateralUsd;
-  let withdrawnBI = 0n;
-  let previousStepId: string | null = null;
-
-  const baseRepayBI = totalDebtBI / BigInt(cycles);
-
-  for (let i = 0; i < cycles; i++) {
-    const repayId = `repay-${i}`;
-    const withdrawId = `withdraw-${i}`;
-    const isLastCycle = i === cycles - 1;
-
-    // Closed form (not cumulative subtraction) so the final cycle's debt is
-    // exactly 0 — cumulative float drift left ~1e-14 residuals that turned
-    // the HF projection into a dust/dust ratio and spuriously tripped the
-    // safety guard on healthy positions.
-    const debtAfterRepayUsd = (totalDebtUsd * (cycles - 1 - i)) / cycles;
-
-    // Compute maximum safe withdraw USD:
-    let maxWithdrawUsd = 0;
-    if (debtAfterRepayUsd === 0) {
-      maxWithdrawUsd = currentCollateralUsd;
-    } else {
-      maxWithdrawUsd = Math.max(
-        0,
-        currentCollateralUsd - (debtAfterRepayUsd * SAFE_TARGET_HF) / lt,
-      );
-    }
-
-    // Convert to token units using BigInt for precision. The final cycle
-    // withdraws exactly what's left so rounding drift can't strand dust.
-    let withdrawAmountBI: bigint;
-    if (isLastCycle) {
-      withdrawAmountBI = totalCollateralBI - withdrawnBI;
-    } else {
-      const withdrawFraction = totalCollateralUsd > 0 ? maxWithdrawUsd / totalCollateralUsd : 0;
-      const PRECISION = 1_000_000n;
-      const withdrawFractionBI = BigInt(Math.round(withdrawFraction * Number(PRECISION)));
-      withdrawAmountBI = (totalCollateralBI * withdrawFractionBI) / PRECISION;
-    }
-    withdrawnBI += withdrawAmountBI;
-    const withdrawAmount = withdrawAmountBI.toString();
-
-    // Even split, with the integer-division remainder folded into the final
-    // repay so the scheduled repays sum to exactly the total debt.
-    const repayAmount = (
-      isLastCycle ? totalDebtBI - baseRepayBI * BigInt(cycles - 1) : baseRepayBI
-    ).toString();
-
-    // 1. Repay step (increases HF)
-    const repayProjectedHF =
-      debtAfterRepayUsd > 0 ? (currentCollateralUsd * lt) / debtAfterRepayUsd : Infinity;
-
-    plan.steps.push({
-      id: repayId,
-      label: `Cycle ${i + 1}: Repay ${formatAtomicToken(repayAmount, params.borrowAsset)} ${params.borrowAsset}`,
-      chain: params.chain,
-      pluginId: params.protocol,
-      dependsOn: previousStepId ? [previousStepId] : [],
-      status: 'pending',
-      projectedHealthFactor: repayProjectedHF,
-      buildParams: {
-        action: 'repay',
-        protocol: params.protocol,
-        chain: params.chain,
-        asset: params.borrowAsset,
-        amount: repayAmount,
-        userAddress: params.walletAddress,
-        extraParams: { isWei: true },
-      },
-    });
-
-    // 2. Health Factor Projection before Withdrawal
-    const projectedCollateralUsd = currentCollateralUsd - maxWithdrawUsd;
-    const projectedHF =
-      debtAfterRepayUsd > 0 ? (projectedCollateralUsd * lt) / debtAfterRepayUsd : Infinity;
-
-    // 0.001 tolerance below the floor to avoid float precision issues in check
-    if (projectedHF < SAFE_TARGET_HF - 0.001 && debtAfterRepayUsd > 0) {
-      throw new Error(
-        `Cycle ${i + 1} withdrawal would drop Health Factor to ${projectedHF.toFixed(2)}, which is below the safe limit of ${SAFE_TARGET_HF}. Aborting plan creation.`,
-      );
-    }
-
-    // 3. Withdraw step (decreases HF)
-    plan.steps.push({
-      id: withdrawId,
-      label: `Cycle ${i + 1}: Withdraw ${formatAtomicToken(withdrawAmount, params.collateralAsset)} ${params.collateralAsset}`,
-      chain: params.chain,
-      pluginId: params.protocol,
-      dependsOn: [repayId],
-      status: 'pending',
-      projectedHealthFactor: projectedHF,
-      buildParams: {
-        action: 'withdraw',
-        protocol: params.protocol,
-        chain: params.chain,
-        asset: params.collateralAsset,
-        amount: withdrawAmount,
-        userAddress: params.walletAddress,
-        extraParams: { isWei: true },
-      },
-    });
-
-    currentCollateralUsd = projectedCollateralUsd;
-    previousStepId = withdrawId;
   }
 
-  return plan;
+  const loan = {
+    protocol: params.protocol,
+    chain: params.chain,
+    walletAddress: params.walletAddress,
+  };
+
+  const steps = splitIntoCycles(params, params.cycles || 1).flatMap((cycle, i): SequenceStep[] => {
+    if (isUnsafe(cycle)) {
+      throw new Error(
+        `Cycle ${i + 1} withdrawal would drop Health Factor to ${cycle.healthFactorWithdrawn.toFixed(2)}, which is below the safe limit of ${SAFE_TARGET_HF}. Aborting plan creation.`,
+      );
+    }
+    const repay = cycle.repay.toString();
+    const withdraw = cycle.withdraw.toString();
+    return [
+      protocolStep({
+        ...loan,
+        id: `repay-${i}`,
+        label: `Cycle ${i + 1}: Repay ${formatAtomicToken(repay, borrowAsset)} ${borrowAsset}`,
+        after: i === 0 ? undefined : `withdraw-${i - 1}`,
+        action: 'repay',
+        asset: borrowAsset,
+        baseUnits: repay,
+        projectedHealthFactor: cycle.healthFactorRepaid,
+      }),
+      protocolStep({
+        ...loan,
+        id: `withdraw-${i}`,
+        label: `Cycle ${i + 1}: Withdraw ${formatAtomicToken(withdraw, collateralAsset)} ${collateralAsset}`,
+        after: `repay-${i}`,
+        action: 'withdraw',
+        asset: collateralAsset,
+        baseUnits: withdraw,
+        projectedHealthFactor: cycle.healthFactorWithdrawn,
+      }),
+    ];
+  });
+
+  return draftPlan({
+    walletAddress: params.walletAddress,
+    positionSizeUsd: totalDebtUsd,
+    description: `De-leverage ${collateralAsset}/${borrowAsset} loop on ${getProtocolDisplayName(params.protocol)}`,
+    steps,
+  });
 }
+
+function cyclesThatEachRepay(totalDebt: bigint, requested: number): number {
+  const cycles = Math.max(1, requested);
+  return BigInt(cycles) > totalDebt ? Math.max(1, Number(totalDebt)) : cycles;
+}
+
+const fractionOf = (amount: bigint, fraction: number) =>
+  (amount * BigInt(Math.round(fraction * FRACTION_SCALE))) / BigInt(FRACTION_SCALE);

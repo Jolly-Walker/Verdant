@@ -5,9 +5,9 @@ import { fetchSolanaTokenBalances } from '@/lib/data/solana';
 import { fetchZerionPositions } from '@/lib/data/zerion';
 import { CHAIN_DISPLAY_MAP } from '@/lib/plugins/chains/metadata';
 import { PROTOCOL_REGISTRY } from '@/lib/plugins/protocols';
-import { enforceRateLimit } from '@/lib/server/rateLimit';
+import { enforceRateLimit, RATE_LIMITS } from '@/lib/server/rateLimit';
 import { isValidAddress } from '@/lib/utils/chains';
-import { parse } from '@/lib/validation/http';
+import { jsonError, parse } from '@/lib/validation/http';
 import { evmAddressSchema } from '@/lib/validation/primitives';
 import type { RawPosition } from '@/types/shared';
 
@@ -20,8 +20,7 @@ const PositionsQuerySchema = z.object({
 });
 
 export async function GET(req: NextRequest) {
-  // SPECS §19: 60 req/min per IP for position fetches.
-  const limited = await enforceRateLimit(req, { bucket: 'positions', limit: 60 });
+  const limited = await enforceRateLimit(req, RATE_LIMITS.positions);
   if (limited) return limited;
 
   const { searchParams } = new URL(req.url);
@@ -35,7 +34,6 @@ export async function GET(req: NextRequest) {
   const { address, solana } = parsed.data;
 
   try {
-    // Said to the user, because a venue that was not read looks like an empty one.
     const unread: string[] = [];
     const protocolPositionsPromises: Promise<RawPosition[]>[] = [];
     if (address) {
@@ -80,9 +78,6 @@ export async function GET(req: NextRequest) {
     );
   } catch (err) {
     console.error('[positions] fetch failed:', err);
-    return NextResponse.json(
-      { error: 'Could not load positions. Please try again.' },
-      { status: 502 },
-    );
+    return jsonError('Could not load positions. Please try again.', 502);
   }
 }

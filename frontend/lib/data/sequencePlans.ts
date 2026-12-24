@@ -7,15 +7,11 @@ import type { SequencePlan, SequenceStep, TemplateId } from '@/types/sequencer';
 
 type SequencePlanRow = typeof sequencePlans.$inferSelect;
 
-/**
- * A step saved before steps kept all of their transactions has nothing left to
- * sign from, so it is simulated again, which builds them.
- */
+/** Plans saved by an older version have `ready` steps without transactions to sign. */
 function withoutLostTransactions(step: SequenceStep): SequenceStep {
   return step.status === 'ready' && !step.transactions ? { ...step, status: 'pending' } : step;
 }
 
-/** Maps a persisted row back into the domain `SequencePlan` shape. */
 function rowToPlan(row: SequencePlanRow): SequencePlan {
   return {
     id: row.id,
@@ -89,31 +85,6 @@ export async function updateSequencePlanStep(
     return true;
   } catch (error) {
     console.error('Error updating sequence plan step:', error);
-    return false;
-  }
-}
-
-export async function markPlanComplete(id: string): Promise<boolean> {
-  try {
-    await getDb()
-      .update(sequencePlans)
-      .set({ status: 'complete', completedAt: new Date() })
-      .where(eq(sequencePlans.id, id));
-
-    return true;
-  } catch (error) {
-    console.error('Error marking plan complete:', error);
-    return false;
-  }
-}
-
-export async function markPlanFailed(id: string): Promise<boolean> {
-  try {
-    await getDb().update(sequencePlans).set({ status: 'failed' }).where(eq(sequencePlans.id, id));
-
-    return true;
-  } catch (error) {
-    console.error('Error marking plan failed:', error);
     return false;
   }
 }

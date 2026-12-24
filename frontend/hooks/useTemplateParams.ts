@@ -4,24 +4,26 @@ import { useCallback, useMemo, useState } from 'react';
 import { useDestinations } from '@/hooks/useDestinations';
 import { usePositions } from '@/hooks/usePositions';
 import { isDemoMode } from '@/lib/demo/wallet';
+import type { DepositDestination } from '@/lib/sequenceBuilder/types';
 import { readHeldLoan } from '@/lib/sequencer/loanSafety';
-import { computeOptimalCycles } from '@/lib/sequencer/templates/deleverageAave';
 import { toTokenBaseUnits } from '@/lib/utils/units';
 import {
   pickVault,
   type TemplateParamValues,
   type VaultChoices,
 } from '@/lib/validation/templateParams';
+import type { Position } from '@/types/position';
 import type { TemplateId, TemplateParams } from '@/types/sequencer';
 import type { ChainId, ProtocolId } from '@/types/shared';
 
-/** Typed single-field setter handed to `TemplateParamsForm`. */
 export type SetTemplateParam = <K extends keyof TemplateParamValues>(
   key: K,
   value: TemplateParamValues[K],
 ) => void;
 
-const DEFAULT_CYCLES = 2;
+type TemplateLink = Partial<Record<string, string>>;
+
+type VaultChoice = NonNullable<VaultChoices['to']>[number];
 
 const DEFAULTS: TemplateParamValues = {
   asset: 'USDC',
@@ -29,7 +31,7 @@ const DEFAULTS: TemplateParamValues = {
   collateralAsset: 'WETH',
   amount: '100',
   collateralAmount: '1',
-  cycles: DEFAULT_CYCLES,
+  cycles: 2,
   fromChain: 'ethereum',
   toChain: 'arbitrum',
   fromProtocol: 'aave',
@@ -39,25 +41,49 @@ const DEFAULTS: TemplateParamValues = {
   toVault: '',
 };
 
-/**
- * Owns the template-parameter form state shared by the sequence modal
- * (`components/sequence/SequenceModal.tsx`) and the standalone sequence page
- * (`app/sequence/page.tsx`). The two call sites differ only in where the
- * initial values come from — modal props vs. `useSearchParams()` — so both
- * hand `hydrate` a plain string record and render `TemplateParamsForm`.
- *
- * `buildParams` is the single source of truth for the state -> `TemplateParams`
- * mapping that `/api/sequencer/plan` turns into real transactions; keep any
- * change to it in step with the matching template builder in `lib/sequencer/templates/`.
- */
+function heldVaults(positions: Position[], asset: string, chain: ChainId): VaultChoice[] {
+  return positions.flatMap((p) => {
+    const { vaultAddress, vaultName } = p.metadata;
+    const isMatch =
+      p.protocol === 'morpho' &&
+      p.positionType === 'supply' &&
+      p.chain === chain &&
+      p.asset === asset;
+    return isMatch && typeof vaultAddress === 'string'
+      ? [{ address: vaultAddress, name: String(vaultName ?? vaultAddress) }]
+      : [];
+  });
+}
+
+function morphoVaults(destinations: DepositDestination[]): VaultChoice[] {
+  return destinations.flatMap((d) =>
+    d.protocol === 'morpho' && d.vaultAddress
+      ? [{ address: d.vaultAddress, name: d.displayName.replace(/^Morpho — /, '') }]
+      : [],
+  );
+}
+
+function valuesFromLink(link: TemplateLink): TemplateParamValues {
+  const chain = link.chain as ChainId | undefined;
+  return {
+    ...DEFAULTS,
+    asset: link.asset || DEFAULTS.asset,
+    amount: link.amount || DEFAULTS.amount,
+    ptAddress: link.ptAddress || DEFAULTS.ptAddress,
+    fromChain: chain || DEFAULTS.fromChain,
+    toChain: chain || DEFAULTS.toChain,
+    fromProtocol: (link.protocol as ProtocolId | undefined) || DEFAULTS.fromProtocol,
+    borrowAsset: link.borrowAsset || DEFAULTS.borrowAsset,
+    collateralAsset: link.collateralAsset || DEFAULTS.collateralAsset,
+    collateralAmount: link.collateralAmount || DEFAULTS.collateralAmount,
+    cycles: parseInt(link.cycles ?? '', 10) || DEFAULTS.cycles,
+  };
+}
+
 export function useTemplateParams() {
   const [values, setValues] = useState<TemplateParamValues>(DEFAULTS);
   const { positions, isLoading } = usePositions();
 
-  /**
-   * The held loan the form names: the source of every health factor it shows or
-   * submits. `null` while the positions load.
-   */
   const loan = useMemo(
     () =>
       isLoading
@@ -86,94 +112,21 @@ export function useTemplateParams() {
     error: vaultError,
   } = useDestinations(needsVaultList ? asset : '', toChain);
 
-  /** The Morpho vaults to choose from. The demo names no vaults, so it has none. */
   const vaults = useMemo<VaultChoices | undefined>(() => {
     if (isDemoMode()) return undefined;
-    // Until the new list arrives, the last one may be for another token or chain.
-    const isStale = destinations.some((d) => d.token !== asset || d.chain !== toChain);
     return {
-      from: isLoading
-        ? null
-        : positions.flatMap((p) =>
-            p.protocol === 'morpho' &&
-            p.positionType === 'supply' &&
-            p.chain === fromChain &&
-            p.asset === asset &&
-            typeof p.metadata.vaultAddress === 'string'
-              ? [
-                  {
-                    address: p.metadata.vaultAddress,
-                    name: String(p.metadata.vaultName ?? p.metadata.vaultAddress),
-                  },
-                ]
-              : [],
-          ),
-      to:
-        isLoadingVaults || isStale
-          ? null
-          : destinations.flatMap((d) =>
-              d.protocol === 'morpho' && d.vaultAddress
-                ? [{ address: d.vaultAddress, name: d.displayName.replace(/^Morpho — /, '') }]
-                : [],
-            ),
-      toFailed: !!vaultError,
+      from: isLoading ? null : heldVaults(positions, asset, fromChain),
+      to: isLoadingVaults ? null : morphoVaults(destinations),
+      toFailed: vaultError !== null,
     };
-  }, [isLoading, positions, asset, fromChain, toChain, destinations, isLoadingVaults, vaultError]);
+  }, [isLoading, positions, asset, fromChain, destinations, isLoadingVaults, vaultError]);
 
   const setValue = useCallback<SetTemplateParam>((key, value) => {
     setValues((prev) => ({ ...prev, [key]: value }));
   }, []);
 
-  /**
-   * Reset to defaults, then apply whatever the caller supplies. Unknown keys are
-   * ignored, and a blank/absent value always falls back to the default.
-   */
-  const hydrate = useCallback(
-    (raw: Partial<Record<string, string>>, template?: TemplateId | null) => {
-      const next: TemplateParamValues = { ...DEFAULTS };
+  const hydrate = useCallback((link: TemplateLink) => setValues(valuesFromLink(link)), []);
 
-      if (raw.asset) next.asset = raw.asset;
-      if (raw.amount) next.amount = raw.amount;
-      if (raw.ptAddress) next.ptAddress = raw.ptAddress;
-      if (raw.chain) {
-        next.fromChain = raw.chain as ChainId;
-        next.toChain = raw.chain as ChainId; // default to same chain unless overridden
-      }
-      if (raw.protocol) next.fromProtocol = raw.protocol as ProtocolId;
-      if (raw.borrowAsset) next.borrowAsset = raw.borrowAsset;
-      if (raw.collateralAsset) next.collateralAsset = raw.collateralAsset;
-      if (raw.collateralAmount) next.collateralAmount = raw.collateralAmount;
-
-      const resolvedTemplate = template ?? undefined;
-
-      if (raw.cycles) {
-        next.cycles = parseInt(raw.cycles, 10) || DEFAULT_CYCLES;
-      } else if (resolvedTemplate === 'deleverageAave' || resolvedTemplate === undefined) {
-        // Deliberately permissive (this is the old SequenceModal behaviour, kept
-        // over the stricter `=== 'deleverageAave'` check the page used): when no
-        // template is pre-selected the user may still pick deleverageAave in the
-        // selector, and by then the position's debt/collateral figures are gone.
-        // Deriving cycles up front costs nothing for the other templates, which
-        // never read the field.
-        if (raw.totalDebtUsd && raw.totalCollateralUsd) {
-          const debtUsd = parseFloat(raw.totalDebtUsd);
-          const collUsd = parseFloat(raw.totalCollateralUsd);
-          if (debtUsd > 0 && collUsd > 0) {
-            const lt = (parseFloat(raw.healthFactor ?? '') * debtUsd) / collUsd;
-            next.cycles = computeOptimalCycles(debtUsd, collUsd, lt);
-          }
-        }
-      }
-
-      setValues(next);
-    },
-    [],
-  );
-
-  /**
-   * Map the current form state onto the `TemplateParams` shape for `templateId`.
-   * The form holds token units, as typed; the params carry base units.
-   */
   const buildParams = useCallback(
     (templateId: TemplateId): TemplateParams => {
       const {
@@ -237,7 +190,6 @@ export function useTemplateParams() {
           collateralAsset,
           totalDebt: toTokenBaseUnits(amount, borrowAsset),
           totalCollateral: toTokenBaseUnits(collateralAmount, collateralAsset),
-          // Validation blocks submit while this is unknown.
           initialHealthFactor:
             loan?.sliceHealthFactor(Number(amount), Number(collateralAmount)) ?? 0,
           cycles,
@@ -247,7 +199,6 @@ export function useTemplateParams() {
       }
 
       if (templateId === 'exitPendle') {
-        // A Pendle position links here with the PT itself; the select offers underlyings.
         const isPt = asset.startsWith('PT-');
         const underlyingAsset = isPt ? asset.slice('PT-'.length) : asset;
         const ptAsset = isPt ? asset : asset === 'ETH' ? 'PT-eETH' : 'PT-USDC';

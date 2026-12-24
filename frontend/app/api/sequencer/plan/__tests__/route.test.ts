@@ -9,59 +9,44 @@ vi.mock('@/lib/data/sequencePlans', () => ({
   createSequencePlan: vi.fn(),
 }));
 
-vi.mock('@/lib/sequencer/engine', () => ({
-  serializeSequencePlan: vi.fn((plan) => ({
-    ...plan,
-    createdAt: plan.createdAt?.toISOString ? plan.createdAt.toISOString() : plan.createdAt,
-  })),
-}));
+const WALLET = '0x8ab71ad4037a06002fdcfbef051f2fa9799df240';
 
-vi.mock('@/lib/sequencer/templates/bridgeAndDeposit', () => ({
-  buildBridgeAndDepositPlan: vi.fn(),
-}));
-
-vi.mock('@/lib/sequencer/templates/repayAndWithdraw', () => ({
-  buildRepayAndWithdrawPlan: vi.fn(),
-}));
-
-vi.mock('@/lib/sequencer/templates/crossChainRebalance', () => ({
-  buildCrossChainRebalancePlan: vi.fn(),
-}));
-
-vi.mock('@/lib/sequencer/templates/deleverageAave', () => ({
-  buildDeleverageAavePlan: vi.fn(),
-}));
-
-vi.mock('@/lib/sequencer/templates/exitPendle', () => ({
-  buildExitPendlePlan: vi.fn(),
-}));
-
-vi.mock('@/lib/data/prices', () => ({
-  fetchTokenPrices: vi.fn().mockResolvedValue({
-    'coingecko:ethereum': 3000,
-    'coingecko:usd-coin': 1,
-  }),
-}));
+const depositStep = (id: string, dependsOn: string[] = []) => ({
+  id,
+  label: 'Deposit',
+  chain: 'ethereum',
+  pluginId: 'aave',
+  dependsOn,
+  status: 'pending',
+  buildParams: {
+    action: 'supply',
+    protocol: 'aave',
+    chain: 'ethereum',
+    asset: 'USDC',
+    amount: '1',
+    userAddress: WALLET,
+  },
+});
 
 describe('Plan API Route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  const createMockRequest = (body: unknown) => {
-    return {
-      json: async () => body,
-    } as Request;
-  };
+  const createMockRequest = (body: unknown) =>
+    new Request('http://localhost/api/sequencer/plan', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
 
   it('should save a custom plan successfully', async () => {
     const { createSequencePlan } = await import('@/lib/data/sequencePlans');
 
-    const mockPlan: Partial<SequencePlan> = {
+    const mockPlan = {
       id: 'mock-uuid',
-      walletAddress: '0x8ab71ad4037a06002fdcfbef051f2fa9799df240',
-      description: 'Custom sequence: withdraw',
-      steps: [],
+      walletAddress: WALLET,
+      description: 'Custom sequence: deposit twice',
+      steps: [depositStep('first'), depositStep('second', ['first'])],
       totalCostUsd: 0,
       status: 'draft',
       templateId: 'custom',
@@ -103,6 +88,32 @@ describe('Plan API Route', () => {
   });
 
   it.each([
+    [
+      'steps that wait for each other',
+      [depositStep('first', ['second']), depositStep('second', ['first'])],
+      'Circular dependency detected in steps',
+    ],
+    [
+      'a step that waits for a missing step',
+      [depositStep('first'), depositStep('second', ['ghost'])],
+      'Step second depends on non-existent step: ghost',
+    ],
+    ['no steps', [], 'Plan must have at least 1 step'],
+  ])('refuses a plan with %s', async (_, steps, error) => {
+    const { createSequencePlan } = await import('@/lib/data/sequencePlans');
+    const res = await POST(
+      createMockRequest({
+        templateId: 'custom',
+        walletAddress: WALLET,
+        customPlan: { description: 'Deposit', steps },
+      }),
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error });
+    expect(createSequencePlan).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ['a Morpho deposit without a vault', 'morpho', {}, 'vault'],
     ['Euler, which is withheld', 'euler', {}, 'Euler'],
     [
@@ -129,7 +140,15 @@ describe('Plan API Route', () => {
               pluginId,
               dependsOn: [],
               status: 'pending',
-              buildParams: { action: 'supply', chain: 'ethereum', asset, amount: '1', extraParams },
+              buildParams: {
+                action: 'supply',
+                protocol: pluginId,
+                chain: 'ethereum',
+                asset,
+                amount: '1',
+                userAddress: '0x8ab71ad4037a06002fdcfbef051f2fa9799df240',
+                extraParams,
+              },
             },
           ],
         },

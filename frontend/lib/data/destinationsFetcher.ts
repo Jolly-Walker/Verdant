@@ -1,286 +1,83 @@
 import 'server-only';
-import { SUPPORTED_TOKENS } from '@/constants/tokens';
 import { LISTED_VAULTS } from '@/constants/vaults';
 import { CHAIN_REGISTRY } from '@/lib/plugins/chains';
 import { PROTOCOL_REGISTRY } from '@/lib/plugins/protocols';
+import type { ChainPlugin } from '@/lib/plugins/types/chain-plugin';
+import type { DepositTarget, ProtocolPlugin } from '@/lib/plugins/types/protocol-plugin';
 import type { DepositDestination } from '@/lib/sequenceBuilder/types';
 import { checkVault } from '@/lib/server/vaultChecks';
-import type { ChainId, ProtocolId } from '@/types/shared';
+import type { ChainId } from '@/types/shared';
 import { type DefillamaPool, fetchPoolApys } from './defillama';
-import { fetchListedMorphoVaults, type ListedMorphoVault } from './morphoApi';
 
 const MIN_TVL_USD = 1_000_000;
-const EXCLUDED_CATEGORIES = ['Liquidity Pool', 'LP'];
-const INCLUDED_EXPOSURE: Array<DefillamaPool['exposure']> = ['single', null];
+const PAIR_CATEGORIES = ['liquidity pool', 'lp'];
+const DEPOSIT_CATEGORIES = ['lending', 'cdp', 'staking', 'yield', 'restaking'];
 
-// DeFi Llama category strings that correspond to lending/supply/staking
-const INCLUDED_CATEGORIES = ['Lending', 'CDP', 'Staking', 'Yield', 'Restaking'];
+function isEligible({ tvlUsd, exposure, category }: DefillamaPool): boolean {
+  if (tvlUsd < MIN_TVL_USD || exposure === 'multi') return false;
+  if (!category) return true;
+  const isOneOf = (names: string[]) => names.some((name) => category.toLowerCase().includes(name));
+  return isOneOf(DEPOSIT_CATEGORIES) && !isOneOf(PAIR_CATEGORIES);
+}
 
-/**
- * Derives a Verdant ChainId from DeFi Llama's chain name string.
- * Built from the chain registry — no hardcoding.
- */
-function buildChainLookup(): Record<string, ChainId> {
-  const lookup: Record<string, ChainId> = {};
-  for (const plugin of Object.values(CHAIN_REGISTRY)) {
-    lookup[plugin.defillamaChain.toLowerCase()] = plugin.id;
+/** DefiLlama has no field for a lock-up, only free text that may mention one. */
+function lockOf({ poolMeta }: DefillamaPool) {
+  if (!poolMeta || !/lock|vest|unbonding|cooldown/i.test(poolMeta)) {
+    return { lockPeriodDays: null, lockDescription: null };
   }
-  return lookup;
+  const days = poolMeta.match(/(\d+)\s*-?\s*d/i);
+  return { lockPeriodDays: days && Number(days[1]), lockDescription: poolMeta };
 }
 
-/**
- * Builds a lookup from DeFi Llama project slug → ProtocolId.
- * Derived from the protocol registry — no hardcoding.
- */
-function buildProtocolLookup(): Record<string, ProtocolId> {
-  const lookup: Record<string, ProtocolId> = {};
-  for (const plugin of Object.values(PROTOCOL_REGISTRY)) {
-    if (plugin.defillamaSlug) lookup[plugin.defillamaSlug.toLowerCase()] = plugin.id;
-  }
-  return lookup;
-}
-
-/**
- * Extracts the primary input token symbol from a DeFi Llama pool symbol.
- *
- * DeFi Llama symbols are varied:
- *   'USDC'               → 'USDC'
- *   'USDC-WETH'          → null (LP, excluded by exposure filter already)
- *   'WETH (Re7 WETH)'    → 'WETH'
- *   'DAI+'               → 'DAI'
- *
- * Returns null if the symbol appears to be multi-asset.
- */
-function extractInputToken(symbol: string): string | null {
-  if (symbol.includes('-')) return null; // LP pair
-  const cleaned = symbol
-    .replace(/\(.*?\)/g, '') // remove parenthetical annotations
-    .replace(/[+*]/g, '') // remove modifier characters
-    .trim()
-    .toUpperCase();
-  if (!cleaned) return null;
-  return cleaned;
-}
-
-/**
- * Derives a display name from the pool data.
- * Format: '{ProtocolDisplayName} — {poolMeta or symbol}'
- */
-function buildDisplayName(pool: DefillamaPool, protocolDisplayName: string, token: string): string {
-  if (pool.poolMeta) {
-    // poolMeta contains vault-specific names like 'Gauntlet USDC Core'
-    return `${protocolDisplayName} — ${pool.poolMeta}`;
-  }
-  // Fall back to the already-extracted token symbol
-  return `${protocolDisplayName} — ${token}`;
-}
-
-// Receipt-token symbol prefix per protocol (e.g. aUSDC, eUSDC)
-const RECEIPT_TOKEN_PREFIX: Partial<Record<ProtocolId, string>> = {
-  aave: 'a',
-  euler: 'e',
-};
-
-/**
- * Extracts lock period information from a pool.
- *
- * DeFi Llama does not have a structured lock field. We use poolMeta
- * text analysis as the signal: pools with lock/vesting language in
- * poolMeta have a non-null lockDescription. Exact day count is
- * extracted if a number precedes 'day' or 'd' in the meta text.
- */
-function extractLockInfo(pool: DefillamaPool): {
-  lockPeriodDays: number | null;
-  lockDescription: string | null;
-} {
-  if (!pool.poolMeta) return { lockPeriodDays: null, lockDescription: null };
-
-  const meta = pool.poolMeta.toLowerCase();
-  const lockKeywords = ['lock', 'vest', 'locked', 'vesting', 'unbonding', 'cooldown'];
-  const hasLock = lockKeywords.some((kw) => meta.includes(kw));
-
-  if (!hasLock) return { lockPeriodDays: null, lockDescription: null };
-
-  // Try to extract a day count: "90d", "90 days", "90-day"
-  const dayMatch = meta.match(/(\d+)\s*-?\s*d(ay)?s?/);
-  const lockPeriodDays = dayMatch ? parseInt(dayMatch[1], 10) : null;
-
+function ratesOf(pool: DefillamaPool) {
+  const decimal = (percent: number | null) => (percent === null ? null : percent / 100);
   return {
-    lockPeriodDays,
-    lockDescription: pool.poolMeta, // show the original text in the UI
+    apy: pool.apy / 100,
+    apyMean30d: decimal(pool.apyMean30d),
+    apyBase: decimal(pool.apyBase),
+    apyReward: decimal(pool.apyReward),
   };
 }
 
-/**
- * Filters a DeFi Llama pool against Verdant's inclusion criteria. The feed says
- * nothing about audits: only protocols in the registry are offered, and that is
- * the vetting.
- */
-function isEligible(pool: DefillamaPool): boolean {
-  // Must be above TVL floor
-  if (pool.tvlUsd < MIN_TVL_USD) return false;
+const feedFieldsOf = (pool: DefillamaPool) => ({
+  id: pool.pool,
+  ...ratesOf(pool),
+  ...lockOf(pool),
+  apyType: 'variable' as const,
+  rewardTokens: pool.rewardTokens ?? [],
+});
 
-  // Must be single-asset exposure (excludes LPs)
-  if (!INCLUDED_EXPOSURE.includes(pool.exposure)) return false;
+const isSame = (a: string, b: string | undefined) => a.toLowerCase() === b?.toLowerCase();
 
-  const category = pool.category?.toLowerCase();
-  if (category) {
-    // Must not be an LP category even if exposure was null
-    if (EXCLUDED_CATEGORIES.some((c) => category.includes(c.toLowerCase()))) return false;
-    // Must be a lending/supply/staking category (uncategorised pools pass)
-    if (!INCLUDED_CATEGORIES.some((c) => category.includes(c.toLowerCase()))) return false;
-  }
-
-  // Parseable single-asset symbol is re-checked in the main loop (extractInputToken)
-
-  return true;
-}
-
-/** A vault's symbol as DefiLlama writes it (`formatSymbol` in its yield-server). */
-const llamaSymbol = (symbol: string) =>
-  symbol
-    .replace(/[_+:/]/g, '-')
-    .replace(/\s/g, '')
-    .toUpperCase();
-
-/**
- * Finds the vault behind each Morpho pool, by pool id. DefiLlama names a pool after
- * its vault and gives the token, but not the vault's address. A pool is left out
- * unless exactly one listed vault fits it and no other pool fits that vault.
- */
-async function matchMorphoVaults(
+async function fetchProtocolDestinations(
   pools: DefillamaPool[],
-  chainId: ChainId,
-): Promise<Map<string, ListedMorphoVault>> {
-  const matches = new Map<string, ListedMorphoVault>();
-  const evmChainId = CHAIN_REGISTRY[chainId].chainIdOrNetwork;
-  if (pools.length === 0 || typeof evmChainId !== 'number') return matches;
-
-  let vaults: ListedMorphoVault[];
-  try {
-    vaults = await fetchListedMorphoVaults(evmChainId);
-  } catch (err) {
-    console.error('Morpho vaults are left out, because their list did not load:', err);
-    return matches;
-  }
-
-  const keyOf = (symbol: string, asset?: string) =>
-    `${llamaSymbol(symbol)}:${asset?.toLowerCase()}`;
-  const poolKey = (p: DefillamaPool) => keyOf(p.symbol, p.underlyingTokens?.[0]);
-  for (const pool of pools) {
-    const fits = vaults.filter((v) => keyOf(v.symbol, v.asset) === poolKey(pool));
-    const isOnlyPool = pools.filter((p) => poolKey(p) === poolKey(pool)).length === 1;
-    if (fits.length === 1 && isOnlyPool) matches.set(pool.pool, fits[0]);
-  }
-  return matches;
-}
-
-function tokenByAddress(address: string, chain: ChainId): string | null {
-  const token = Object.values(SUPPORTED_TOKENS).find(
-    (t) => t.addresses[chain]?.toLowerCase() === address.toLowerCase(),
+  protocol: ProtocolPlugin,
+  chain: ChainPlugin,
+): Promise<[DefillamaPool, DepositDestination][]> {
+  if (protocol.unavailableReason || !protocol.findDepositTargets) return [];
+  const targets = await protocol.findDepositTargets(
+    pools.filter(
+      (p) => isSame(p.project, protocol.defillamaSlug) && isSame(p.chain, chain.defillamaChain),
+    ),
+    chain.id,
   );
-  return token?.symbol ?? null;
+  return targets
+    .filter(({ pool }) => isEligible(pool))
+    .map(({ pool, token, name, receiptToken, vaultAddress }: DepositTarget) => [
+      pool,
+      {
+        ...feedFieldsOf(pool),
+        protocol: protocol.id,
+        chain: chain.id,
+        token,
+        displayName: `${protocol.displayName} — ${name}`,
+        vaultAddress,
+        outputTokenSymbol: receiptToken,
+        tvlUsd: pool.tvlUsd,
+      },
+    ]);
 }
 
-/**
- * Fetches all deposit destinations across all registered protocols and chains.
- * Cached at the DeFi Llama fetch layer (15 min).
- *
- * @param filterToken  Optional — filter to a specific token symbol (e.g. 'USDC')
- * @param filterChain  Optional — filter to a specific chain
- */
-export async function fetchDepositDestinations(
-  filterToken?: string,
-  filterChain?: ChainId,
-): Promise<DepositDestination[]> {
-  const pools = await fetchPoolApys();
-  const chainLookup = buildChainLookup();
-  const protocolLookup = buildProtocolLookup();
-
-  const destinations: DepositDestination[] = [];
-
-  // Before the size filter: a small pool with the same name still makes a match unsure.
-  const morphoVaults = new Map<string, ListedMorphoVault>();
-  await Promise.all(
-    Object.values(CHAIN_REGISTRY)
-      .filter((c) => !filterChain || c.id === filterChain)
-      .map(async (c) => {
-        const chainPools = pools.filter(
-          (p) =>
-            protocolLookup[p.project.toLowerCase()] === 'morpho' &&
-            chainLookup[p.chain.toLowerCase()] === c.id,
-        );
-        const matches = await matchMorphoVaults(chainPools, c.id);
-        for (const [poolId, vault] of matches) morphoVaults.set(poolId, vault);
-      }),
-  );
-
-  for (const pool of pools) {
-    if (!isEligible(pool)) continue;
-
-    // Match chain
-    const chainId = chainLookup[pool.chain.toLowerCase()];
-    if (!chainId) continue; // chain not supported by Verdant
-    if (filterChain && chainId !== filterChain) continue;
-
-    // Match protocol
-    const protocolId = protocolLookup[pool.project.toLowerCase()];
-    if (!protocolId) continue; // protocol not registered
-    const protocolPlugin = PROTOCOL_REGISTRY[protocolId];
-
-    if (protocolPlugin.unavailableReason) continue;
-
-    // The Aave plugin deposits into each chain's main market. The feed names every
-    // other one in `poolMeta` (Umbrella, Prime, Horizon), so offering them would
-    // show a rate the deposit does not earn.
-    if (protocolId === 'aave' && pool.poolMeta) continue;
-
-    // Ensure the protocol supports supply/deposit operations
-    if (!protocolPlugin.supportedPositionTypes.includes('supply')) continue;
-
-    // Match token
-    const vault = morphoVaults.get(pool.pool);
-    if (protocolId === 'morpho' && !vault) continue;
-    const token = vault ? tokenByAddress(vault.asset, chainId) : extractInputToken(pool.symbol);
-    if (!token) continue;
-    if (filterToken && token.toUpperCase() !== filterToken.toUpperCase()) continue;
-
-    const { lockPeriodDays, lockDescription } = extractLockInfo(pool);
-
-    // Derive receipt token outputTokenSymbol (e.g. aUSDC, eUSDC)
-    const receiptPrefix = RECEIPT_TOKEN_PREFIX[protocolId];
-    const outputTokenSymbol = receiptPrefix
-      ? `${receiptPrefix}${token}`
-      : (vault?.symbol ?? pool.symbol);
-
-    destinations.push({
-      id: pool.pool, // DeFi Llama UUID — stable
-      protocol: protocolId,
-      chain: chainId,
-      token,
-      ...ratesOf(pool),
-      displayName: vault
-        ? `${protocolPlugin.displayName} — ${vault.name || vault.symbol}`
-        : buildDisplayName(pool, protocolPlugin.displayName, token),
-      vaultAddress: vault?.address,
-      outputTokenSymbol,
-      apyType: 'variable',
-      tvlUsd: pool.tvlUsd,
-      rewardTokens: pool.rewardTokens ?? [],
-      lockPeriodDays,
-      lockDescription,
-    });
-  }
-
-  // Sort: highest current APY first. The checked vaults follow by name, because
-  // Verdant does not rank them.
-  return [
-    ...destinations.sort((a, b) => b.apy - a.apy),
-    ...(await fetchVaultDestinations(pools, filterToken, filterChain)),
-  ];
-}
-
-/** The listed vaults that pass their checks now. One without a known rate is left out. */
 async function fetchVaultDestinations(
   pools: DefillamaPool[],
   filterToken?: string,
@@ -303,22 +100,18 @@ async function fetchVaultDestinations(
       }
       return [
         {
-          id: pool.pool,
+          ...feedFieldsOf(pool),
           protocol: 'erc4626',
           chain: vault.chain,
           token: vault.asset,
-          ...ratesOf(pool),
           displayName: vault.name,
           outputTokenSymbol: `${vault.name} shares`,
-          apyType: 'variable',
           tvlUsd: check.depositsUsd,
           vaultAddress: vault.address,
           vaultHistory: {
             shareValueChange30d: check.shareValueChange30d,
             depositsChange90d: check.depositsChange90d,
           },
-          rewardTokens: pool.rewardTokens ?? [],
-          ...extractLockInfo(pool),
         },
       ];
     }),
@@ -326,13 +119,29 @@ async function fetchVaultDestinations(
   return found.flat().sort((a, b) => a.displayName.localeCompare(b.displayName));
 }
 
-/** DefiLlama returns percentages; Verdant counts in decimals. */
-function ratesOf(pool: DefillamaPool) {
-  const decimal = (percent: number | null) => (percent != null ? percent / 100 : null);
-  return {
-    apy: pool.apy / 100,
-    apyMean30d: decimal(pool.apyMean30d),
-    apyBase: decimal(pool.apyBase),
-    apyReward: decimal(pool.apyReward),
-  };
+/**
+ * Everywhere a deposit can go: protocol pools by rate, then the checked vaults by name,
+ * because Verdant does not rank those.
+ */
+export async function fetchDepositDestinations(
+  filterToken?: string,
+  filterChain?: ChainId,
+): Promise<DepositDestination[]> {
+  const pools = await fetchPoolApys();
+  const chains = Object.values(CHAIN_REGISTRY).filter((c) => !filterChain || c.id === filterChain);
+
+  const found = await Promise.all(
+    Object.values(PROTOCOL_REGISTRY).flatMap((protocol) =>
+      chains.map((chain) => fetchProtocolDestinations(pools, protocol, chain)),
+    ),
+  );
+  const byPool = new Map(found.flat());
+  const inFeedOrder = pools.flatMap((pool) => byPool.get(pool) ?? []);
+
+  return [
+    ...inFeedOrder
+      .filter((d) => !filterToken || isSame(d.token, filterToken))
+      .sort((a, b) => b.apy - a.apy),
+    ...(await fetchVaultDestinations(pools, filterToken, filterChain)),
+  ];
 }

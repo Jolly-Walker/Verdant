@@ -9,10 +9,6 @@ import { type Stop, type TrailStep, trailStops } from './trail';
 
 const stopId = (stop: Stop) => `stop-${stop.id}`;
 
-/**
- * Every step of the plan, in order. Beside the clearing named `to`, the current
- * one opens into it, as a chosen row of a list does.
- */
 export function StepTrail({
   plan,
   currentStepId,
@@ -20,7 +16,6 @@ export function StepTrail({
 }: {
   plan: SequencePlan;
   currentStepId: string | null;
-  /** Leave it out where the clearing is above the list, not beside it. */
   to?: string;
 }) {
   const stops = trailStops(plan, currentStepId);

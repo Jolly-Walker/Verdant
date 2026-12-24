@@ -1,6 +1,6 @@
+import type { DefillamaPool } from '@/lib/data/defillama';
 import type {
   ChainId,
-  PositionType,
   ProtocolId,
   RawPosition,
   Reward,
@@ -8,42 +8,46 @@ import type {
   UnsignedTx,
 } from '@/types/shared';
 
-export interface ClaimParams {
-  address: string;
-  chain: ChainId;
-  // Additional params if needed
-}
-
-export interface PositionFetcher {
+interface PositionFetcher {
   fetchPositions(address: string, chain: ChainId): Promise<RawPosition[]>;
 }
 
-export interface TxBuilder {
+interface TxBuilder {
   buildTx(params: TxBuildParams): Promise<UnsignedTx[]>;
-  describeAction(params: TxBuildParams): string;
 }
 
 export interface RewardFetcher {
   fetchRewards(address: string, chain: ChainId): Promise<Reward[]>;
-  buildClaimTx(params: ClaimParams): Promise<UnsignedTx[]>;
+  buildClaimTx(params: { address: string; chain: ChainId }): Promise<UnsignedTx[]>;
 }
 
-export interface ProtocolAddresses {
-  poolAddress?: string;
-  [key: string]: string | undefined;
+/** A pool in DefiLlama's feed whose rate a deposit through the plugin would earn. */
+export interface DepositTarget {
+  pool: DefillamaPool;
+  token: string;
+  /** Tells it apart from the protocol's other pools. */
+  name: string;
+  receiptToken: string;
+  vaultAddress?: string;
 }
 
-export interface ProtocolPlugin {
+export interface RewardSource {
+  supportedChains: ChainId[];
+  rewards?: RewardFetcher;
+}
+
+export interface ProtocolPlugin extends RewardSource {
   id: ProtocolId;
   displayName: string;
-  supportedChains: ChainId[];
-  supportedPositionTypes: PositionType[];
   /** Its project in DefiLlama's feed. Left out when each vault is looked up by its own pool. */
   defillamaSlug?: string;
-  addresses: Partial<Record<ChainId, ProtocolAddresses>>;
+  /**
+   * Which of `pools` a deposit can go to. They are all of the project's pools on `chain`,
+   * including ones too small to offer. Left out when the project's pools take no deposits.
+   */
+  findDepositTargets?(pools: DefillamaPool[], chain: ChainId): Promise<DepositTarget[]>;
   fetcher: PositionFetcher;
   builder: TxBuilder;
   /** Why live mode cannot use it yet, from `PROTOCOL_DISPLAY_MAP`. */
   unavailableReason?: string;
-  rewards?: RewardFetcher;
 }

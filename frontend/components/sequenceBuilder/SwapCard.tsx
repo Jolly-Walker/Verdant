@@ -12,8 +12,7 @@ interface SwapCardProps {
   tokenIn: TokenState;
   userPositions: Position[];
   selectedToToken?: string;
-  onSelect: (toToken: string, feeUsd: number, tokenOut: TokenState) => void;
-  /** The form no longer matches the committed step, until `onSelect` commits it again. */
+  onSelect: (feeUsd: number, tokenOut: TokenState) => void;
   onEdit: () => void;
 }
 
@@ -24,33 +23,26 @@ export function SwapCard({
   onSelect,
   onEdit,
 }: SwapCardProps) {
-  // Filter tokens available on this chain, priced, and not equal to tokenIn
-  const availableTokens = Object.keys(SUPPORTED_TOKENS).filter((symbol) => {
-    const config = SUPPORTED_TOKENS[symbol];
-    return (
-      config.addresses[tokenIn.chain] !== undefined &&
-      symbol !== tokenIn.token &&
-      estimateDemoTokenPrice(symbol, userPositions) !== null
-    );
+  const options = Object.entries(SUPPORTED_TOKENS).flatMap(([symbol, { name, addresses }]) => {
+    const priceUsd = estimateDemoTokenPrice(symbol, userPositions);
+    const isOffered = symbol !== tokenIn.token && addresses[tokenIn.chain];
+    return isOffered && priceUsd !== null ? [{ symbol, name, priceUsd }] : [];
   });
-
-  const [toToken, setToToken] = useState<string>(selectedToToken || availableTokens[0] || 'WETH');
+  const [toToken, setToToken] = useState(selectedToToken ?? options[0].symbol);
   const toTokenSelectId = useId();
 
+  const { priceUsd } = options.find(({ symbol }) => symbol === toToken) ?? options[0];
   const feeUsd = estimateDemoSwapFee(tokenIn.amountUsd);
   const outputAmountUsd = Math.max(tokenIn.amountUsd - feeUsd, 0);
-
-  const toPrice = estimateDemoTokenPrice(toToken, userPositions) ?? 0;
-  const outputAmount = toPrice > 0 ? outputAmountUsd / toPrice : 0;
+  const outputAmount = outputAmountUsd / priceUsd;
 
   const handleTokenChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const symbol = e.target.value;
-    setToToken(symbol);
+    setToToken(e.target.value);
     onEdit();
   };
 
   const handleConfirm = () => {
-    onSelect(toToken, feeUsd, {
+    onSelect(feeUsd, {
       token: toToken,
       chain: tokenIn.chain,
       amount: outputAmount,
@@ -71,9 +63,9 @@ export function SwapCard({
           onChange={handleTokenChange}
           className="field-input"
         >
-          {availableTokens.map((symbol) => (
+          {options.map(({ symbol, name }) => (
             <option key={symbol} value={symbol}>
-              {symbol} ({SUPPORTED_TOKENS[symbol]?.name || ''})
+              {symbol} ({name})
             </option>
           ))}
         </select>
@@ -85,7 +77,7 @@ export function SwapCard({
           {formatToken(outputAmount)} {toToken}
         </p>
         <p className="mt-2 text-[15px] text-lichen-soft">
-          Estimated at {formatUsd(toPrice)} for 1 {toToken}, through 1inch, after a{' '}
+          Estimated at {formatUsd(priceUsd)} for 1 {toToken}, through 1inch, after a{' '}
           <span className="font-semibold text-primrose">{formatUsd(feeUsd)} fee</span>.
         </p>
       </div>

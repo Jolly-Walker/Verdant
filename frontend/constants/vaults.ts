@@ -3,29 +3,16 @@ import type { ChainId } from '@/types/shared';
 export interface ListedVault {
   chain: ChainId;
   address: string;
-  /** What people call it, shown on screen in place of a protocol name. */
   name: string;
-  /** The token it takes. The size check counts in dollars, so the list holds dollar tokens only. */
   asset: 'USDC';
-  /** Its pool in DefiLlama's feed, where the rate comes from. */
+  /** In DefiLlama's feed. */
   poolId: string;
-  /**
-   * Large depositors, whose withdrawals are simulated to show that the vault pays
-   * out. If they have all left, the vault is not offered until new ones are added.
-   */
+  /** Large depositors, whose withdrawals are simulated to show that the vault pays out. */
   holders: string[];
-  /**
-   * No new deposits. Set this instead of removing a vault, because people with money
-   * in it could then neither see it nor withdraw it here.
-   */
+  /** Takes no new deposits, but stays listed so that people in it can see it and withdraw. */
   closed?: boolean;
 }
 
-/**
- * The ERC-4626 vaults Verdant can deposit into, each checked by hand before it was
- * added. Anyone can deploy a vault, so nothing outside this list is ever used. A
- * listed vault is still offered only while it passes `lib/server/vaultChecks.ts`.
- */
 export const LISTED_VAULTS: ListedVault[] = [
   {
     chain: 'ethereum',

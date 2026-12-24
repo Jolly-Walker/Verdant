@@ -3,7 +3,7 @@
 import { useReactFlow } from '@xyflow/react';
 import { useCallback } from 'react';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { FIT_PADDING, MIN_FIT_ZOOM } from '@/lib/sequenceBuilder/canvas';
+import { FIT_PADDING, MIN_LEGIBLE_ZOOM } from '@/lib/sequenceBuilder/trail';
 
 export const FIT_VIEW_OPTIONS = {
   padding: {
@@ -11,11 +11,10 @@ export const FIT_VIEW_OPTIONS = {
     top: `${FIT_PADDING.top}px`,
     bottom: `${FIT_PADDING.bottom}px`,
   },
-  minZoom: MIN_FIT_ZOOM,
+  minZoom: MIN_LEGIBLE_ZOOM,
   maxZoom: 1,
 } as const;
 
-/** Moves the viewport to the given nodes, without animation under reduced motion. */
 export function useFitNodes() {
   const { fitView } = useReactFlow();
   const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)');

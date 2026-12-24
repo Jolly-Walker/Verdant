@@ -2,26 +2,17 @@ import type { SequencePlan, SequenceStep } from '@/types/sequencer';
 
 export interface TrailStep {
   step: SequenceStep;
-  /** Its place in the plan, from 1. */
   position: number;
 }
 
-/** One entry in the list of steps, holding one step or several. */
 export interface Stop {
-  /** The id of its first step, so a stop keeps its place as steps are confirmed. */
   id: string;
   reached: 'done' | 'here' | 'ahead';
   steps: TrailStep[];
 }
 
-/** More than this no longer fit beside the current step. */
 export const MAX_STOPS = 5;
 
-/**
- * The plan as stops along the trail. A short plan has one per step. A long one,
- * such as an unwind over many cycles, gathers what is done into one stop and
- * what comes after the next step into another.
- */
 export function trailStops(plan: SequencePlan, currentStepId: string | null): Stop[] {
   const reachedBy = (step: SequenceStep): Stop['reached'] => {
     if (step.id === currentStepId) return 'here';

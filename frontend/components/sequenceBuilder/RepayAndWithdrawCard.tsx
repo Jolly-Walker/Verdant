@@ -1,13 +1,13 @@
 'use client';
 
 import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
-import { positionToken } from '@/lib/sequenceBuilder/canvas';
+import { loansPayableWith } from '@/lib/sequenceBuilder/logic';
+import { formatTokenAmount, positionToken } from '@/lib/sequenceBuilder/steps';
 import type { TokenState } from '@/lib/sequenceBuilder/types';
 import { readHeldLoan } from '@/lib/sequencer/loanSafety';
 import { getChainDisplayName } from '@/lib/utils/chains';
-import { formatToken, formatUsd } from '@/lib/utils/formatting';
+import { formatUsd } from '@/lib/utils/formatting';
 import type { Position } from '@/types/position';
-import type { ProtocolId } from '@/types/shared';
 import { Option, Options } from './Option';
 
 interface RepayAndWithdrawCardProps {
@@ -17,45 +17,35 @@ interface RepayAndWithdrawCardProps {
   onSelect: (positionId: string, tokenOut: TokenState) => void;
 }
 
+function freedCollateral(
+  loan: Position,
+  repaid: number,
+  positions: Position[],
+): TokenState | undefined {
+  const [largest] = positions
+    .filter(
+      (p) => p.positionType === 'supply' && p.chain === loan.chain && p.protocol === loan.protocol,
+    )
+    .sort((a, b) => b.amountUsd - a.amountUsd);
+  if (!largest) return undefined;
+  const { maxSafeWithdraw } = readHeldLoan(positions, {
+    protocol: loan.protocol,
+    chain: loan.chain,
+    borrowAsset: loan.asset,
+    collateralAsset: largest.asset,
+  });
+  return { ...positionToken(largest, maxSafeWithdraw(repaid)), positionType: 'wallet' };
+}
+
 export function RepayAndWithdrawCard({
   tokenIn,
   userPositions,
   selectedPositionId,
   onSelect,
 }: RepayAndWithdrawCardProps) {
-  const matchingBorrows = userPositions.filter(
-    (p) => p.positionType === 'borrow' && p.chain === tokenIn.chain && p.asset === tokenIn.token,
-  );
+  const loans = loansPayableWith(tokenIn, userPositions);
 
-  const getCollateralPosition = (borrowPos: Position) => {
-    const potentialCollaterals = userPositions.filter(
-      (p) =>
-        p.chain === borrowPos.chain &&
-        p.protocol === borrowPos.protocol &&
-        p.positionType === 'supply',
-    );
-    return potentialCollaterals.length > 0
-      ? [...potentialCollaterals].sort((a, b) => b.amountUsd - a.amountUsd)[0]
-      : undefined;
-  };
-
-  /** The collateral this repayment frees: all of it once the loan is cleared, else what is safe. */
-  const getFreed = (borrowPos: Position): TokenState | undefined => {
-    const collateral = getCollateralPosition(borrowPos);
-    if (!collateral) return undefined;
-    const loan = readHeldLoan(userPositions, {
-      protocol: borrowPos.protocol as ProtocolId,
-      chain: borrowPos.chain,
-      borrowAsset: borrowPos.asset,
-      collateralAsset: collateral.asset,
-    });
-    return {
-      ...positionToken(collateral, loan.maxSafeWithdraw(tokenIn.amount)),
-      positionType: 'wallet', // this step already withdraws it
-    };
-  };
-
-  if (matchingBorrows.length === 0) {
+  if (loans.length === 0) {
     return (
       <p className="text-lichen-soft">
         You owe no {tokenIn.token} on {getChainDisplayName(tokenIn.chain)}.
@@ -65,22 +55,22 @@ export function RepayAndWithdrawCard({
 
   return (
     <Options>
-      {matchingBorrows.map((pos) => {
-        const freed = getFreed(pos);
+      {loans.map((loan) => {
+        const freed = freedCollateral(loan, tokenIn.amount, userPositions);
         const canWithdraw = freed !== undefined && freed.amount > 0;
         return (
           <Option
-            key={pos.id}
-            chosen={pos.id === selectedPositionId}
+            key={loan.id}
+            chosen={loan.id === selectedPositionId}
             disabled={!canWithdraw}
-            onChoose={() => freed && onSelect(pos.id, freed)}
-            name={getProtocolDisplayName(pos.protocol)}
-            detail={`${pos.asset} debt`}
-            value={formatUsd(pos.amountUsd)}
+            onChoose={() => freed && onSelect(loan.id, freed)}
+            name={getProtocolDisplayName(loan.protocol)}
+            detail={`${loan.asset} debt`}
+            value={formatUsd(loan.amountUsd)}
             owed
             note={
               canWithdraw
-                ? `Frees ${formatToken(freed.amount)} ${freed.token}`
+                ? `Frees ${formatTokenAmount(freed)}`
                 : freed
                   ? 'Repay more to free any collateral safely.'
                   : 'No collateral found for this loan.'

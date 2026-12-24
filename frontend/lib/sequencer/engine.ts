@@ -3,20 +3,21 @@ import type {
   SequenceStep,
   SerializedSequencePlan,
   SerializedSequenceStep,
+  SerializedUnsignedTx,
   StepTransaction,
 } from '@/types/sequencer';
-import { ALL_CHAINS, type UnsignedTx } from '@/types/shared';
+import { ALL_CHAINS, type BridgeQuoteParams, type UnsignedTx } from '@/types/shared';
+
+export function serializeUnsignedTx(tx: UnsignedTx): SerializedUnsignedTx {
+  return { ...tx, value: tx.value.toString(), gasLimit: tx.gasLimit?.toString() };
+}
 
 export function serializeSequenceStep(step: SequenceStep): SerializedSequenceStep {
   return {
     ...step,
     transactions: step.transactions?.map((tx) => ({
       ...tx,
-      unsignedTx: {
-        ...tx.unsignedTx,
-        value: tx.unsignedTx.value.toString(),
-        gasLimit: tx.unsignedTx.gasLimit?.toString(),
-      },
+      unsignedTx: serializeUnsignedTx(tx.unsignedTx),
     })),
     simulation: step.simulation
       ? {
@@ -83,12 +84,6 @@ export function getActiveStep(plan: SequencePlan): SequenceStep | null {
   );
 }
 
-/**
- * The step the UI should focus. The active step only exists while a step is
- * still *pending* — it goes null the moment one starts simulating — so this
- * falls back to the first unconfirmed step whose dependencies are all met
- * (simulating, ready, or failed), which is the one the user is working on.
- */
 export function getFocusedStep(plan: SequencePlan): SequenceStep | null {
   return (
     getActiveStep(plan) ??
@@ -97,26 +92,14 @@ export function getFocusedStep(plan: SequencePlan): SequenceStep | null {
   );
 }
 
-export function canSimulateStep(plan: SequencePlan, stepId: string): boolean {
-  const step = plan.steps.find((s) => s.id === stepId);
-  if (!step) return false;
-  if (step.status !== 'pending') return false;
-
-  return dependenciesConfirmed(plan, step);
+export function isBridgeParams(params: SequenceStep['buildParams']): params is BridgeQuoteParams {
+  return 'fromChain' in params;
 }
 
-export function canExecuteStep(plan: SequencePlan, stepId: string): boolean {
-  const step = plan.steps.find((s) => s.id === stepId);
-  if (!step) return false;
-  return step.status === 'ready' && step.simulation?.success === true && !!currentTransaction(step);
-}
-
-/** Only a bridge step's params carry both chains. Its id and plugin can be anything. */
 export function isBridgeStep(step: SequenceStep): boolean {
-  return 'fromChain' in step.buildParams;
+  return isBridgeParams(step.buildParams);
 }
 
-/** Whether the step's bridge quote is too old to sign. Other steps never expire. */
 export function isRouteExpired(step: SequenceStep, nowMs = Date.now()): boolean {
   return !!step.route && new Date(step.route.expiresAt).getTime() <= nowMs;
 }
@@ -125,12 +108,10 @@ export function confirmedTransactions(step: SequenceStep): StepTransaction[] {
   return step.transactions?.filter((tx) => tx.confirmed) ?? [];
 }
 
-/** The transaction to sign or wait for: the first that is not mined. */
 export function currentTransaction(step: SequenceStep): StepTransaction | undefined {
   return step.transactions?.find((tx) => !tx.confirmed);
 }
 
-/** Replaces what is left to sign. What is already mined stays. */
 export function withRemainingTransactions(
   step: SequenceStep,
   remaining: UnsignedTx[],
@@ -146,37 +127,32 @@ function updateCurrentTransaction(
   return step.transactions?.map((tx) => (tx === current ? { ...tx, ...update } : tx));
 }
 
-/** The wallet is about to be asked. */
 export function beginSigning(step: SequenceStep, nonce?: number): Partial<SequenceStep> {
   return { status: 'signing', transactions: updateCurrentTransaction(step, { nonce }) };
 }
 
-/** The wallet sent the current transaction. */
 export function recordBroadcast(step: SequenceStep, txHash: string): Partial<SequenceStep> {
   return { status: 'signing', transactions: updateCurrentTransaction(step, { txHash }) };
 }
 
-/** The current transaction is mined. The step is only done when that was its last one. */
 export function recordMined(step: SequenceStep, txHash: string): Partial<SequenceStep> {
   const transactions = updateCurrentTransaction(step, { txHash, confirmed: true });
   if (transactions?.some((tx) => !tx.confirmed)) {
     return { status: 'pending', transactions, simulation: undefined };
   }
-  if (!('fromChain' in step.buildParams)) return { status: 'confirmed', transactions, txHash };
-  const { route } = step;
+  if (!isBridgeParams(step.buildParams)) return { status: 'confirmed', transactions, txHash };
+  const { route: usedRoute } = step;
   return {
     status: 'bridging',
     transactions,
     txHash,
-    // The route is settled now, so the plan and its cost follow it.
-    ...(route && {
-      pluginId: route.bridgeId,
-      buildParams: { ...step.buildParams, feeUsd: route.feeUsd },
+    ...(usedRoute && {
+      pluginId: usedRoute.bridgeId,
+      buildParams: { ...step.buildParams, feeUsd: usedRoute.feeUsd },
     }),
   };
 }
 
-/** The current transaction moved nothing: it reverted, or the wallet replaced it. */
 export function recordVoided(step: SequenceStep): Partial<SequenceStep> {
   return {
     status: 'failed',
@@ -184,24 +160,20 @@ export function recordVoided(step: SequenceStep): Partial<SequenceStep> {
   };
 }
 
-/**
- * The step's params with its amount held to what the bridge before it delivered:
- * a bridge takes its fee out of the transfer. `null` when that amount is unknown.
- */
+/** The step's params, spending no more than the bridge before it delivered. `null` when that is unknown. */
 export function withDeliveredAmount(
   plan: SequencePlan,
   step: SequenceStep,
 ): SequenceStep['buildParams'] | null {
   const params = step.buildParams;
-  const [token, chain, spends] =
-    'fromChain' in params
-      ? [params.token, params.fromChain, true]
-      : [params.asset, params.chain, params.action === 'supply' || params.action === 'repay'];
+  const [token, chain, spends] = isBridgeParams(params)
+    ? [params.token, params.fromChain, true]
+    : [params.asset, params.chain, params.action === 'supply' || params.action === 'repay'];
   if (!spends || params.amount === 'max') return params;
 
   const bridge = plan.steps.find(
     ({ id, buildParams: b }) =>
-      step.dependsOn.includes(id) && 'fromChain' in b && b.token === token && b.toChain === chain,
+      step.dependsOn.includes(id) && isBridgeParams(b) && b.token === token && b.toChain === chain,
   );
   if (!bridge) return params;
   const delivered = bridge.route?.outputAmount;
@@ -249,7 +221,6 @@ export function validatePlan(plan: SequencePlan): { valid: boolean; errors: stri
     }
   }
 
-  // Circular dependency check using topological sort approach
   const visited = new Set<string>();
   const recStack = new Set<string>();
 
@@ -277,7 +248,7 @@ export function validatePlan(plan: SequencePlan): { valid: boolean; errors: stri
     if (!visited.has(step.id)) {
       if (dfs(step.id)) {
         errors.push('Circular dependency detected in steps');
-        break; // Only report once
+        break;
       }
     }
   }

@@ -47,7 +47,6 @@ describe('Morpho deposits', () => {
     expect(deposit.to).toBe(VAULT);
   });
 
-  // A call to an address without code succeeds, so simulation would not catch these.
   it.each([
     ['is not listed', []],
     ['takes another token', [{ ...listed, asset: SUPPORTED_TOKENS.WETH.addresses.ethereum! }]],
@@ -89,13 +88,15 @@ describe('Aave rewards', () => {
     'base',
   ] as const)('claims from a valid address on %s', async (chain) => {
     const aToken = '0x1111111111111111111111111111111111111111';
-    const readContract = async ({ functionName }: { functionName: string }) =>
-      functionName === 'getReserveData' ? { aTokenAddress: aToken } : 1n;
-    vi.mocked(getPublicClient).mockReturnValue({ readContract } as unknown as ReturnType<
-      typeof getPublicClient
-    >);
+    const readContract = vi
+      .fn()
+      .mockImplementation(async ({ functionName }) =>
+        functionName === 'getReserveData' ? { aTokenAddress: aToken } : 1n,
+      );
+    vi.mocked(getPublicClient, { partial: true }).mockReturnValue({ readContract });
     const [claim] = await PROTOCOL_REGISTRY.aave.rewards!.buildClaimTx({ address: USER, chain });
     expect(isAddress(claim.to)).toBe(true);
+    expect(claim.data).toContain(aToken.slice(2));
   });
 });
 

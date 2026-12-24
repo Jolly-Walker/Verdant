@@ -5,14 +5,11 @@ import type React from 'react';
 import { AlertIcon } from '@/components/ui/AlertIcon';
 import { PlusIcon } from '@/components/ui/PlusIcon';
 import { XIcon } from '@/components/ui/XIcon';
-import { describePlace, NODE_WIDTH, type PlacedStep } from '@/lib/sequenceBuilder/canvas';
+import { describePlace, type PlacedStep } from '@/lib/sequenceBuilder/steps';
+import { NODE_WIDTH } from '@/lib/sequenceBuilder/trail';
 import styles from './canvas.module.css';
 import { useFitNodes } from './useFitNodes';
 
-/**
- * Data carried by a step's node. A `type` (not `interface`) so it satisfies
- * React Flow's `Record<string, unknown>` constraint on node data.
- */
 export type PlaceData = {
   step: PlacedStep;
   index: number;
@@ -22,10 +19,6 @@ export type PlaceData = {
 };
 export type SpotData = { onFocusPalette: () => void };
 
-/**
- * Brings a place that is out of view into it. Keyboard focus only: panning on
- * pointer focus would slide the place out from under the click.
- */
 function useFitOnKeyboardFocus() {
   const nodeId = useNodeId();
   const fitNodes = useFitNodes();
@@ -42,6 +35,8 @@ function useFitOnKeyboardFocus() {
   };
 }
 
+/** React Flow turns pointer events off on the nodes of a read-only graph. */
+const CLICKABLE = 'pointer-events-auto';
 const PLACE_STYLE = { width: NODE_WIDTH };
 
 const LINE_TONE = {
@@ -50,13 +45,6 @@ const LINE_TONE = {
   invalid: 'font-semibold text-rowan-pale',
 };
 
-/**
- * The words on one step's place. `Trail` draws the ground under them.
- *
- * React Flow gives every node wrapper an inline `pointer-events: none` unless
- * the graph is selectable/draggable or an `onNodeClick` is wired, all of which
- * this read-only canvas disables, so `pointer-events-auto` re-enables input.
- */
 export function PlaceNode({ data }: NodeProps<Node<PlaceData, 'place'>>) {
   const { step, index, selected } = data;
   const { title, lines, state } = describePlace(step);
@@ -66,9 +54,8 @@ export function PlaceNode({ data }: NodeProps<Node<PlaceData, 'place'>>) {
   return (
     <div
       style={PLACE_STYLE}
-      className={`pointer-events-auto relative rounded-[32px] px-4 py-3.5 ${styles.words}`}
+      className={`${CLICKABLE} relative rounded-[32px] px-4 py-3.5 ${styles.words}`}
     >
-      {/* The whole place is one hit target and tab stop, under the words. */}
       <button
         type="button"
         onClick={() => data.onFocus(index)}
@@ -78,7 +65,6 @@ export function PlaceNode({ data }: NodeProps<Node<PlaceData, 'place'>>) {
             ? `Configure source of funds: ${title}`
             : `Configure step ${index + 1}: ${[title, ...lines].join(', ')}`
         }
-        // Not a toggle: activating it makes this step the current one.
         aria-current={selected ? 'step' : undefined}
         className="absolute inset-0 rounded-[32px]"
       />
@@ -105,7 +91,6 @@ export function PlaceNode({ data }: NodeProps<Node<PlaceData, 'place'>>) {
           type="button"
           onClick={() => data.onRemove(index)}
           aria-label="Remove step"
-          // Still 44px at the smallest zoom a fit uses.
           className="absolute -top-1 -right-1 grid h-[50px] w-[50px] place-items-center rounded-full text-lichen-soft transition-colors hover:text-lichen"
         >
           <XIcon size={14} />
@@ -115,7 +100,6 @@ export function PlaceNode({ data }: NodeProps<Node<PlaceData, 'place'>>) {
   );
 }
 
-/** The open ground at the end of the trail. Opens the palette, and takes a dropped step. */
 export function SpotNode({ data }: NodeProps<Node<SpotData, 'spot'>>) {
   const fitOnFocus = useFitOnKeyboardFocus();
   return (
@@ -123,7 +107,7 @@ export function SpotNode({ data }: NodeProps<Node<SpotData, 'spot'>>) {
       type="button"
       onClick={data.onFocusPalette}
       onFocus={fitOnFocus}
-      className={`pointer-events-auto flex h-14 items-center gap-2 rounded-full border-2 border-dashed border-foxglove-pale bg-floor-fern px-5 font-bold text-foxglove-pale transition-colors hover:border-solid hover:bg-foxglove hover:text-foxglove-ink ${styles.words}`}
+      className={`${CLICKABLE} flex h-14 items-center gap-2 rounded-full border-2 border-dashed border-foxglove-pale bg-floor-fern px-5 font-bold text-foxglove-pale transition-colors hover:border-solid hover:bg-foxglove hover:text-foxglove-ink ${styles.words}`}
     >
       <PlusIcon size={18} />
       Add step

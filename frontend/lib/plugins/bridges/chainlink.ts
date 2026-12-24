@@ -5,7 +5,9 @@ import {
   encodeFunctionData,
   formatUnits,
   type Hex,
+  parseAbi,
   parseAbiParameters,
+  zeroAddress,
 } from 'viem';
 import { BRIDGE_QUOTE_TTL_MS } from '@/constants/bridges';
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
@@ -22,28 +24,7 @@ import type {
 import type { BridgePlugin } from '../types/bridge-plugin';
 import { buildBridgeApproval } from './approval';
 
-/**
- * Builds the CCIP EVM2AnyMessage struct used by both getFee and ccipSend: one
- * token amount, with the fee paid in native gas. Native ETH cannot be sent this
- * way: the router keeps all of `msg.value` as its fee.
- */
-function buildCcipMessage(amount: string, recipientAddress: string, tokenAddress: string) {
-  const receiver = encodeAbiParameters(parseAbiParameters('address'), [recipientAddress as Hex]);
-  // 0x97a65719 = EVM extra args v1 tag; default destination gas limit 200k.
-  const extraArgs = concat([
-    '0x97a65719',
-    encodeAbiParameters(parseAbiParameters('uint256'), [200000n]),
-  ]);
-  return {
-    receiver,
-    data: '0x' as Hex,
-    tokenAmounts: [{ token: tokenAddress as Hex, amount: BigInt(amount) }],
-    feeToken: '0x0000000000000000000000000000000000000000' as Hex, // pay in native
-    extraArgs,
-  };
-}
-
-// From docs.chain.link/ccip/directory/mainnet.
+/** From docs.chain.link/ccip/directory/mainnet, like the selectors. */
 const CCIP_ROUTERS: Partial<Record<ChainId, string>> = {
   ethereum: '0x80226fc0Ee2b096224EeAc085Bb9a8cba1146f7D',
   arbitrum: '0x141fa059441E0ca23ce184B6A78bafD2A517DdE8',
@@ -56,65 +37,42 @@ const CCIP_SELECTORS: Partial<Record<ChainId, bigint>> = {
   base: 15971525489660198786n,
 };
 
-const ROUTER_ABI = [
-  {
-    inputs: [
-      { name: 'destinationChainSelector', type: 'uint64' },
-      {
-        name: 'message',
-        type: 'tuple',
-        components: [
-          { name: 'receiver', type: 'bytes' },
-          { name: 'data', type: 'bytes' },
-          {
-            name: 'tokenAmounts',
-            type: 'tuple[]',
-            components: [
-              { name: 'token', type: 'address' },
-              { name: 'amount', type: 'uint256' },
-            ],
-          },
-          { name: 'feeToken', type: 'address' },
-          { name: 'extraArgs', type: 'bytes' },
-        ],
-      },
-    ],
-    name: 'ccipSend',
-    outputs: [{ name: '', type: 'bytes32' }],
-    stateMutability: 'payable',
-    type: 'function',
-  },
-] as const;
+const ROUTER_ABI = parseAbi([
+  'struct TokenAmount { address token; uint256 amount; }',
+  'struct Message { bytes receiver; bytes data; TokenAmount[] tokenAmounts; address feeToken; bytes extraArgs; }',
+  'function getFee(uint64 destinationChainSelector, Message message) view returns (uint256 fee)',
+  'function ccipSend(uint64 destinationChainSelector, Message message) payable returns (bytes32)',
+]);
 
-const GET_FEE_ABI = [
-  {
-    name: 'getFee',
-    type: 'function',
-    stateMutability: 'view',
-    inputs: [
-      { name: 'destinationChainSelector', type: 'uint64' },
-      {
-        name: 'message',
-        type: 'tuple',
-        components: [
-          { name: 'receiver', type: 'bytes' },
-          { name: 'data', type: 'bytes' },
-          {
-            name: 'tokenAmounts',
-            type: 'tuple[]',
-            components: [
-              { name: 'token', type: 'address' },
-              { name: 'amount', type: 'uint256' },
-            ],
-          },
-          { name: 'feeToken', type: 'address' },
-          { name: 'extraArgs', type: 'bytes' },
-        ],
-      },
-    ],
-    outputs: [{ name: 'fee', type: 'uint256' }],
-  },
-] as const;
+const EVM_EXTRA_ARGS_V1_TAG = '0x97a65719';
+const DESTINATION_GAS_LIMIT = 200_000n;
+const PAY_FEE_IN_NATIVE = zeroAddress;
+
+function buildMessage(amount: string, recipientAddress: string, tokenAddress: string) {
+  return {
+    receiver: encodeAbiParameters(parseAbiParameters('address'), [recipientAddress as Hex]),
+    data: '0x' as const,
+    tokenAmounts: [{ token: tokenAddress as Hex, amount: BigInt(amount) }],
+    feeToken: PAY_FEE_IN_NATIVE,
+    extraArgs: concat([
+      EVM_EXTRA_ARGS_V1_TAG,
+      encodeAbiParameters(parseAbiParameters('uint256'), [DESTINATION_GAS_LIMIT]),
+    ]),
+  };
+}
+
+const readFee = (
+  chain: ChainId,
+  router: string,
+  selector: bigint,
+  message: ReturnType<typeof buildMessage>,
+) =>
+  getPublicClient(chain).readContract({
+    address: router as Hex,
+    abi: ROUTER_ABI,
+    functionName: 'getFee',
+    args: [selector, message],
+  });
 
 interface ChainlinkRawQuote {
   /** A uint64 as text, because a quote travels as JSON. */
@@ -129,6 +87,7 @@ interface ChainlinkRawQuote {
 export const chainlinkBridgePlugin: BridgePlugin = {
   id: 'chainlink',
   displayName: 'Chainlink CCIP',
+  /** Not ETH: the router keeps all the ETH it is sent as its fee. */
   supportedTokens: ['USDC', 'LINK'],
   unavailableReason: 'Verdant cannot tell yet when a Chainlink CCIP transfer has arrived.',
   supportedRoutes: [
@@ -152,19 +111,11 @@ export const chainlinkBridgePlugin: BridgePlugin = {
     const tokenAddress = tokenConfig?.addresses[fromChain];
     if (!tokenAddress) return null;
 
-    // Query the real CCIP fee on-chain via the router, then price it in USD.
-    let feeUsd = 0;
+    let feeUsd: number;
     try {
-      const client = getPublicClient(fromChain);
-      const message = buildCcipMessage(amount, recipientAddress, tokenAddress);
-      const fee = await client.readContract({
-        address: routerAddress as Hex,
-        abi: GET_FEE_ABI,
-        functionName: 'getFee',
-        args: [destSelector, message],
-      });
-      const nativePrice = await getNativeAssetPrice(fromChain).catch(() => 0);
-      feeUsd = Number(formatUnits(fee, 18)) * nativePrice;
+      const message = buildMessage(amount, recipientAddress, tokenAddress);
+      const fee = await readFee(fromChain, routerAddress, destSelector, message);
+      feeUsd = Number(formatUnits(fee, 18)) * (await getNativeAssetPrice(fromChain).catch(() => 0));
     } catch (e) {
       console.error('[chainlink] getFee quote failed:', e);
       return null;
@@ -173,7 +124,7 @@ export const chainlinkBridgePlugin: BridgePlugin = {
     return {
       bridgeId: 'chainlink',
       feeUsd,
-      estimatedTimeSeconds: 900, // CCIP usually ~15 mins
+      estimatedTimeSeconds: 15 * 60,
       expectedOutputAmount: amount,
       slippagePercent: params.slippagePercent,
       expiresAt: new Date(Date.now() + BRIDGE_QUOTE_TTL_MS),
@@ -199,17 +150,8 @@ export const chainlinkBridgePlugin: BridgePlugin = {
     const tokenAddress = tokenConfig?.addresses[fromChain];
     if (!tokenAddress) throw new Error(`Token ${token} not supported on ${fromChain}`);
 
-    const message = buildCcipMessage(amount, recipientAddress, tokenAddress);
-
-    // Fetch the required native fee from the router
-    const client = getPublicClient(fromChain);
-    const fee = await client.readContract({
-      address: routerAddress as Hex,
-      abi: GET_FEE_ABI,
-      functionName: 'getFee',
-      args: [destSelector, message],
-    });
-
+    const message = buildMessage(amount, recipientAddress, tokenAddress);
+    const fee = await readFee(fromChain, routerAddress, destSelector, message);
     const data = encodeFunctionData({
       abi: ROUTER_ABI,
       functionName: 'ccipSend',
@@ -236,11 +178,9 @@ export const chainlinkBridgePlugin: BridgePlugin = {
     ];
   },
 
+  /** Sees only a failed send, because CCIP has no public API that tells of a delivery. */
   async pollStatus(txHash: string, fromChain: ChainId): Promise<BridgeStatus> {
     const trackingUrl = `https://ccip.chain.link/tx/${txHash}`;
-    // CCIP exposes no public REST status API keyed by the source tx. We can
-    // honestly detect a reverted source send; cross-chain delivery (~15 min)
-    // is then tracked via the official CCIP explorer.
     try {
       const client = getPublicClient(fromChain);
       const receipt = await client.getTransactionReceipt({ hash: txHash as Hex });

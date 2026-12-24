@@ -1,4 +1,3 @@
-/** Triangle for a risk, filled octagon for a failure. The shape says which without its colour. */
 export function AlertIcon({
   kind,
   className = '',

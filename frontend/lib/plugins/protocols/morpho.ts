@@ -1,97 +1,21 @@
 import 'server-only';
-import { encodeFunctionData, parseAbi } from 'viem';
+import type { Hex } from 'viem';
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
-import { fetchMerklClaims, MERKL_DISTRIBUTOR_ADDRESS, type MerklClaim } from '@/lib/data/merkl';
-import { fetchListedMorphoVaults, fetchMorphoVaultPositions } from '@/lib/data/morphoApi';
+import type { DefillamaPool } from '@/lib/data/defillama';
+import {
+  fetchListedMorphoVaults,
+  fetchMorphoVaultPositions,
+  type ListedMorphoVault,
+} from '@/lib/data/morphoApi';
 import { BuildRefusal } from '@/lib/plugins/errors';
-import { readableAmount, toBaseUnits } from '@/lib/utils/units';
-import type { ChainId, RawPosition, Reward, TxBuildParams, UnsignedTx } from '@/types/shared';
-import type { ClaimParams, ProtocolPlugin, RewardFetcher } from '../types/protocol-plugin';
+import type { ChainId, RawPosition, TxBuildParams, UnsignedTx } from '@/types/shared';
+import { evmChainId } from '../chains/metadata';
+import { approveTx } from '../erc20';
+import type { DepositTarget, ProtocolPlugin } from '../types/protocol-plugin';
+import { readAmount, resolveToken } from './stepParams';
+import { depositCall, redeemCall, withdrawCall } from './vaultCalls';
 
-/** MetaMorpho vaults are ERC-4626 — supply/withdraw via the standard interface. */
-const META_MORPHO_ABI = parseAbi([
-  'function deposit(uint256 assets, address receiver) returns (uint256)',
-  'function withdraw(uint256 assets, address receiver, address owner) returns (uint256)',
-  'function redeem(uint256 shares, address receiver, address owner) returns (uint256)',
-]);
-
-const ERC20_APPROVE_ABI = parseAbi([
-  'function approve(address spender, uint256 amount) returns (bool)',
-]);
-
-const MAX_UINT256 = 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffn;
-
-/**
- * Merkl Distributor ABI — the claim function used by both Morpho and Euler rewards.
- * Source: https://docs.merkl.xyz/merkl-mechanisms/distributor
- */
-const MERKL_DISTRIBUTOR_ABI = parseAbi([
-  'function claim(address[] users, address[] tokens, uint256[] amounts, bytes32[][] proofs) external',
-]);
-
-/**
- * Chain ID mapping for Merkl API numeric IDs.
- */
-const EVM_CHAIN_IDS: Record<string, number> = {
-  ethereum: 1,
-  arbitrum: 42161,
-  base: 8453,
-};
-
-/**
- * Fetches token prices for Merkl reward tokens.
- * Falls back to 0 if the price cannot be resolved.
- */
-async function fetchRewardPricesFromDefillama(
-  tokenAddresses: string[],
-  chain: string,
-): Promise<Record<string, number>> {
-  if (tokenAddresses.length === 0) return {};
-
-  const chainPrefix = chain === 'ethereum' ? 'ethereum' : chain;
-  const coinsParam = tokenAddresses.map((addr) => `${chainPrefix}:${addr.toLowerCase()}`).join(',');
-
-  try {
-    const res = await fetch(`https://coins.llama.fi/prices/current/${coinsParam}`, {
-      next: { revalidate: 120 },
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!res.ok) return {};
-
-    const data = await res.json();
-    const priceMap: Record<string, number> = {};
-    for (const [key, val] of Object.entries(data.coins ?? {})) {
-      const addr = key.split(':')[1];
-      if (addr) priceMap[addr.toLowerCase()] = (val as { price: number }).price ?? 0;
-    }
-    return priceMap;
-  } catch {
-    return {};
-  }
-}
-
-/**
- * Converts MerklClaim[] into the Reward[] shape used by the app.
- */
-async function merklClaimsToRewards(claims: MerklClaim[], chain: string): Promise<Reward[]> {
-  const tokenAddresses = claims.map((c) => c.token);
-  const priceMap = await fetchRewardPricesFromDefillama(tokenAddresses, chain);
-
-  return claims.map((claim) => {
-    const amount = Number(BigInt(claim.claimableAmount)) / 10 ** claim.decimals;
-    const price = priceMap[claim.token.toLowerCase()] ?? 0;
-    return {
-      token: claim.symbol,
-      amount: amount.toFixed(8),
-      amountUsd: amount * price,
-    };
-  });
-}
-
-/**
- * A deposit goes only to a vault Morpho lists for that token. Simulation is no help
- * with a wrong address: a call to one without code succeeds.
- */
+/** Simulation would not catch a wrong vault: a call to an address without code succeeds. */
 async function assertListedVault(chainId: number, vaultAddress: string, assetAddress: string) {
   const vaults = await fetchListedMorphoVaults(chainId).catch((err) => {
     console.error('[morpho] could not read the vault list:', err);
@@ -109,205 +33,149 @@ async function assertListedVault(chainId: number, vaultAddress: string, assetAdd
   }
 }
 
-/**
- * Encodes a Merkl Distributor claim transaction.
- */
-function buildMerklClaimTx(
-  userAddress: string,
-  claims: MerklClaim[],
-  chainId: number,
-  chainLabel: string,
-  protocolLabel: string,
-): UnsignedTx {
-  // Merkl claim(users[], tokens[], amounts[], proofs[][])
-  // proofs[i] = the bytes32[] merkle path proving users[i] can claim tokens[i]
-  // We submit one user with N tokens, so proofs has N entries (one per token)
-  const claimData = encodeFunctionData({
-    abi: MERKL_DISTRIBUTOR_ABI,
-    functionName: 'claim',
-    args: [
-      claims.map(() => userAddress as `0x${string}`),
-      claims.map((c) => c.token as `0x${string}`),
-      claims.map((c) => BigInt(c.claimableAmount)),
-      claims.map((c) => c.proof as `0x${string}`[]),
-    ],
+async function fetchPositions(address: string, chain: ChainId): Promise<RawPosition[]> {
+  const chainId = evmChainId(chain);
+  if (!chainId) return [];
+
+  const held = await fetchMorphoVaultPositions(address, chainId);
+  return held.flatMap((position) => {
+    const { vaultAddress, vaultName, assetAddress, assetSymbol, assetPriceUsd, shares } = position;
+    const amount = Number(position.assets) / 10 ** position.assetDecimals;
+    if (amount <= 0) return [];
+
+    if (assetPriceUsd === null) {
+      console.warn(
+        `[morpho] no USD price for ${assetSymbol} in vault ${vaultAddress}; reporting $0`,
+      );
+    }
+    return {
+      id: `morpho-supply-${chain}-${vaultAddress}`,
+      protocol: 'morpho',
+      chain,
+      asset: assetSymbol,
+      assetAddress,
+      amount,
+      amountUsd: amount * (assetPriceUsd ?? 0),
+      currentApy: position.apy,
+      positionType: 'supply',
+      claimableRewards: [],
+      metadata: { vaultAddress, vaultName, shares },
+    };
+  });
+}
+
+async function buildTx(params: TxBuildParams): Promise<UnsignedTx[]> {
+  const { action, chain, asset, userAddress, extraParams } = params;
+  const chainId = evmChainId(chain);
+  if (!chainId) throw new Error(`Morpho is not supported on ${chain}`);
+
+  const vault = extraParams?.vaultAddress as string | undefined;
+  if (!vault) {
+    throw new Error('Morpho buildTx requires extraParams.vaultAddress (the MetaMorpho vault)');
+  }
+
+  const token = resolveToken(asset, chain);
+  const { isMax, units, shown } = readAmount(params, token.decimals);
+  const user = userAddress as Hex;
+  const callVault = (data: Hex, description: string): UnsignedTx => ({
+    chainId,
+    to: vault,
+    data,
+    value: 0n,
+    description,
   });
 
-  return {
-    chainId,
-    to: MERKL_DISTRIBUTOR_ADDRESS,
-    data: claimData,
-    value: 0n,
-    description: `Claim ${protocolLabel} rewards on ${chainLabel}`,
-  };
+  switch (action) {
+    case 'supply':
+      await assertListedVault(chainId, vault, token.address);
+      return [
+        approveTx({
+          chainId,
+          token: token.address,
+          spender: vault,
+          amount: units,
+          description: `Approve Morpho vault to spend ${shown}`,
+        }),
+        callVault(depositCall(units, user), `Supply ${shown} to Morpho`),
+      ];
+    case 'withdraw':
+      return [
+        isMax
+          ? callVault(redeemCall(units, user), `Withdraw all ${asset} from Morpho`)
+          : callVault(withdrawCall(units, user), `Withdraw ${shown} from Morpho`),
+      ];
+    default:
+      throw new Error(`Unsupported action ${action} on Morpho plugin`);
+  }
+}
+
+/** By key, leaving out every item whose key another item has too. */
+function indexUnique<T>(items: T[], keyOf: (item: T) => string): Map<string, T> {
+  const index = new Map<string, T>();
+  const repeated = new Set<string>();
+  for (const item of items) {
+    const key = keyOf(item);
+    if (index.has(key)) repeated.add(key);
+    index.set(key, item);
+  }
+  for (const key of repeated) index.delete(key);
+  return index;
+}
+
+/** A symbol as DefiLlama rewrites it (`formatSymbol` in its yield-server). */
+const llamaSymbol = (symbol: string) =>
+  symbol
+    .replace(/[_+:/]/g, '-')
+    .replace(/\s/g, '')
+    .toUpperCase();
+
+const matchKey = (symbol: string, asset?: string) =>
+  `${llamaSymbol(symbol)}:${asset?.toLowerCase()}`;
+
+function tokenAt(address: string, chain: ChainId): string | undefined {
+  return Object.values(SUPPORTED_TOKENS).find(
+    (t) => t.addresses[chain]?.toLowerCase() === address.toLowerCase(),
+  )?.symbol;
+}
+
+/**
+ * DefiLlama gives a pool its vault's symbol and token, but not the vault's address. A pool
+ * is offered only when exactly one listed vault fits it and no other pool fits that vault.
+ */
+async function findDepositTargets(
+  pools: DefillamaPool[],
+  chain: ChainId,
+): Promise<DepositTarget[]> {
+  const chainId = evmChainId(chain);
+  if (pools.length === 0 || !chainId) return [];
+
+  const vaults = await fetchListedMorphoVaults(chainId).catch((err): ListedMorphoVault[] => {
+    console.error('Morpho vaults are left out, because their list did not load:', err);
+    return [];
+  });
+  const vaultByKey = indexUnique(vaults, (v) => matchKey(v.symbol, v.asset));
+  const poolByKey = indexUnique(pools, (p) => matchKey(p.symbol, p.underlyingTokens?.[0]));
+
+  return [...poolByKey].flatMap(([key, pool]) => {
+    const vault = vaultByKey.get(key);
+    const token = vault && tokenAt(vault.asset, chain);
+    if (!token) return [];
+    return {
+      pool,
+      token,
+      name: vault.name || vault.symbol,
+      receiptToken: vault.symbol,
+      vaultAddress: vault.address,
+    };
+  });
 }
 
 export const morphoPlugin: ProtocolPlugin = {
   id: 'morpho',
   displayName: 'Morpho',
   supportedChains: ['ethereum', 'arbitrum', 'base'],
-  supportedPositionTypes: ['supply'],
   defillamaSlug: 'morpho-blue',
-  addresses: {
-    ethereum: { poolAddress: '0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb' },
-    arbitrum: { poolAddress: '0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb' },
-    base: { poolAddress: '0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb' },
-  },
-  fetcher: {
-    fetchPositions: async (address: string, chain: ChainId): Promise<RawPosition[]> => {
-      const chainId = EVM_CHAIN_IDS[chain];
-      if (!chainId) return [];
-
-      const vaultPositions = await fetchMorphoVaultPositions(address, chainId);
-      const positions: RawPosition[] = [];
-
-      for (const vp of vaultPositions) {
-        const amount = Number(vp.assets) / 10 ** vp.assetDecimals;
-        if (amount <= 0) continue;
-
-        // `amount` is a TOKEN quantity, never a USD value: without a price the value
-        // is 0 (unknown), not the token count.
-        if (vp.assetPriceUsd === null) {
-          console.warn(
-            `[morpho] no USD price for ${vp.assetSymbol} in vault ${vp.vaultAddress}; reporting $0`,
-          );
-        }
-
-        positions.push({
-          id: `morpho-supply-${chain}-${vp.vaultAddress}`,
-          protocol: 'morpho',
-          chain,
-          asset: vp.assetSymbol,
-          assetAddress: vp.assetAddress,
-          amount,
-          amountUsd: amount * (vp.assetPriceUsd ?? 0),
-          currentApy: vp.apy,
-          positionType: 'supply',
-          claimableRewards: [],
-          metadata: {
-            vaultAddress: vp.vaultAddress,
-            vaultName: vp.vaultName,
-            shares: vp.shares,
-          },
-        });
-      }
-
-      return positions;
-    },
-  },
-  builder: {
-    // Morpho supply is held in MetaMorpho ERC-4626 vaults. Because an asset can
-    // have many vaults, the caller must name the vault via extraParams.vaultAddress
-    // (carried on the position metadata) so we never guess the wrong vault.
-    buildTx: async (params: TxBuildParams): Promise<UnsignedTx[]> => {
-      const { action, chain, asset, amount, userAddress, extraParams } = params;
-      const chainId = EVM_CHAIN_IDS[chain];
-      if (!chainId) throw new Error(`Morpho is not supported on ${chain}`);
-
-      const vaultAddress = extraParams?.vaultAddress as string | undefined;
-      if (!vaultAddress) {
-        throw new Error('Morpho buildTx requires extraParams.vaultAddress (the MetaMorpho vault)');
-      }
-
-      const tokenConfig = SUPPORTED_TOKENS[asset];
-      const assetAddress = tokenConfig?.addresses[chain];
-      if (!assetAddress) throw new Error(`Token address not found for ${asset} on ${chain}`);
-
-      const isMax = amount === 'max';
-      const isWei = extraParams?.isWei === true;
-      const decimals = tokenConfig.decimals;
-      const amountBigInt = isMax
-        ? MAX_UINT256
-        : isWei
-          ? BigInt(amount)
-          : toBaseUnits(amount, decimals);
-
-      const shown = readableAmount(amount, asset, isWei);
-      const txs: UnsignedTx[] = [];
-
-      if (action === 'supply') {
-        await assertListedVault(chainId, vaultAddress, assetAddress);
-        txs.push({
-          chainId,
-          to: assetAddress,
-          data: encodeFunctionData({
-            abi: ERC20_APPROVE_ABI,
-            functionName: 'approve',
-            args: [vaultAddress as `0x${string}`, amountBigInt],
-          }),
-          value: 0n,
-          description: `Approve Morpho vault to spend ${shown} ${asset}`,
-        });
-        txs.push({
-          chainId,
-          to: vaultAddress,
-          data: encodeFunctionData({
-            abi: META_MORPHO_ABI,
-            functionName: 'deposit',
-            args: [amountBigInt, userAddress as `0x${string}`],
-          }),
-          value: 0n,
-          description: `Supply ${shown} ${asset} to Morpho`,
-        });
-      } else if (action === 'withdraw') {
-        if (isMax) {
-          // Burn all shares — redeem(maxUint) withdraws the full balance.
-          txs.push({
-            chainId,
-            to: vaultAddress,
-            data: encodeFunctionData({
-              abi: META_MORPHO_ABI,
-              functionName: 'redeem',
-              args: [MAX_UINT256, userAddress as `0x${string}`, userAddress as `0x${string}`],
-            }),
-            value: 0n,
-            description: `Withdraw all ${asset} from Morpho`,
-          });
-        } else {
-          txs.push({
-            chainId,
-            to: vaultAddress,
-            data: encodeFunctionData({
-              abi: META_MORPHO_ABI,
-              functionName: 'withdraw',
-              args: [amountBigInt, userAddress as `0x${string}`, userAddress as `0x${string}`],
-            }),
-            value: 0n,
-            description: `Withdraw ${shown} ${asset} from Morpho`,
-          });
-        }
-      } else {
-        throw new Error(`Unsupported action ${action} on Morpho plugin`);
-      }
-
-      return txs;
-    },
-    describeAction: (params: TxBuildParams) => {
-      const { action, amount, asset } = params;
-      if (action === 'supply') return `Supply ${amount} ${asset} to Morpho`;
-      if (action === 'withdraw')
-        return `Withdraw ${amount === 'max' ? 'all' : `${amount} ${asset}`} from Morpho`;
-      return `Morpho ${action}`;
-    },
-  },
-  rewards: {
-    fetchRewards: async (address: string, chain: ChainId): Promise<Reward[]> => {
-      // Morpho rewards are distributed via Merkl
-      const claims = await fetchMerklClaims(address, chain);
-      if (claims.length === 0) return [];
-
-      return merklClaimsToRewards(claims, chain);
-    },
-
-    buildClaimTx: async (params: ClaimParams): Promise<UnsignedTx[]> => {
-      const { address, chain } = params;
-      const chainId = EVM_CHAIN_IDS[chain];
-      if (!chainId) throw new Error(`Morpho rewards not supported on ${chain}`);
-
-      const claims = await fetchMerklClaims(address, chain);
-      if (claims.length === 0) return [];
-
-      return [buildMerklClaimTx(address, claims, chainId, chain, 'Morpho')];
-    },
-  } satisfies RewardFetcher,
+  findDepositTargets,
+  fetcher: { fetchPositions },
+  builder: { buildTx },
 };

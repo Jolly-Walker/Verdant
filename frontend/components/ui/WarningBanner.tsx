@@ -5,7 +5,6 @@ interface WarningBannerProps {
   variant?: 'warning' | 'error';
 }
 
-/** A risk is a primrose line on the dark bank. A failure is a block of rowan red. */
 export function WarningBanner({ message, variant = 'warning' }: WarningBannerProps) {
   const tone = variant === 'error' ? 'bg-rowan text-lichen' : 'bg-floor-bank text-primrose';
   return (

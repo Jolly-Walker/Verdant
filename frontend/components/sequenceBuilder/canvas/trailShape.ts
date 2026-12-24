@@ -1,20 +1,15 @@
-import type { TrailRun } from '@/lib/sequenceBuilder/canvas';
-
-/** SVG paths for ground people have walked on: nothing quite straight, nothing twice the same. */
+import type { TrailRun } from '@/lib/sequenceBuilder/trail';
 
 export type Point = { x: number; y: number };
 
-/** Half the trail's width, and how far edges wander, in px. */
-const TREAD = 17;
+const HALF_TRAIL_WIDTH = 17;
 const WANDER = 2.5;
-/** Across, the trail enters and leaves a place by the same side, this far from its middle. */
-const DOOR = 38;
+const DOOR_FROM_MIDDLE = 38;
 const STONE = { width: 24, height: 13, apart: 21 };
 
 const draw = (points: Point[]) =>
   `M${points.map(({ x, y }) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}Z`;
 
-/** The hollow under a place or an amount: a soft-cornered block with an uneven edge. */
 export function hollow(centre: Point, width: number, height: number, seed: number): string {
   const corner = Math.min(height / 2, 34);
   const wander = Math.min(WANDER, height / 18);
@@ -34,14 +29,15 @@ export function hollow(centre: Point, width: number, height: number, seed: numbe
   return draw(points);
 }
 
-/** Where the trail leaves one place and enters the next. */
 export function doors(from: Point, to: Point, run: TrailRun): { from: Point; to: Point } {
   return run === 'down'
     ? { from, to }
-    : { from: { x: from.x + DOOR, y: from.y }, to: { x: to.x - DOOR, y: to.y } };
+    : {
+        from: { x: from.x + DOOR_FROM_MIDDLE, y: from.y },
+        to: { x: to.x - DOOR_FROM_MIDDLE, y: to.y },
+      };
 }
 
-/** A point `t` of the way along the bend, and its heading. Level halfway, where the amount goes. */
 function along(from: Point, to: Point, t: number) {
   const bend = (to.y - from.y) * 0.62;
   const u = 1 - t;
@@ -64,29 +60,29 @@ export const midway = (from: Point, to: Point): Point => ({
   y: (from.y + to.y) / 2,
 });
 
-/** The trodden strip between two places. */
 export function strip(from: Point, to: Point, seed: number): string {
   const left: Point[] = [];
   const right: Point[] = [];
   for (let i = 0; i <= 32; i++) {
     const t = i / 32;
     const { x, y, heading } = along(from, to, t);
-    const a = TREAD + WANDER * Math.sin(t * 9 + seed * 2.3);
-    const b = TREAD + WANDER * Math.sin(t * 7 + seed * 1.3);
+    const a = HALF_TRAIL_WIDTH + WANDER * Math.sin(t * 9 + seed * 2.3);
+    const b = HALF_TRAIL_WIDTH + WANDER * Math.sin(t * 7 + seed * 1.3);
     left.push({ x: x + a * Math.sin(heading), y: y - a * Math.cos(heading) });
     right.push({ x: x - b * Math.sin(heading), y: y + b * Math.cos(heading) });
   }
   return draw([...left, ...right.reverse()]);
 }
 
-/**
- * Stepping stones over ground not trodden yet. `gaps` are the stretches still
- * bare, as distances from the start across the rise between the two points.
- */
-export function stones(from: Point, to: Point, gaps: [number, number][], seed: number): string {
+export function stones(
+  from: Point,
+  to: Point,
+  stretchesOfRise: [number, number][],
+  seed: number,
+): string {
   const rise = Math.abs(to.y - from.y);
   const placed: Point[] = [];
-  for (const [start, end] of gaps) {
+  for (const [start, end] of stretchesOfRise) {
     const count = Math.floor((end - start) / STONE.apart);
     for (let i = 1; i <= count; i++) {
       const distance = start + ((end - start) * i) / (count + 1);

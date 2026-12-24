@@ -1,16 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import { demoPlanCost } from '@/lib/demo/cost';
 import { DEPOSIT_DESTINATIONS } from '@/lib/sequenceBuilder/destinations.mock';
+import { validatePlan } from '@/lib/sequencer/engine';
+import type { Position } from '@/types/position';
 import type { ChainId } from '@/types/shared';
 import {
-  builderStepsToSequencePlan,
-  computeTokenDelta,
+  buildSequencePlan,
+  computeFees,
   estimateGasUsd,
   getEligibleActions,
   movePayback,
 } from '../logic';
 import type { BuilderStep, DepositDestination, TokenState } from '../types';
-import { mockPositions } from './fixtures';
+import {
+  bridge,
+  deposit,
+  mockPositions,
+  readySequence,
+  repay,
+  repayAndWithdraw,
+  source,
+  swap,
+  withdraw,
+} from './fixtures';
 
 describe('Sequence Builder Logic', () => {
   describe('getEligibleActions', () => {
@@ -28,7 +40,6 @@ describe('Sequence Builder Logic', () => {
     });
 
     it('should exclude repay/repayAndWithdraw when no matching borrow exists', () => {
-      // WETH on Arbitrum has no borrow position in mockPositions
       const state: TokenState = {
         token: 'WETH',
         chain: 'arbitrum',
@@ -61,8 +72,8 @@ describe('Sequence Builder Logic', () => {
     });
   });
 
-  describe('computeTokenDelta', () => {
-    it('should compute inputs, outputs and fees correctly', () => {
+  describe('computeFees', () => {
+    it('adds up the bridge and swap fees', () => {
       const steps: BuilderStep[] = [
         {
           kind: 'source',
@@ -71,7 +82,6 @@ describe('Sequence Builder Logic', () => {
         {
           kind: 'bridge',
           tokenIn: { token: 'USDC', chain: 'arbitrum', amount: 1000, amountUsd: 1000 },
-          toChain: 'base',
           bridgeId: 'across',
           feeUsd: 1.2,
           tokenOut: { token: 'USDC', chain: 'base', amount: 998.8, amountUsd: 998.8 },
@@ -79,7 +89,6 @@ describe('Sequence Builder Logic', () => {
         {
           kind: 'swap',
           tokenIn: { token: 'USDC', chain: 'base', amount: 998.8, amountUsd: 998.8 },
-          toToken: 'WETH',
           feeUsd: 0.4,
           tokenOut: { token: 'WETH', chain: 'base', amount: 0.4, amountUsd: 998.4 },
         },
@@ -99,16 +108,9 @@ describe('Sequence Builder Logic', () => {
         },
       ];
 
-      const delta = computeTokenDelta(steps);
-      expect(delta.input).toEqual({ token: 'USDC', amount: 1000, chain: 'arbitrum' });
-      expect(delta.output).toEqual({
-        token: 'eWETH',
-        amount: 0.4,
-        chain: 'base',
-        label: 'Euler V2 — WETH',
-      });
-      expect(delta.totalFeeUsd).toBe(1.6);
-      expect(delta.feeBreakdown).toEqual([
+      const fees = computeFees(readySequence(steps));
+      expect(fees.totalFeeUsd).toBe(1.6);
+      expect(fees.feeBreakdown).toEqual([
         { label: 'Sample bridge fee', feeUsd: 1.2 },
         { label: 'Swap fee', feeUsd: 0.4 },
       ]);
@@ -132,29 +134,45 @@ describe('Sequence Builder Logic', () => {
     const bridge: BuilderStep = {
       kind: 'bridge',
       tokenIn: usdc('arbitrum'),
-      toChain: 'base',
       bridgeId: 'across',
       feeUsd: 0.9,
       tokenOut: usdc('base'),
     };
 
-    it.each<[string, BuilderStep[], number]>([
-      ['charges both transactions of a repay and withdraw', [source, repayAndWithdraw], 2.6],
-      ['charges no gas for a bridge', [source, bridge], 0],
-    ])('%s', (_, steps, expected) => {
-      expect(estimateGasUsd(steps)).toBeCloseTo(expected);
+    const deposit: BuilderStep = {
+      kind: 'deposit',
+      tokenIn: usdc('base'),
+      destination: DEPOSIT_DESTINATIONS[0],
+    };
+    const gas = (steps: BuilderStep[]) => estimateGasUsd(readySequence(steps));
+
+    it.each<[string, BuilderStep, number]>([
+      ['charges both transactions of a repay and withdraw', repayAndWithdraw, 2.6],
+      ['charges no gas for a bridge', bridge, 0],
+    ])('%s', (_, step, expected) => {
+      expect(gas([source, step, deposit]) - gas([source, deposit])).toBeCloseTo(expected);
     });
 
     it('quotes the same total in the builder as on the demo receipt', () => {
-      const steps = [source, repayAndWithdraw, bridge];
-      const receipt = demoPlanCost(builderStepsToSequencePlan(steps, '0xwallet', mockPositions));
-      expect(computeTokenDelta(steps).totalFeeUsd + estimateGasUsd(steps)).toBeCloseTo(
+      const sequence = readySequence([source, repayAndWithdraw, bridge, deposit]);
+      const receipt = demoPlanCost(buildSequencePlan(sequence, '0xwallet', mockPositions));
+      expect(computeFees(sequence).totalFeeUsd + estimateGasUsd(sequence)).toBeCloseTo(
         receipt.totalCostUsd,
       );
     });
   });
 
-  describe('builderStepsToSequencePlan', () => {
+  describe('buildSequencePlan', () => {
+    it.each<[string, BuilderStep[]]>([
+      ['a deposit alone', [deposit]],
+      ['a repayment alone', [repay]],
+      ['every kind of step', [withdraw, repayAndWithdraw, bridge, swap, deposit]],
+      ['the same steps twice', [withdraw, repayAndWithdraw, withdraw, repayAndWithdraw, repay]],
+    ])('makes a plan that passes validatePlan from %s', (_, steps) => {
+      const plan = buildSequencePlan(readySequence([source, ...steps]), '0xwallet', mockPositions);
+      expect(validatePlan(plan)).toEqual({ valid: true, errors: [] });
+    });
+
     it('carries the Morpho vaults to withdraw from and deposit into', () => {
       const held = {
         ...mockPositions[0],
@@ -168,16 +186,16 @@ describe('Sequence Builder Logic', () => {
         amountUsd: 10,
         sourcePositionId: held.id,
       };
-      const plan = builderStepsToSequencePlan(
-        [
+      const plan = buildSequencePlan(
+        readySequence([
           { kind: 'source', tokenOut: usdc },
-          { kind: 'withdraw', tokenIn: usdc, sourcePositionId: held.id, tokenOut: usdc },
+          { kind: 'withdraw', tokenIn: usdc, tokenOut: usdc },
           {
             kind: 'deposit',
             tokenIn: usdc,
             destination: { ...DEPOSIT_DESTINATIONS[3], vaultAddress: '0xto' },
           },
-        ],
+        ]),
         '0xwallet',
         [held],
       );
@@ -193,12 +211,19 @@ describe('Sequence Builder Logic', () => {
         protocol: 'erc4626',
         metadata: { vaultAddress: '0xfrom', vaultName: 'Fluid USDC' },
       };
-      const usdc: TokenState = { token: 'USDC', chain: 'arbitrum', amount: 10, amountUsd: 10 };
-      const [withdraw] = builderStepsToSequencePlan(
-        [
+      const usdc: TokenState = {
+        token: 'USDC',
+        chain: 'arbitrum',
+        amount: 10,
+        amountUsd: 10,
+        sourcePositionId: held.id,
+      };
+      const [withdraw] = buildSequencePlan(
+        readySequence([
           { kind: 'source', tokenOut: usdc },
-          { kind: 'withdraw', tokenIn: usdc, sourcePositionId: held.id, tokenOut: usdc },
-        ],
+          { kind: 'withdraw', tokenIn: usdc, tokenOut: usdc },
+          { kind: 'deposit', tokenIn: usdc, destination: DEPOSIT_DESTINATIONS[0] },
+        ]),
         '0xwallet',
         [held],
       ).steps;
@@ -210,8 +235,8 @@ describe('Sequence Builder Logic', () => {
       const vaultHolding = { ...mockPositions[0], id: 'vault', protocol: 'erc4626' };
       const usdc: TokenState = { token: 'USDC', chain: 'arbitrum', amount: 10, amountUsd: 10 };
       for (const sourcePositionId of ['aave-supply-usdc-arb', undefined]) {
-        const { steps } = builderStepsToSequencePlan(
-          [
+        const { steps } = buildSequencePlan(
+          readySequence([
             { kind: 'source', tokenOut: usdc },
             {
               kind: 'repayAndWithdraw',
@@ -219,7 +244,8 @@ describe('Sequence Builder Logic', () => {
               targetPositionId: 'aave-borrow-usdc-arb',
               tokenOut: { ...usdc, sourcePositionId },
             },
-          ],
+            { kind: 'deposit', tokenIn: usdc, destination: DEPOSIT_DESTINATIONS[0] },
+          ]),
           '0xwallet',
           [vaultHolding, ...mockPositions],
         );
@@ -236,7 +262,6 @@ describe('Sequence Builder Logic', () => {
         {
           kind: 'bridge',
           tokenIn: { token: 'USDC', chain: 'arbitrum', amount: 1000, amountUsd: 1000 },
-          toChain: 'base',
           bridgeId: 'across',
           feeUsd: 1.2,
           tokenOut: { token: 'USDC', chain: 'base', amount: 998.8, amountUsd: 998.8 },
@@ -244,7 +269,6 @@ describe('Sequence Builder Logic', () => {
         {
           kind: 'swap',
           tokenIn: { token: 'USDC', chain: 'base', amount: 998.8, amountUsd: 998.8 },
-          toToken: 'WETH',
           feeUsd: 0.4,
           tokenOut: { token: 'WETH', chain: 'base', amount: 0.4, amountUsd: 998.4 },
         },
@@ -264,7 +288,7 @@ describe('Sequence Builder Logic', () => {
         },
       ];
 
-      const plan = builderStepsToSequencePlan(steps, '0xwallet', mockPositions);
+      const plan = buildSequencePlan(readySequence(steps), '0xwallet', mockPositions);
       expect(plan.walletAddress).toBe('0xwallet');
       expect(plan.templateId).toBe('custom');
       expect(plan.positionSizeUsd).toBe(1000);
@@ -357,7 +381,7 @@ describe('Sequence Builder Logic', () => {
         },
       ];
 
-      const plan = builderStepsToSequencePlan(steps, '0xwallet', mockPositions);
+      const plan = buildSequencePlan(readySequence(steps), '0xwallet', mockPositions);
       expect(plan.steps).toHaveLength(3);
 
       expect(plan.steps[0]).toEqual({
@@ -377,9 +401,6 @@ describe('Sequence Builder Logic', () => {
           extraParams: { isWei: true },
         },
       });
-
-      // The withdraw is sized to the builder-computed tokenOut (500), NOT the full
-      // 1000 collateral position — over-withdrawing would breach the HF guard.
       expect(plan.steps[1]).toEqual({
         id: 'withdraw-1',
         label: 'Withdraw USDC from Aave V3 on Arbitrum One',
@@ -427,8 +448,6 @@ describe('Sequence Builder Logic', () => {
           kind: 'repayAndWithdraw',
           tokenIn: { token: 'USDC', chain: 'arbitrum', amount: 500, amountUsd: 500 },
           targetPositionId: 'aave-borrow-usdc-arb',
-          // Collateral the user actually holds, but no matching supply position is
-          // passed in below — the withdraw must still use these values, not WETH/max.
           tokenOut: { token: 'WBTC', chain: 'arbitrum', amount: 0.01, amountUsd: 600 },
         },
         {
@@ -446,21 +465,21 @@ describe('Sequence Builder Logic', () => {
           } as DepositDestination,
         },
       ];
-
-      // Only the borrow position exists — no WBTC supply position to match.
       const positionsWithoutCollateral = mockPositions.filter((p) => p.positionType === 'borrow');
-      const plan = builderStepsToSequencePlan(steps, '0xwallet', positionsWithoutCollateral);
+      const plan = buildSequencePlan(readySequence(steps), '0xwallet', positionsWithoutCollateral);
 
       const withdraw = plan.steps.find((s) => s.id === 'withdraw-1');
       expect(withdraw).toBeDefined();
       const params = withdraw!.buildParams as { asset: string; amount: string; protocol: string };
-      expect(params.asset).toBe('WBTC'); // from tokenOut, not 'WETH'
-      expect(params.amount).toBe('1000000'); // from tokenOut, not 'max'
-      expect(params.protocol).toBe('aave'); // falls back to the repay protocol
+      expect(params.asset).toBe('WBTC');
+      expect(params.amount).toBe('1000000');
+      expect(params.protocol).toBe('aave');
     });
   });
 
   describe('movePayback', () => {
+    const payback = (steps: BuilderStep[], positions: Position[]) =>
+      movePayback(readySequence(steps), positions);
     const token: TokenState = {
       token: 'USDC',
       chain: 'arbitrum',
@@ -479,9 +498,9 @@ describe('Sequence Builder Logic', () => {
 
     it('weighs the cost shown in the summary against the higher rate', () => {
       const steps = move(token, 0.0765);
-      const earned = movePayback(steps, mockPositions);
+      const earned = payback(steps, mockPositions);
       expect(earned?.dailyGainUsd).toBeCloseTo(0.1);
-      expect(earned?.costUsd).toBeCloseTo(estimateGasUsd(steps));
+      expect(earned?.costUsd).toBeCloseTo(estimateGasUsd(readySequence(steps)));
     });
 
     it('includes the bridge fee, and agrees with the plan page', () => {
@@ -491,23 +510,20 @@ describe('Sequence Builder Logic', () => {
         {
           kind: 'withdraw',
           tokenIn: token,
-          sourcePositionId: token.sourcePositionId ?? '',
           tokenOut: token,
         },
         {
           kind: 'bridge',
           tokenIn: token,
-          toChain: 'base',
           bridgeId: 'across',
           feeUsd: 0.9,
           tokenOut: onBase,
         },
         { kind: 'deposit', tokenIn: onBase, destination: gauntlet },
       ];
-      // The rate the demo holds this position at, which the plan page looks up.
       const positions = mockPositions.map((p) => ({ ...p, currentApy: 0.042 }));
-      const earned = movePayback(steps, positions);
-      const page = demoPlanCost(builderStepsToSequencePlan(steps, '0x1', positions));
+      const earned = payback(steps, positions);
+      const page = demoPlanCost(buildSequencePlan(readySequence(steps), '0x1', positions));
       expect(earned?.costUsd).toBeCloseTo(3.5);
       expect(page.totalCostUsd).toBeCloseTo(3.5);
       expect(page.dailyYieldGainUsd).toBeCloseTo(earned?.dailyGainUsd ?? 0);
@@ -518,35 +534,34 @@ describe('Sequence Builder Logic', () => {
       steps.splice(1, 0, {
         kind: 'swap',
         tokenIn: token,
-        toToken: 'WETH',
         feeUsd: 1,
         tokenOut: token,
       });
-      expect(movePayback(steps, mockPositions)).toBeNull();
+      expect(payback(steps, mockPositions)).toBeNull();
     });
 
     it('counts an idle wallet balance as earning nothing', () => {
       const idle = { ...token, sourcePositionId: undefined, positionType: 'wallet' as const };
-      expect(movePayback(move(idle, 0.0365), mockPositions)?.dailyGainUsd).toBeCloseTo(0.1);
+      expect(payback(move(idle, 0.0365), mockPositions)?.dailyGainUsd).toBeCloseTo(0.1);
     });
 
     it('gives the cost but no gain when the current rate is unknown', () => {
       const unrated = mockPositions.map((p) => ({ ...p, currentApy: null }));
       const steps = move(token, 0.06);
-      expect(movePayback(steps, unrated)).toEqual({
+      expect(payback(steps, unrated)).toEqual({
         dailyGainUsd: null,
-        costUsd: estimateGasUsd(steps),
+        costUsd: estimateGasUsd(readySequence(steps)),
       });
     });
 
     it('counts a real zero rate as earning nothing', () => {
       const idle = mockPositions.map((p) => ({ ...p, currentApy: 0 }));
-      expect(movePayback(move(token, 0.0365), idle)?.dailyGainUsd).toBeCloseTo(0.1);
+      expect(payback(move(token, 0.0365), idle)?.dailyGainUsd).toBeCloseTo(0.1);
     });
 
     it('claims nothing without the position or the target rate', () => {
-      expect(movePayback(move(token, 0.06), [])).toBeNull();
-      expect(movePayback(move(token, 0), mockPositions)).toBeNull();
+      expect(payback(move(token, 0.06), [])).toBeNull();
+      expect(payback(move(token, 0), mockPositions)).toBeNull();
     });
 
     it('claims nothing for a move that repays debt', () => {
@@ -557,7 +572,7 @@ describe('Sequence Builder Logic', () => {
         targetPositionId: 'aave-borrow-usdc-arb',
         tokenOut: token,
       });
-      expect(movePayback(steps, mockPositions)).toBeNull();
+      expect(payback(steps, mockPositions)).toBeNull();
     });
   });
 });

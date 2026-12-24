@@ -1,7 +1,7 @@
 import 'server-only';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { PROTOCOL_REGISTRY } from '@/lib/plugins/protocols';
+import { REWARD_SOURCES } from '@/lib/plugins/rewards';
 import { parseQuery } from '@/lib/validation/http';
 import { chainSchema, evmAddressSchema } from '@/lib/validation/primitives';
 import type { ChainId, Reward } from '@/types/shared';
@@ -16,16 +16,6 @@ export interface AggregatedReward extends Reward {
   chain: ChainId;
 }
 
-/**
- * GET /api/rewards
- *
- * Aggregates claimable rewards across all protocol plugins that implement
- * the optional `rewards` (RewardFetcher) interface.
- *
- * Query params:
- *   - address: EVM wallet address (required)
- *   - chain:   filter to a specific chain (optional; fetches all supported chains if omitted)
- */
 export async function GET(req: NextRequest) {
   const parsed = parseQuery(new URL(req.url).searchParams, RewardsQuerySchema);
   if (!parsed.ok) return parsed.response;
@@ -34,19 +24,16 @@ export async function GET(req: NextRequest) {
 
   const rewardPromises: Promise<AggregatedReward[]>[] = [];
 
-  for (const [pluginId, plugin] of Object.entries(PROTOCOL_REGISTRY)) {
+  for (const [pluginId, plugin] of Object.entries(REWARD_SOURCES)) {
     if (!plugin.rewards) continue;
 
-    const chainsToFetch: ChainId[] = chainFilter
-      ? plugin.supportedChains.includes(chainFilter as ChainId)
-        ? [chainFilter as ChainId]
-        : []
-      : plugin.supportedChains.filter((c) => c !== 'solana'); // EVM only for now
-
-    for (const chain of chainsToFetch) {
+    const chains = plugin.supportedChains.filter((c) =>
+      chainFilter ? c === chainFilter : c !== 'solana',
+    );
+    for (const chain of chains) {
       rewardPromises.push(
         plugin.rewards
-          .fetchRewards(address!, chain)
+          .fetchRewards(address, chain)
           .then((rewards: Reward[]) => rewards.map((r) => ({ ...r, protocol: pluginId, chain })))
           .catch((err) => {
             console.error(`[rewards] Failed to fetch rewards for ${pluginId} on ${chain}:`, err);

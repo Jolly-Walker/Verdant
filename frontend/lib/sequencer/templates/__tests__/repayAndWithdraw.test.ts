@@ -6,10 +6,10 @@ import { expectStructurallyValidPlan, getStep, txParams } from './helpers';
 
 const baseParams: RepayAndWithdrawParams = {
   borrowAsset: 'USDT',
-  borrowAmount: '500000000', // 500 USDT (6 decimals)
+  borrowAmount: '500000000',
   amountUsd: 500,
   collateralAsset: 'ETH',
-  collateralAmount: '1500000000000000000', // 1.5 ETH
+  collateralAmount: '1500000000000000000',
   protocol: 'aave',
   chain: 'arbitrum',
   walletAddress: '0x3333333333333333333333333333333333333333',

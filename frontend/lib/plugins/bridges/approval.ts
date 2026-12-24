@@ -1,10 +1,16 @@
 import 'server-only';
-import { encodeFunctionData, erc20Abi, type Hex } from 'viem';
+import { approveTx } from '@/lib/plugins/erc20';
 import { formatAtomicToken } from '@/lib/utils/formatting';
 import type { UnsignedTx } from '@/types/shared';
 
-/** Lets a bridge contract take exactly the bridged amount, and no more. */
-export function buildBridgeApproval(params: {
+export function buildBridgeApproval({
+  chainId,
+  tokenAddress,
+  spender,
+  amount,
+  symbol,
+  bridgeName,
+}: {
   chainId: number | string;
   tokenAddress: string;
   spender: string;
@@ -12,16 +18,11 @@ export function buildBridgeApproval(params: {
   symbol: string;
   bridgeName: string;
 }): UnsignedTx {
-  const { chainId, tokenAddress, spender, amount, symbol, bridgeName } = params;
-  return {
+  return approveTx({
     chainId,
-    to: tokenAddress,
-    data: encodeFunctionData({
-      abi: erc20Abi,
-      functionName: 'approve',
-      args: [spender as Hex, amount],
-    }),
-    value: 0n,
+    token: tokenAddress,
+    spender,
+    amount,
     description: `Approve ${bridgeName} to spend ${formatAtomicToken(amount.toString(), symbol)} ${symbol}`,
-  };
+  });
 }
