@@ -8,7 +8,6 @@ import type { ChainId, RawPosition, TxBuildParams, UnsignedTx } from '@/types/sh
 import { CHAIN_DISPLAY_MAP } from '../chains/metadata';
 import { approveTx } from '../erc20';
 import type { ProtocolPlugin } from '../types/protocol-plugin';
-import { merklRewards } from './merklRewards';
 import { PROTOCOL_DISPLAY_MAP } from './metadata';
 import { readAmount, resolveToken } from './stepParams';
 import { depositCall, redeemCall, withdrawCall } from './vaultCalls';
@@ -163,5 +162,4 @@ export const eulerPlugin: ProtocolPlugin = {
   unavailableReason: PROTOCOL_DISPLAY_MAP.euler.unavailableReason,
   fetcher: { fetchPositions },
   builder: { buildTx },
-  rewards: merklRewards('Euler'),
 };

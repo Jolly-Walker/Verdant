@@ -12,7 +12,6 @@ import type { ChainId, RawPosition, TxBuildParams, UnsignedTx } from '@/types/sh
 import { evmChainId } from '../chains/metadata';
 import { approveTx } from '../erc20';
 import type { DepositTarget, ProtocolPlugin } from '../types/protocol-plugin';
-import { merklRewards } from './merklRewards';
 import { readAmount, resolveToken } from './stepParams';
 import { depositCall, redeemCall, withdrawCall } from './vaultCalls';
 
@@ -179,5 +178,4 @@ export const morphoPlugin: ProtocolPlugin = {
   findDepositTargets,
   fetcher: { fetchPositions },
   builder: { buildTx },
-  rewards: merklRewards('Morpho'),
 };
