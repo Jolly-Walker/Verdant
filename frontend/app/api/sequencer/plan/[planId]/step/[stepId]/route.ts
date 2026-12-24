@@ -102,7 +102,10 @@ async function assertVaultStillPasses({ pluginId, buildParams }: SequenceStep): 
   if (!check.ok) throw new Refusal(check.problem);
 }
 
-async function readNonceBeforeSigning(step: SequenceStep, walletAddress: string): Promise<number | undefined> {
+async function readNonceBeforeSigning(
+  step: SequenceStep,
+  walletAddress: string,
+): Promise<number | undefined> {
   if (step.chain === 'solana') return undefined;
   try {
     return await getPublicClient(step.chain).getTransactionCount({

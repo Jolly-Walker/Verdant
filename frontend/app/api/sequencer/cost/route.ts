@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { calculateCostPreview } from '@/lib/costPreview/calculator';
+import { calculatePlanCost } from '@/lib/costPreview/calculator';
 import { getOwnedPlan } from '@/lib/server/ownedPlan';
 import { jsonError, parseJson } from '@/lib/validation/http';
 
@@ -18,22 +18,13 @@ export async function POST(req: Request) {
   const parsed = await parseJson(req, CostRequestSchema);
   if (!parsed.ok) return parsed.response;
 
-  const { planId, walletAddress, currentApy, targetApy, borrowApy, supplyApy, totalCollateralUsd } =
-    parsed.data;
+  const { planId, walletAddress, ...rates } = parsed.data;
 
   try {
     const owned = await getOwnedPlan(planId, walletAddress);
     if (!owned.ok) return owned.response;
 
-    const costResult = await calculateCostPreview({
-      plan: owned.data,
-      currentApy,
-      targetApy,
-      borrowApy,
-      supplyApy,
-      totalCollateralUsd,
-    });
-
+    const costResult = await calculatePlanCost({ plan: owned.data, ...rates });
     return NextResponse.json({
       ...costResult,
       quoteFetchedAt: costResult.quoteFetchedAt.toISOString(),

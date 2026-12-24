@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { calculateCostPreview } from '@/lib/costPreview/calculator';
+import { calculateMoveCost } from '@/lib/costPreview/calculator';
 import { jsonError, parseJson } from '@/lib/validation/http';
 import { chainSchema } from '@/lib/validation/primitives';
 
@@ -18,31 +18,13 @@ export async function POST(request: NextRequest) {
   const parsed = await parseJson(request, QuoteSchema);
   if (!parsed.ok) return parsed.response;
 
-  const {
-    asset,
-    amountUsd,
-    sourceProtocol,
-    sourceChain,
-    destProtocol,
-    destChain,
-    pendleMaturityMs,
-  } = parsed.data;
-
+  const { sourceProtocol, sourceChain, destProtocol, destChain } = parsed.data;
   if (sourceProtocol === destProtocol && sourceChain === destChain) {
     return jsonError('Source and destination are the same — nothing to move');
   }
 
   try {
-    const result = await calculateCostPreview({
-      asset,
-      amountUsd,
-      sourceProtocol,
-      sourceChain,
-      destProtocol,
-      destChain,
-      pendleMaturityMs,
-    });
-
+    const result = await calculateMoveCost(parsed.data);
     return NextResponse.json({
       ...result,
       quoteFetchedAt: result.quoteFetchedAt.toISOString(),
@@ -50,9 +32,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Quote calculation error:', error);
 
-    if (error instanceof SyntaxError) {
-      return jsonError('Invalid JSON body');
-    }
+    if (error instanceof SyntaxError) return jsonError('Invalid JSON body');
 
     if (error instanceof Error) {
       if (error.name === 'AbortError') {

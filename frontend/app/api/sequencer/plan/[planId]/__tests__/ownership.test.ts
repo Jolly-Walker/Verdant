@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { calculateCostPreview } from '@/lib/costPreview/calculator';
+import { calculatePlanCost } from '@/lib/costPreview/calculator';
 import { getSequencePlan, updateSequencePlanStep } from '@/lib/data/sequencePlans';
 import type { SequencePlan } from '@/types/sequencer';
 import { POST as postCost } from '../../../cost/route';
@@ -7,7 +7,7 @@ import { GET as getPlan } from '../route';
 import { PATCH as patchStep } from '../step/[stepId]/route';
 
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/costPreview/calculator', () => ({ calculateCostPreview: vi.fn() }));
+vi.mock('@/lib/costPreview/calculator', () => ({ calculatePlanCost: vi.fn() }));
 vi.mock('@/lib/data/sequencePlans', () => ({
   getSequencePlan: vi.fn(),
   updateSequencePlanStep: vi.fn(),
@@ -58,7 +58,7 @@ it.each(routes)('%s is refused to any wallet but its owner', async (_, call) => 
   expect(res.status).toBe(403);
   expect(await res.json()).toEqual({ error: 'Forbidden' });
   expect(updateSequencePlanStep).not.toHaveBeenCalled();
-  expect(calculateCostPreview).not.toHaveBeenCalled();
+  expect(calculatePlanCost).not.toHaveBeenCalled();
 });
 
 it.each(routes)('%s answers 404 when there is no such plan', async (_, call) => {

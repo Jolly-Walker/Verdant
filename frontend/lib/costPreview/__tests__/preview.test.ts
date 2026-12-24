@@ -3,7 +3,7 @@ import { findPoolApyByIds } from '@/lib/data/poolApyLookup';
 import { BRIDGE_REGISTRY } from '@/lib/plugins/bridges';
 import { CHAIN_REGISTRY } from '@/lib/plugins/chains';
 import type { SequencePlan, SequenceStep } from '@/types/sequencer';
-import { calculateCostPreview } from '../calculator';
+import { calculateMoveCost, calculatePlanCost } from '../calculator';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/data/prices', () => ({ getEthPrice: async () => 3000 }));
@@ -13,7 +13,9 @@ vi.mock('@/lib/plugins/chains', () => {
   const chain = (usd: number) => ({ estimateGasCostUsd: vi.fn(async () => usd) });
   return { CHAIN_REGISTRY: { ethereum: chain(15), base: chain(0.5) } };
 });
-vi.mock('@/lib/plugins/bridges', () => ({ BRIDGE_REGISTRY: { across: { getQuote: vi.fn() } } }));
+vi.mock('@/lib/plugins/bridges', () => ({
+  BRIDGE_REGISTRY: { across: { id: 'across', getQuote: vi.fn() } },
+}));
 
 const withdraw: SequenceStep = {
   id: 'withdraw',
@@ -75,7 +77,7 @@ beforeEach(() => {
 
 describe('the cost of a plan', () => {
   it('itemises gas per step and the quoted bridge fee and slippage', async () => {
-    const result = await calculateCostPreview({
+    const result = await calculatePlanCost({
       plan: plan({}),
       currentApy: 0.04,
       targetApy: 0.0765,
@@ -108,7 +110,7 @@ describe('the cost of a plan', () => {
 
   it('prices gas from the transaction a step signs next', async () => {
     const unsignedTx = { chainId: 1, to: '0x2', data: '0x3', value: 0n, description: '' };
-    await calculateCostPreview({
+    await calculatePlanCost({
       plan: plan({ steps: [{ ...withdraw, transactions: [{ unsignedTx }] }] }),
     });
     expect(CHAIN_REGISTRY.ethereum.estimateGasCostUsd).toHaveBeenCalledWith(unsignedTx);
@@ -116,34 +118,50 @@ describe('the cost of a plan', () => {
 
   it('estimates the bridge costs when no quote comes back', async () => {
     vi.mocked(BRIDGE_REGISTRY.across.getQuote).mockRejectedValueOnce(new Error('down'));
-    const stable = await calculateCostPreview({ plan: plan({}) });
+    const stable = await calculatePlanCost({ plan: plan({}) });
     expect(stable.steps[1]).toMatchObject({ bridgeFeeUsd: expect.closeTo(6), slippageUsd: 10 });
 
     vi.mocked(BRIDGE_REGISTRY.across.getQuote).mockResolvedValueOnce(null);
-    const other = await calculateCostPreview({ plan: plan({ steps: [bridge('WETH')] }) });
+    const other = await calculatePlanCost({ plan: plan({ steps: [bridge('WETH')] }) });
     expect(other.steps[0]).toMatchObject({ bridgeFeeUsd: expect.closeTo(12), slippageUsd: 30 });
 
-    const unknown = await calculateCostPreview({
+    const unknown = await calculatePlanCost({
       plan: plan({ steps: [bridge('USDC', 'nowhere')] }),
     });
     expect(unknown.totalCostUsd).toBe(15);
   });
 
   it('says when the move never pays for itself', async () => {
-    const same = await calculateCostPreview({ plan: plan({}) });
-    expect(same.breakEvenDays).toBe(Infinity);
-    const worse = await calculateCostPreview({ plan: plan({}), currentApy: 0.05, targetApy: 0.01 });
+    const cost = (currentApy?: number, targetApy?: number) =>
+      calculatePlanCost({ plan: plan({}), currentApy, targetApy });
+    expect((await cost(0.05, 0.05)).breakEvenDays).toBe(Infinity);
+    expect((await cost(0, 0)).breakEvenDays).toBe(Infinity);
+    const worse = await cost(0.05, 0.01);
     expect(worse.breakEvenDays).toBe(-1);
     expect(worse.netUpliftDecimal).toBeCloseTo(-0.04);
   });
 
+  it('compares nothing when a rate is unknown', async () => {
+    const unknown = { netUpliftDecimal: null, dailyYieldGainUsd: null, breakEvenDays: null };
+    expect(await calculatePlanCost({ plan: plan({}), targetApy: 0.05 })).toMatchObject({
+      ...unknown,
+      currentApyDecimal: null,
+      targetApyDecimal: 0.05,
+    });
+    expect(await calculatePlanCost({ plan: plan({}), currentApy: 0 })).toMatchObject({
+      ...unknown,
+      currentApyDecimal: 0,
+      targetApyDecimal: null,
+    });
+  });
+
   it('sizes a plan without a position from its own cost, or from $10,000', async () => {
     const steps = [bridge('USDC')];
-    const sized = await calculateCostPreview({
+    const sized = await calculatePlanCost({
       plan: plan({ steps, positionSizeUsd: undefined, totalCostUsd: 500 }),
     });
     expect(sized.totalSlippageUsd).toBe(0.5);
-    const unsized = await calculateCostPreview({
+    const unsized = await calculatePlanCost({
       plan: plan({ steps, positionSizeUsd: undefined }),
     });
     expect(unsized.totalSlippageUsd).toBe(10);
@@ -152,13 +170,13 @@ describe('the cost of a plan', () => {
   it('works out what unwinding an Aave loop saves', async () => {
     const input = { borrowApy: 0.05, supplyApy: 0.02 };
     const unwind = plan({ templateId: 'deleverageAave', steps: [withdraw] });
-    expect((await calculateCostPreview({ plan: unwind, ...input })).deleverageBreakEven).toEqual({
+    expect((await calculatePlanCost({ plan: unwind, ...input })).deleverageBreakEven).toEqual({
       annualInterestSavingsUsd: 500,
       annualCollateralCostUsd: 260,
       netAnnualUpliftUsd: 240,
       breakEvenDays: (15 / 240) * 365,
     });
-    const loss = await calculateCostPreview({
+    const loss = await calculatePlanCost({
       plan: unwind,
       ...input,
       totalCollateralUsd: 30_000,
@@ -167,7 +185,7 @@ describe('the cost of a plan', () => {
       netAnnualUpliftUsd: -100,
       breakEvenDays: Infinity,
     });
-    const other = await calculateCostPreview({ plan: plan({}), ...input });
+    const other = await calculatePlanCost({ plan: plan({}), ...input });
     expect(other.deleverageBreakEven).toBeUndefined();
   });
 });
@@ -193,7 +211,7 @@ describe('the cost of a move without a plan', () => {
   });
 
   it('estimates the bridge from the size of the move', async () => {
-    const result = await calculateCostPreview(move);
+    const result = await calculateMoveCost(move);
     expect(result).toMatchObject({
       steps: [
         {
@@ -218,22 +236,23 @@ describe('the cost of a move without a plan', () => {
   });
 
   it('charges more for a volatile token, and no bridge fee on one chain', async () => {
-    expect(await calculateCostPreview({ ...move, asset: 'WETH' })).toMatchObject({
+    expect(await calculateMoveCost({ ...move, asset: 'WETH' })).toMatchObject({
       totalBridgeFeeUsd: expect.closeTo(12),
       totalSlippageUsd: 30,
     });
-    const sameChain = await calculateCostPreview({ ...move, destChain: 'ethereum' });
+    const sameChain = await calculateMoveCost({ ...move, destChain: 'ethereum' });
     expect(sameChain).toMatchObject({ totalBridgeFeeUsd: 0, totalSlippageUsd: 5 });
     expect(sameChain.steps[0].bridgeFeeUsd).toBeUndefined();
   });
 
-  it('reads a rate it cannot find as zero', async () => {
+  it('leaves a rate it cannot find unknown', async () => {
     vi.mocked(findPoolApyByIds).mockRejectedValue(new Error('down'));
-    expect(await calculateCostPreview(move)).toMatchObject({
-      currentApyDecimal: 0,
-      targetApyDecimal: 0,
+    expect(await calculateMoveCost(move)).toMatchObject({
+      currentApyDecimal: null,
+      targetApyDecimal: null,
       targetUtilisationDecimal: null,
-      breakEvenDays: Infinity,
+      dailyYieldGainUsd: null,
+      breakEvenDays: null,
     });
   });
 });
