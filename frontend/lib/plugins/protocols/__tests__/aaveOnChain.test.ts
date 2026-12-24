@@ -93,13 +93,14 @@ it('finds what a wallet has supplied and owes, at the rates Aave gives', async (
       amount: 2000,
       amountUsd: 2000,
       currentApy: expect.closeTo(0.0353, 4),
-      metadata: expect.objectContaining({ healthFactor: 1.5, isCollateral: true }),
+      healthFactor: 1.5,
+      metadata: expect.objectContaining({ isCollateral: true }),
     }),
     expect.objectContaining({
       id: 'aave-borrow-ethereum-USDC',
       amount: 500,
       currentApy: expect.closeTo(0.0455, 4),
-      metadata: expect.objectContaining({ healthFactor: 1.5 }),
+      healthFactor: 1.5,
     }),
   ]);
 });

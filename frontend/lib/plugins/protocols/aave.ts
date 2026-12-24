@@ -183,6 +183,7 @@ function toPosition(
   units: bigint,
   price: number,
   currentApy: number | null,
+  healthFactor: number,
   metadata: Record<string, unknown>,
 ): RawPosition {
   const amount = Number(units) / 10 ** token.decimals;
@@ -196,6 +197,7 @@ function toPosition(
     amountUsd: amount * price,
     currentApy,
     positionType,
+    healthFactor,
     claimableRewards: [],
     metadata,
   };
@@ -243,9 +245,8 @@ async function readPositions(
         if (supplied > 0n) {
           const supplyApy = fractionOfRay(reserve.currentLiquidityRate);
           positions.push(
-            toPosition('supply', token, chain, supplied, price, supplyApy, {
+            toPosition('supply', token, chain, supplied, price, supplyApy, healthFactor, {
               aTokenAddress,
-              healthFactor,
               isCollateral: isCollateral(userConfiguration, reserve.id),
             }),
           );
@@ -253,9 +254,8 @@ async function readPositions(
         if (owed > 0n) {
           const borrowApy = fractionOfRay(reserve.currentVariableBorrowRate);
           positions.push(
-            toPosition('borrow', token, chain, owed, price, borrowApy, {
+            toPosition('borrow', token, chain, owed, price, borrowApy, healthFactor, {
               variableDebtTokenAddress,
-              healthFactor,
             }),
           );
         }

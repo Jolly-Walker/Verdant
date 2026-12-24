@@ -36,6 +36,8 @@ export interface RawPosition {
   /** Yearly rate as a decimal. Null when it is unknown; 0 is a real zero. */
   currentApy: number | null;
   positionType: PositionType;
+  /** Of the whole loan account the position is in. */
+  healthFactor?: number;
   claimableRewards: Reward[];
   metadata: Record<string, unknown>;
 }
