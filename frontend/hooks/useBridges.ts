@@ -1,10 +1,8 @@
 'use client';
 
 import { useCallback } from 'react';
-import { useSendTransaction } from 'wagmi';
 import { useDemoBridges } from '@/hooks/useDemoBridges';
 import { fetchWithTimeout } from '@/lib/utils/fetch';
-import type { SerializedUnsignedTx } from '@/types/sequencer';
 import type {
   BridgeId,
   BridgeQuote,
@@ -27,13 +25,6 @@ export interface BridgeQuotesRequest extends BridgeQuoteParams {
 
 export interface UseBridgesReturn {
   getQuotes: (params: BridgeQuotesRequest) => Promise<BridgeQuote[]>;
-  buildTransaction: (
-    bridgeId: BridgeId,
-    quote: BridgeQuote,
-    walletAddress: string,
-  ) => Promise<SerializedUnsignedTx>;
-  /** Asks the wallet to sign and broadcast the bridge transaction; resolves to its hash. */
-  sendTransaction: (tx: SerializedUnsignedTx) => Promise<string>;
   pollStatus: (params: {
     txHash: string;
     fromChain: ChainId;
@@ -52,23 +43,6 @@ export function useBridges(): UseBridgesReturn {
 }
 
 function useRealBridges(): UseBridgesReturn {
-  // NOTE: This uses sendTransactionAsync directly outside of useSequencer.ts.
-  // This is a known exception for the pre-M5 legacy single-step bridge-only flow
-  // that exists alongside the sequencer.
-  // TODO: Consolidate by routing all bridge-only flows through the sequencer as a single-step plan.
-  const { sendTransactionAsync } = useSendTransaction();
-
-  const sendTransaction = useCallback(
-    (tx: SerializedUnsignedTx): Promise<string> =>
-      sendTransactionAsync({
-        to: tx.to as `0x${string}`,
-        data: tx.data as `0x${string}`,
-        value: BigInt(tx.value),
-        chainId: Number(tx.chainId),
-      }),
-    [sendTransactionAsync],
-  );
-
   const getQuotes = useCallback(async (params: BridgeQuotesRequest): Promise<BridgeQuote[]> => {
     try {
       const searchParams = new URLSearchParams({
@@ -95,30 +69,6 @@ function useRealBridges(): UseBridgesReturn {
       return [];
     }
   }, []);
-
-  const buildTransaction = useCallback(
-    async (
-      bridgeId: BridgeId,
-      quote: BridgeQuote,
-      walletAddress: string,
-    ): Promise<SerializedUnsignedTx> => {
-      const res = await fetchWithTimeout('/api/bridges/build', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bridgeId, quote, walletAddress }),
-        timeout: 12000,
-      });
-
-      if (!res.ok) {
-        const error = await res.json();
-        throw new Error(error.error || 'Failed to build bridge transaction');
-      }
-
-      const data = await res.json();
-      return data.unsignedTx;
-    },
-    [],
-  );
 
   const pollStatus = useCallback(
     async (params: {
@@ -152,5 +102,5 @@ function useRealBridges(): UseBridgesReturn {
     [],
   );
 
-  return { getQuotes, buildTransaction, sendTransaction, pollStatus };
+  return { getQuotes, pollStatus };
 }

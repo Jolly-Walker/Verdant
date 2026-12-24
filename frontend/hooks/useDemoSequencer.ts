@@ -1,9 +1,15 @@
 'use client';
 
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { buildDemoPlan, demoSimulation, saveDemoPlan, updateDemoStep } from '@/lib/demo/sequencer';
+import {
+  buildDemoPlan,
+  demoRoute,
+  demoSimulation,
+  saveDemoPlan,
+  updateDemoStep,
+} from '@/lib/demo/sequencer';
 import { delay, demoTxHash } from '@/lib/demo/simulate';
-import { deserializeSequencePlan, getActiveStep } from '@/lib/sequencer/engine';
+import { deserializeSequencePlan, getActiveStep, recordMined } from '@/lib/sequencer/engine';
 import type {
   SequencePlan,
   SequenceStep,
@@ -12,7 +18,7 @@ import type {
   TemplateId,
   TemplateParams,
 } from '@/types/sequencer';
-import type { BridgeQuote } from '@/types/shared';
+import type { BridgeId } from '@/types/shared';
 
 /**
  * Demo version of useSequencer.
@@ -22,6 +28,7 @@ import type { BridgeQuote } from '@/types/shared';
 export function useDemoSequencer() {
   const [plan, setPlanState] = useState<SequencePlan | null>(null);
   const [isSimulating, setIsSimulating] = useState(false);
+  const [busyStepId, setBusyStepId] = useState<string | null>(null);
 
   // Written only by `commit`, so a step action always reads the latest plan.
   const planRef = useRef<SequencePlan | null>(null);
@@ -53,7 +60,7 @@ export function useDemoSequencer() {
   );
 
   const simulateStep = useCallback(
-    async (stepId: string): Promise<SimulationResult> => {
+    async (stepId: string, bridgeId?: BridgeId): Promise<SimulationResult> => {
       const step = findStep(planRef.current, stepId);
 
       setIsSimulating(true);
@@ -61,7 +68,7 @@ export function useDemoSequencer() {
       await delay(1400); // feel like a real simulation
 
       const simulation = demoSimulation(step);
-      updateStep(stepId, { status: 'ready', simulation });
+      updateStep(stepId, { status: 'ready', simulation, route: demoRoute(step, bridgeId) });
       setIsSimulating(false);
       return simulation;
     },
@@ -73,28 +80,19 @@ export function useDemoSequencer() {
       if (findStep(planRef.current, stepId).status !== 'ready') throw new Error('Step not ready');
 
       updateStep(stepId, { status: 'signing' });
+      setBusyStepId(stepId);
       await delay(800); // fake wallet confirmation delay
 
       const txHash = demoTxHash(stepId);
-      updateStep(stepId, { status: 'confirmed', txHash });
+      updateStep(stepId, recordMined(findStep(planRef.current, stepId), txHash));
+      setBusyStepId(null);
       return txHash;
     },
     [updateStep],
   );
 
-  /** A bridge step also records the route the user picked, so its cost follows. */
-  const signStep = useCallback(
-    async (stepId: string, txHash: string, quote?: BridgeQuote): Promise<void> => {
-      const { buildParams } = findStep(planRef.current, stepId);
-      const route =
-        quote && 'fromChain' in buildParams
-          ? {
-              pluginId: quote.bridgeId,
-              buildParams: { ...buildParams, feeUsd: quote.feeUsd },
-            }
-          : {};
-      updateStep(stepId, { status: 'confirmed', txHash, ...route });
-    },
+  const completeBridge = useCallback(
+    async (stepId: string): Promise<void> => updateStep(stepId, { status: 'confirmed' }),
     [updateStep],
   );
 
@@ -118,10 +116,18 @@ export function useDemoSequencer() {
     createPlan,
     simulateStep,
     executeStep,
-    signStep,
+    // No demo transaction is ever half sent, so there is nothing to resume or recover.
+    resumeStep: nothingSent,
+    recoverStep: nothingSent,
+    completeBridge,
+    busyStepId,
     reset,
     setPlan,
   };
+}
+
+async function nothingSent(_stepId: string, _txHash?: string): Promise<string> {
+  return '';
 }
 
 function findStep(plan: SequencePlan | null, stepId: string): SequenceStep {

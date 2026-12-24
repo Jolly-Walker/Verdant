@@ -13,6 +13,7 @@ import type {
   UnsignedTx,
 } from '@/types/shared';
 import type { BridgePlugin } from '../types/bridge-plugin';
+import { buildBridgeApproval } from './approval';
 
 // CCTP v2 TokenMessengerV2 — same canonical address across supported EVM chains.
 const TOKEN_MESSENGER_V2 = '0x28b5a0e9C621a5BadaA536219b3a228C8168cf5d';
@@ -88,6 +89,8 @@ export const layerzeroBridgePlugin: BridgePlugin = {
   id: 'layerzero',
   displayName: 'LayerZero V2 (CCTP)',
   supportedTokens: ['USDC'],
+  unavailableReason:
+    'Circle releases the USDC only after a second transaction on the destination network, which Verdant does not send yet.',
   supportedRoutes: [
     { from: 'ethereum', to: 'arbitrum' },
     { from: 'arbitrum', to: 'ethereum' },
@@ -161,7 +164,7 @@ export const layerzeroBridgePlugin: BridgePlugin = {
     };
   },
 
-  async buildBridgeTx(quote: BridgeQuote): Promise<UnsignedTx> {
+  async buildBridgeTx(quote: BridgeQuote): Promise<UnsignedTx[]> {
     const raw = quote.rawQuote as LayerZeroRawQuote;
     const { destDomain, fromChain, amount, recipientAddress } = raw;
     const chainId = EVM_CHAIN_ID_MAP[fromChain];
@@ -187,13 +190,23 @@ export const layerzeroBridgePlugin: BridgePlugin = {
       ],
     });
 
-    return {
-      chainId,
-      to: TOKEN_MESSENGER_V2,
-      data,
-      value: BigInt(0),
-      description: `Bridge USDC via LayerZero CCTP`,
-    };
+    return [
+      buildBridgeApproval({
+        chainId,
+        tokenAddress,
+        spender: TOKEN_MESSENGER_V2,
+        amount: BigInt(amount),
+        symbol: 'USDC',
+        bridgeName: 'Circle CCTP',
+      }),
+      {
+        chainId,
+        to: TOKEN_MESSENGER_V2,
+        data,
+        value: BigInt(0),
+        description: `Bridge USDC via LayerZero CCTP`,
+      },
+    ];
   },
 
   async pollStatus(txHash: string, fromChain: ChainId): Promise<BridgeStatus> {

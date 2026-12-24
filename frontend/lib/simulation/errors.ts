@@ -1,3 +1,8 @@
+import { decodeErrorResult, type Hex, parseAbi } from 'viem';
+
+/** What `require(condition, 'reason')` reverts with. */
+const ERROR_STRING_ABI = parseAbi(['error Error(string reason)']);
+
 const REVERT_MAP: Record<string, string> = {
   '0x13be252b': 'Insufficient allowance for this transaction',
   '0xf4844814': 'Health factor too low after this action',
@@ -28,6 +33,12 @@ export function decodeRevertReason(data: string): string {
   const isHex = /^0x[0-9a-fA-F]+$/.test(data);
   if (isHex) {
     const selector = data.slice(0, 10).toLowerCase();
+    try {
+      const { args } = decodeErrorResult({ abi: ERROR_STRING_ABI, data: data as Hex });
+      return decodeRevertReason(args[0]);
+    } catch {
+      // Not a text reason; the selector is all there is.
+    }
     return REVERT_MAP[selector] || `Execution failed (Error: ${selector})`;
   }
 

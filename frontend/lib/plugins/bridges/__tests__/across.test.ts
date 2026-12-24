@@ -1,4 +1,4 @@
-import { decodeFunctionData } from 'viem';
+import { decodeFunctionData, erc20Abi } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
@@ -146,7 +146,7 @@ describe('acrossBridgePlugin', () => {
       },
     };
 
-    const tx = await acrossBridgePlugin.buildBridgeTx(mockQuote as BridgeQuote);
+    const [, tx] = await acrossBridgePlugin.buildBridgeTx(mockQuote as BridgeQuote);
     const decoded = decodeFunctionData({ abi: depositV3Abi, data: tx.data as `0x${string}` });
     const outputAmount = decoded.args[5] as bigint;
 
@@ -175,13 +175,28 @@ describe('acrossBridgePlugin', () => {
       },
     };
 
-    const tx = await acrossBridgePlugin.buildBridgeTx(mockQuote as BridgeQuote);
+    const [approval, tx] = await acrossBridgePlugin.buildBridgeTx(mockQuote as BridgeQuote);
 
     expect(tx.chainId).toBe(1);
-    expect(tx.to).toBe('0x59728544B08AB483533076417FbBB2fD0B17CE3a');
+    expect(tx.to).toBe('0x5c7BCd6E7De5423a257D81B442095A1a6ced35C5');
     expect(tx.data).toBeDefined();
     expect(tx.data.startsWith('0x')).toBe(true);
     expect(tx.value).toBe(0n);
+
+    // Exactly the bridged amount, to the contract that takes it.
+    expect(approval.to).toBe('0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48');
+    expect(decodeFunctionData({ abi: erc20Abi, data: approval.data as `0x${string}` })).toEqual({
+      functionName: 'approve',
+      args: [tx.to, 100000000n],
+    });
+    expect(approval.description).toBe('Approve Across to spend 100 USDC');
+  });
+
+  it('refuses a chain it has no SpokePool for, rather than guess one', async () => {
+    const rawQuote = { inputAmount: '1', originChainId: 10 };
+    await expect(
+      acrossBridgePlugin.buildBridgeTx({ rawQuote } as unknown as BridgeQuote),
+    ).rejects.toThrow('No Across SpokePool for chain 10');
   });
 
   it('should build a native ETH bridge transaction correctly', async () => {
@@ -205,8 +220,10 @@ describe('acrossBridgePlugin', () => {
       },
     };
 
-    const tx = await acrossBridgePlugin.buildBridgeTx(mockQuote as BridgeQuote);
+    const txs = await acrossBridgePlugin.buildBridgeTx(mockQuote as BridgeQuote);
+    const [tx] = txs;
 
+    expect(txs).toHaveLength(1); // native ETH needs no approval
     expect(tx.chainId).toBe(1);
     expect(tx.value).toBe(1000000000000000000n);
   });
@@ -225,6 +242,7 @@ describe('acrossBridgePlugin', () => {
     const status = await acrossBridgePlugin.pollStatus('0x123', 'ethereum');
 
     expect(status.status).toBe('complete');
+    expect(vi.mocked(global.fetch).mock.lastCall?.[0]).toContain('depositTxnRef=0x123');
     expect(status.destinationTxHash).toBe('0xabc');
     expect(status.trackingUrl).toBe('https://arbiscan.io/tx/0xabc');
   });
@@ -252,7 +270,7 @@ describe('acrossBridgePlugin', () => {
     const status = await acrossBridgePlugin.pollStatus('0x123', 'ethereum');
 
     expect(status.status).toBe('failed');
-    expect(status.errorMessage).toBe('Across deposit expired');
+    expect(status.errorMessage).toContain('returns the funds');
     expect(status.trackingUrl).toBe('https://across.to/explorer/transactions/0x123');
   });
 

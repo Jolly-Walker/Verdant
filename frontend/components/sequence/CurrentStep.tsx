@@ -1,16 +1,19 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { BridgeDelivery } from '@/components/execute/BridgeDelivery';
 import { StepOneBridge } from '@/components/execute/StepOneBridge';
 import { AlertIcon } from '@/components/ui/AlertIcon';
 import { Spinner } from '@/components/ui/Spinner';
 import { WarningBanner } from '@/components/ui/WarningBanner';
+import { confirmedTransactions } from '@/lib/sequencer/engine';
 import { getChainDisplayName } from '@/lib/utils/chains';
 import { formatToken, formatUsd } from '@/lib/utils/formatting';
 import type { Warning } from '@/types/quote';
 import type { SequenceStep, SimulationResult, StateChange } from '@/types/sequencer';
-import type { BridgeQuote, ChainId } from '@/types/shared';
+import type { BridgeId, ChainId } from '@/types/shared';
 import { DoneMark } from './DoneMark';
+import { SentTransaction } from './SentTransaction';
 import type { TrailStep } from './trail';
 
 /** Why an attempt to simulate or sign did not go through, and the step it was for. */
@@ -26,9 +29,14 @@ interface CurrentStepProps extends TrailStep {
   problem: StepProblem | null;
   /** What to weigh about the plan as a whole, read before signing any step of it. */
   warnings: Warning[];
+  /** Whether this tab is waiting for the wallet or the network on this step. */
+  isBusy: boolean;
   onSign: () => void;
-  onRetrySimulation: () => void;
-  onBridged: (txHash: string, quote: BridgeQuote) => void;
+  /** `bridgeId` is the route to simulate, on a bridge step. */
+  onSimulate: (bridgeId?: BridgeId) => void;
+  onResume: () => void;
+  onRecover: (txHash?: string) => void;
+  onBridgeArrived: () => Promise<void>;
 }
 
 /** The step to act on: what it does, whether it is safe to sign, and the one button that signs it. */
@@ -39,9 +47,12 @@ export function CurrentStep({
   isQuoteExpired,
   problem,
   warnings,
+  isBusy,
   onSign,
-  onRetrySimulation,
-  onBridged,
+  onSimulate,
+  onResume,
+  onRecover,
+  onBridgeArrived,
 }: CurrentStepProps) {
   // Only a bridge step's params carry both chains. Its step id can be anything.
   const bridge = 'fromChain' in step.buildParams ? step.buildParams : null;
@@ -49,7 +60,9 @@ export function CurrentStep({
   const isFailed = step.status === 'failed';
   // Failure tells its own step's story; anything else is said beside it.
   const ownProblem = problem?.stepId === step.id ? problem.message : null;
-  const besideIt = isFailed && ownProblem ? null : problem?.message;
+  const isSigning = step.status === 'signing';
+  const saysItself = ownProblem && (isFailed || (isSigning && !isBusy));
+  const besideIt = saysItself ? null : problem?.message;
   const problemBanner = besideIt && (
     <div className="mt-5 max-w-[620px]">
       <WarningBanner message={besideIt} variant="error" />
@@ -67,19 +80,28 @@ export function CurrentStep({
       >
         {step.label}
       </h2>
-      {step.unsignedTx && (
-        <p className="mt-2 text-[17px] text-lichen-soft">{step.unsignedTx.description}</p>
-      )}
+      <Confirmations step={step} />
 
-      {isFailed ? (
+      {isSigning ? (
         <>
           {problemBanner}
-          <Failure step={step} problem={ownProblem} onRetry={onRetrySimulation} />
+          <SentTransaction
+            step={step}
+            problem={ownProblem}
+            isBusy={isBusy}
+            onResume={onResume}
+            onRecover={onRecover}
+          />
+        </>
+      ) : isFailed && !bridge ? (
+        <>
+          {problemBanner}
+          <Failure step={step} problem={ownProblem} onRetry={() => onSimulate()} />
         </>
       ) : (
         // A bridge step finds its routes in here, so it holds their room from the start.
         <div className={bridge ? 'min-h-[16.5rem]' : ''}>
-          {!(bridge && step.status === 'ready') && <Standing step={step} />}
+          {!bridge && <Standing step={step} />}
           {risks.length > 0 && (
             <div className="mt-5 max-w-[620px] space-y-2">
               {risks.map((w) => (
@@ -88,29 +110,77 @@ export function CurrentStep({
             </div>
           )}
           {problemBanner}
-          {bridge ? (
-            step.status === 'ready' && (
-              <StepOneBridge
-                fromChain={bridge.fromChain}
-                toChain={bridge.toChain}
-                token={bridge.token}
-                amount={bridge.amount}
-                plannedBridgeId={step.pluginId}
-                plannedFeeUsd={bridge.feeUsd}
-                onComplete={onBridged}
-              />
-            )
-          ) : (
+          {bridge && step.status === 'bridging' && (
+            <BridgeDelivery step={step} bridge={bridge} onArrived={onBridgeArrived} />
+          )}
+          {bridge && step.status !== 'bridging' && (
+            <StepOneBridge
+              step={step}
+              bridge={bridge}
+              problem={ownProblem}
+              isBusy={isBusy}
+              onSimulate={onSimulate}
+              onSign={onSign}
+            />
+          )}
+          {!bridge && (
             <button
               type="button"
               onClick={onSign}
-              disabled={step.status !== 'ready' || isQuoteExpired}
+              disabled={step.status !== 'ready' || isQuoteExpired || isBusy}
               className="btn btn-primary btn-lg mt-7 w-full sm:w-auto"
             >
-              {isQuoteExpired ? 'Quote expired' : `Sign & execute step ${position}`}
+              {isBusy && <Spinner size="sm" />}
+              {isBusy
+                ? 'Waiting for your wallet'
+                : isQuoteExpired
+                  ? 'Quote expired'
+                  : signLabel(step, position)}
             </button>
           )}
         </div>
+      )}
+    </div>
+  );
+}
+
+function signLabel(step: SequenceStep, position: number): string {
+  const total = step.transactions?.length ?? 0;
+  return total > 1
+    ? `Sign ${confirmedTransactions(step).length + 1} of ${total}`
+    : `Sign & execute step ${position}`;
+}
+
+/** Everything the step will have the wallet sign, so a second prompt is no surprise. */
+function Confirmations({ step }: { step: SequenceStep }) {
+  const { transactions = [] } = step;
+  if (transactions.length === 0) return null;
+  const next = confirmedTransactions(step).length;
+  return (
+    <div className="mt-2 text-[17px] leading-snug text-lichen-soft">
+      <p>
+        {transactions.length === 1
+          ? `${transactions[0].unsignedTx.description}. It takes one confirmation in your wallet.`
+          : `This step takes ${transactions.length} confirmations in your wallet, one after the other.`}
+      </p>
+      {transactions.length > 1 && (
+        <ol className="mt-3 space-y-1.5">
+          {transactions.map((tx, i) => (
+            <li
+              // Two approvals of the same token differ only in their place.
+              // biome-ignore lint/suspicious/noArrayIndexKey: the order never changes
+              key={i}
+              aria-current={i === next ? 'step' : undefined}
+              className={`flex items-start gap-2.5 ${i === next ? 'font-semibold text-lichen' : ''}`}
+            >
+              <span className="mt-px grid h-5 w-5 shrink-0 place-items-center">
+                {tx.confirmed ? <DoneMark size={18} /> : `${i + 1}.`}
+              </span>
+              {tx.unsignedTx.description}
+              {tx.confirmed && ', done'}
+            </li>
+          ))}
+        </ol>
       )}
     </div>
   );
@@ -122,15 +192,11 @@ function Standing({ step }: { step: SequenceStep }) {
   return (
     <div role="status" className="mt-6 flex min-h-[3.5rem] items-start gap-3.5">
       <span className="grid h-7 w-7 shrink-0 place-items-center">
-        {passed && step.status !== 'signing' ? <DoneMark /> : <Spinner />}
+        {passed ? <DoneMark /> : <Spinner />}
       </span>
       <div className="text-[17px] leading-snug">
         <p className="text-[19px] font-semibold">
-          {step.status === 'signing'
-            ? 'Waiting for your wallet'
-            : passed
-              ? 'Simulation passed'
-              : 'Simulating this step'}
+          {passed ? 'Simulation passed' : 'Simulating this step'}
         </p>
         <p className="mt-1 text-lichen-soft">
           {step.simulation && passed ? (
@@ -146,7 +212,9 @@ function Standing({ step }: { step: SequenceStep }) {
 
 /** What the simulation says signing will do, as sentences. */
 function Effects({ simulation }: { simulation: SimulationResult }) {
-  const { stateChanges = [], gasCostUsd } = simulation;
+  const { gasCostUsd } = simulation;
+  // The list of confirmations already names what is approved.
+  const stateChanges = simulation.stateChanges?.filter((c) => c.type === 'balance') ?? [];
   return (
     <>
       {stateChanges.map((c) => (
@@ -164,6 +232,7 @@ function Effects({ simulation }: { simulation: SimulationResult }) {
 }
 
 function Effect({ change: c }: { change: StateChange }) {
+  // Base units in, token units out. This is the only place they are divided.
   const n = Number(c.change) / 10 ** c.decimals;
   // The simulated change names its chain as plain text; it is always one of ours.
   const chain = getChainDisplayName(c.chainId as ChainId);
@@ -172,10 +241,10 @@ function Effect({ change: c }: { change: StateChange }) {
       {Number.isNaN(n) ? c.change : formatToken(Math.abs(n), Number.isInteger(n) ? 0 : 4)} {c.asset}
     </span>
   );
-  if (c.type !== 'balance' || Number.isNaN(n))
+  if (Number.isNaN(n))
     return (
       <>
-        {amount} on {chain}.
+        {amount} moves on {chain}.
       </>
     );
   return n < 0 ? (
@@ -207,6 +276,7 @@ function Failure({
   // An attempt clears `problem` first, so when it is set it is the latest reason.
   const reverted = sim?.success === false && !problem;
   const wasSent = sim?.success === true;
+  const hasMined = confirmedTransactions(step).length > 0;
   return (
     <div className="mt-6">
       <div role="alert" className="flex items-start gap-3.5">
@@ -218,12 +288,17 @@ function Failure({
           <p className="mt-1 break-words text-rowan-pale">
             {reverted
               ? sim?.revertReason || 'This transaction is expected to revert on-chain.'
-              : problem || 'The simulation could not be completed.'}
+              : problem ||
+                (wasSent
+                  ? 'The last transaction did not go through.'
+                  : 'The simulation could not be completed.')}
           </p>
           <p className="mt-1 text-lichen-soft">
-            {wasSent
-              ? 'Nothing is confirmed on-chain. The step must pass simulation again before you can sign it.'
-              : 'This step was not signed, so it has moved no funds.'}
+            {hasMined
+              ? 'What you already confirmed in this step stays done and will not be asked for again.'
+              : wasSent
+                ? 'The step must pass simulation again before you can sign it.'
+                : 'This step was not signed, so it has moved no funds.'}
           </p>
         </div>
       </div>

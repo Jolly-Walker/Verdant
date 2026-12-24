@@ -1,6 +1,7 @@
 import 'server-only';
 import { encodeFunctionData, parseAbi } from 'viem';
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
+import { readableAmount, toBaseUnits } from '@/lib/utils/units';
 import type { ChainId, RawPosition, Reward, TxBuildParams, UnsignedTx } from '@/types/shared';
 import type { ClaimParams, ProtocolPlugin, RewardFetcher } from '../types/protocol-plugin';
 
@@ -283,7 +284,7 @@ export const pendlePlugin: ProtocolPlugin = {
               `pass extraParams.tokenInDecimals or a pre-scaled amount with extraParams.isWei.`,
           );
         }
-        amountIn = BigInt(Math.floor(Number(params.amount) * 10 ** tokenInDecimals)).toString();
+        amountIn = toBaseUnits(params.amount, tokenInDecimals).toString();
       }
       const slippage = (params.extraParams?.slippagePercent as number | undefined)
         ? (params.extraParams!.slippagePercent as number) / 100
@@ -304,7 +305,7 @@ export const pendlePlugin: ProtocolPlugin = {
           to: result.to,
           data: result.data,
           value: BigInt(result.value),
-          description: `Redeem ${params.amount} ${params.asset} on Pendle`,
+          description: `Redeem ${readableAmount(params.amount, params.asset, isWei)} ${params.asset} on Pendle`,
         },
       ];
     },

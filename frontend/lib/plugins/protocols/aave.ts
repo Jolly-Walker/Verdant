@@ -3,6 +3,7 @@ import { SUPPORTED_TOKENS } from '@/constants/tokens';
 import { fetchAaveUserData } from '@/lib/data/aaveSubgraph';
 import { fetchTokenPrices } from '@/lib/data/prices';
 import { getPublicClient } from '@/lib/server/rpc';
+import { readableAmount, toBaseUnits } from '@/lib/utils/units';
 import type { ChainId, RawPosition, Reward, TxBuildParams, UnsignedTx } from '@/types/shared';
 import type { ClaimParams, ProtocolPlugin, RewardFetcher } from '../types/protocol-plugin';
 
@@ -375,7 +376,7 @@ export const aavePlugin: ProtocolPlugin = {
   addresses: {
     ethereum: { poolAddress: '0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2' },
     arbitrum: { poolAddress: '0x794a61358D6845594F94dc1DB02A252b5b4814aD' },
-    base: { poolAddress: '0xA238Dd80C2596972E0670346274589599170D65d' },
+    base: { poolAddress: '0xA238Dd80C259a72e81d7e4664a9801593F98d1c5' },
   },
   fetcher: {
     fetchPositions: async (address: string, chain: ChainId): Promise<RawPosition[]> => {
@@ -610,7 +611,7 @@ export const aavePlugin: ProtocolPlugin = {
         ? 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffn
         : isWei
           ? BigInt(amount)
-          : BigInt(Math.floor(Number(amount) * 10 ** decimals));
+          : toBaseUnits(amount, decimals);
 
       const chainMap: Record<ChainId, number> = {
         ethereum: 1,
@@ -620,6 +621,7 @@ export const aavePlugin: ProtocolPlugin = {
       };
       const chainId = chainMap[chain];
 
+      const shown = readableAmount(amount, asset, isWei);
       const txs: UnsignedTx[] = [];
 
       if (action === 'supply') {
@@ -634,7 +636,7 @@ export const aavePlugin: ProtocolPlugin = {
           to: assetAddress,
           data: approveData,
           value: 0n,
-          description: `Approve Aave V3 Pool to spend ${amount} ${asset}`,
+          description: `Approve Aave V3 Pool to spend ${shown} ${asset}`,
         });
 
         // 2. Supply
@@ -648,7 +650,7 @@ export const aavePlugin: ProtocolPlugin = {
           to: poolAddress,
           data: supplyData,
           value: 0n,
-          description: `Supply ${amount} ${asset} to Aave V3`,
+          description: `Supply ${shown} ${asset} to Aave V3`,
         });
       } else if (action === 'withdraw') {
         await assertActionKeepsHealthy({
@@ -670,7 +672,7 @@ export const aavePlugin: ProtocolPlugin = {
           to: poolAddress,
           data: withdrawData,
           value: 0n,
-          description: `Withdraw ${isMax ? 'all' : `${amount} ${asset}`} from Aave V3`,
+          description: `Withdraw ${isMax ? 'all' : `${shown} ${asset}`} from Aave V3`,
         });
       } else if (action === 'borrow') {
         await assertActionKeepsHealthy({
@@ -692,7 +694,7 @@ export const aavePlugin: ProtocolPlugin = {
           to: poolAddress,
           data: borrowData,
           value: 0n,
-          description: `Borrow ${amount} ${asset} from Aave V3`,
+          description: `Borrow ${shown} ${asset} from Aave V3`,
         });
       } else if (action === 'repay') {
         // 1. Approve
@@ -706,7 +708,7 @@ export const aavePlugin: ProtocolPlugin = {
           to: assetAddress,
           data: approveData,
           value: 0n,
-          description: `Approve Aave V3 Pool to spend ${isMax ? 'unlimited' : `${amount} ${asset}`}`,
+          description: `Approve Aave V3 Pool to spend ${isMax ? 'unlimited' : `${shown} ${asset}`}`,
         });
 
         // 2. Repay
@@ -720,7 +722,7 @@ export const aavePlugin: ProtocolPlugin = {
           to: poolAddress,
           data: repayData,
           value: 0n,
-          description: `Repay ${isMax ? 'all' : `${amount} ${asset}`} borrow position on Aave V3`,
+          description: `Repay ${isMax ? 'all' : `${shown} ${asset}`} borrow position on Aave V3`,
         });
       } else {
         throw new Error(`Unsupported action ${action} on Aave V3 plugin`);

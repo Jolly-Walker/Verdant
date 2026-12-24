@@ -3,6 +3,7 @@ import { findPoolApyByIds } from '@/lib/data/poolApyLookup';
 import { getEthPrice } from '@/lib/data/prices';
 import { BRIDGE_REGISTRY } from '@/lib/plugins/bridges';
 import { CHAIN_REGISTRY } from '@/lib/plugins/chains';
+import { currentTransaction } from '@/lib/sequencer/engine';
 import { fetchGasPrice } from '@/lib/server/rpc';
 import { detectWarnings } from '@/lib/utils/warnings';
 import type {
@@ -142,7 +143,9 @@ export async function calculateCostPreview(
 
     for (const step of plan.steps) {
       const chainPlugin = CHAIN_REGISTRY[step.chain];
-      const gasCostUsd = await chainPlugin.estimateGasCostUsd(step.unsignedTx || {});
+      const gasCostUsd = await chainPlugin.estimateGasCostUsd(
+        currentTransaction(step)?.unsignedTx ?? {},
+      );
       totalGasUsd += gasCostUsd;
 
       let bridgeFeeUsd = 0;

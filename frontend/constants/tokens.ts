@@ -115,6 +115,7 @@ export const SUPPORTED_ASSET_SYMBOLS = Object.keys(SUPPORTED_TOKENS);
 const UNREGISTERED_TOKEN_DECIMALS: Record<string, number> = {
   ETH: 18,
   SOL: 9,
+  DAI: 18,
   stETH: 18,
   'PT-stETH': 18,
 };

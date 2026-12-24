@@ -13,10 +13,10 @@ import {
   updateDemoStep,
 } from '../sequencer';
 
-// What `useTemplateParams.buildParams` submits: token units, no USD values.
+// What `useTemplateParams.buildParams` submits: base units, no USD values.
 const REBALANCE: TemplateParams = {
   asset: 'USDC',
-  amount: '180000',
+  amount: '180000000000',
   fromProtocol: 'aave',
   fromChain: 'arbitrum',
   toProtocol: 'morpho',
@@ -58,12 +58,12 @@ describe('buildDemoPlan', () => {
     expect(labels(plan)).toEqual(['Cycle 1: Repay 42,000 USDC', 'Cycle 1: Withdraw 28.13 WETH']);
   });
 
-  it('reads the de-leverage form in token units', () => {
+  it('prices a de-leverage form that carries no USD values', () => {
     const plan = buildDemoPlan('deleverageAave', {
       borrowAsset: 'USDC',
       collateralAsset: 'ETH',
-      totalDebt: '100',
-      totalCollateral: '1',
+      totalDebt: '100000000',
+      totalCollateral: '1000000000000000000',
       initialHealthFactor: 2.5,
       cycles: 2,
       protocol: 'aave',
@@ -81,7 +81,7 @@ describe('buildDemoPlan', () => {
     ],
     [
       'crossChainRebalance',
-      { ...REBALANCE, amount: '5000', toChain: 'ethereum' },
+      { ...REBALANCE, amount: '5000000000', toChain: 'ethereum' },
       [
         'Withdraw USDC from Aave V3 on Arbitrum One',
         'Bridge USDC from Arbitrum One to Ethereum',
@@ -92,9 +92,9 @@ describe('buildDemoPlan', () => {
       'repayAndWithdraw',
       {
         borrowAsset: 'DAI',
-        borrowAmount: '250',
+        borrowAmount: '250000000000000000000',
         collateralAsset: 'WBTC',
-        collateralAmount: '0.5',
+        collateralAmount: '50000000',
         protocol: 'aave',
         chain: 'ethereum',
       },
@@ -105,7 +105,7 @@ describe('buildDemoPlan', () => {
       {
         ptAsset: 'PT-USDC',
         ptAddress: '0x1',
-        amount: '1000',
+        amount: '1000000000',
         underlyingAsset: 'USDC',
         fromChain: 'ethereum',
         toChain: 'ethereum',
@@ -118,7 +118,7 @@ describe('buildDemoPlan', () => {
       {
         ptAsset: 'PT-stETH',
         ptAddress: '0x1',
-        amount: '11.79',
+        amount: '11790000000000000000',
         underlyingAsset: 'stETH',
         fromChain: 'ethereum',
         toChain: 'ethereum',
@@ -130,7 +130,7 @@ describe('buildDemoPlan', () => {
     expect(labels(buildDemoPlan(templateId, params))).toEqual(expected);
   });
 
-  it('gives bridge steps atomic amounts, from templates and from the custom builder', () => {
+  it('keeps the base units a plan is given, from templates and from the custom builder', () => {
     const template = buildDemoPlan('crossChainRebalance', REBALANCE);
     expect(step(template, 'bridge').buildParams.amount).toBe('180000000000');
 
@@ -141,7 +141,7 @@ describe('buildDemoPlan', () => {
           {
             ...step(template, 'bridge'),
             dependsOn: [],
-            buildParams: { ...step(template, 'bridge').buildParams, amount: '179999.1' },
+            buildParams: { ...step(template, 'bridge').buildParams, amount: '179999100000' },
           },
         ],
       },
@@ -150,7 +150,7 @@ describe('buildDemoPlan', () => {
   });
 
   it('rejects an empty or dust amount', () => {
-    for (const amount of ['', '0', '0.5']) {
+    for (const amount of ['', '0', '500000']) {
       expect(() => buildDemoPlan('crossChainRebalance', { ...REBALANCE, amount })).toThrow();
     }
   });

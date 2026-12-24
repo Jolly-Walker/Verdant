@@ -6,15 +6,32 @@ import { useWallet as useSolanaWallet } from '@solana/wallet-adapter-react';
 import { Connection, VersionedTransaction } from '@solana/web3.js';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useSendTransaction } from 'wagmi';
+import { useSendTransaction, useSwitchChain } from 'wagmi';
+import { getAccount, getPublicClient } from 'wagmi/actions';
+import { PATCH } from '@/app/api/sequencer/plan/[planId]/step/[stepId]/route';
+import { getSequencePlan, updateSequencePlanStep } from '@/lib/data/sequencePlans';
+import {
+  deserializeSequencePlan,
+  deserializeSequenceStep,
+  serializeSequencePlan,
+} from '@/lib/sequencer/engine';
+import { getPublicClient as getServerClient } from '@/lib/server/rpc';
 import { fetchWithTimeout } from '@/lib/utils/fetch';
 import type {
   BridgeAndDepositParams,
+  SequencePlan,
   SerializedSequencePlan,
   SerializedSequenceStep,
 } from '@/types/sequencer';
 import { useSequencer } from '../useSequencer';
 import { useWallet } from '../useWallet';
+
+vi.mock('server-only', () => ({}));
+vi.mock('@/lib/data/sequencePlans', () => ({
+  getSequencePlan: vi.fn(),
+  updateSequencePlanStep: vi.fn(),
+}));
+vi.mock('@/lib/server/rpc', () => ({ getPublicClient: vi.fn() }));
 
 // External I/O — no live network in tests.
 vi.mock('@/lib/utils/fetch', () => ({
@@ -23,7 +40,11 @@ vi.mock('@/lib/utils/fetch', () => ({
 
 vi.mock('wagmi', () => ({
   useSendTransaction: vi.fn(),
+  useSwitchChain: vi.fn(),
+  useConfig: () => ({}),
 }));
+
+vi.mock('wagmi/actions', () => ({ getAccount: vi.fn(), getPublicClient: vi.fn() }));
 
 vi.mock('@solana/wallet-adapter-react', () => ({
   useWallet: vi.fn(),
@@ -104,9 +125,9 @@ const BRIDGE_PARAMS: BridgeAndDepositParams = {
   slippagePercent: 0.5,
 };
 
-function jsonResponse(body: unknown, ok = true): Response {
-  // Minimal Response stand-in — the hook only reads .ok and .json().
-  return { ok, json: async () => body } as unknown as Response;
+function jsonResponse(body: unknown, ok = true, status = ok ? 200 : 409): Response {
+  // Minimal Response stand-in — the hook only reads .ok, .status and .json().
+  return { ok, status, json: async () => body } as unknown as Response;
 }
 
 function lastFetchBody(callIndex: number): Record<string, unknown> {
@@ -116,9 +137,22 @@ function lastFetchBody(callIndex: number): Record<string, unknown> {
 
 const sendTransactionAsync = vi.fn();
 const signSolanaTransaction = vi.fn();
+const switchChainAsync = vi.fn();
+const waitForTransactionReceipt = vi.fn();
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
+  vi.mocked(getAccount).mockReturnValue({ chainId: 42161 } as ReturnType<typeof getAccount>);
+  vi.mocked(getPublicClient).mockReturnValue({
+    waitForTransactionReceipt,
+  } as unknown as ReturnType<typeof getPublicClient>);
+  waitForTransactionReceipt.mockImplementation(async ({ hash }) => ({
+    status: 'success',
+    transactionHash: hash,
+  }));
+  vi.mocked(useSwitchChain).mockReturnValue({
+    switchChainAsync,
+  } as unknown as ReturnType<typeof useSwitchChain>);
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 
@@ -133,8 +167,36 @@ beforeEach(() => {
   } as unknown as ReturnType<typeof useSolanaWallet>);
 });
 
+/** What the server has saved. */
+let saved: SequencePlan;
+const onChain = { getTransactionCount: vi.fn(), getCode: vi.fn(), getTransaction: vi.fn() };
+
+/** The real step route over a plan in memory, so the hook meets the rules it will meet live. */
+async function server(url: string, init?: RequestInit): Promise<Response> {
+  if (init?.method !== 'PATCH') return Response.json({ plan: serializeSequencePlan(saved) });
+  const stepId = url.split('/').pop() ?? '';
+  return PATCH(new Request(`http://localhost${url}`, init), {
+    params: { planId: 'plan-1', stepId },
+  });
+}
+
+function startServer(plan: SerializedSequencePlan) {
+  saved = deserializeSequencePlan(plan);
+  vi.mocked(getSequencePlan).mockImplementation(async () => saved);
+  vi.mocked(updateSequencePlanStep).mockImplementation(async (_plan, _step, steps, status) => {
+    saved = { ...saved, steps, status };
+    return true;
+  });
+  onChain.getTransactionCount.mockResolvedValue(5);
+  vi.mocked(getServerClient).mockReturnValue(
+    onChain as unknown as ReturnType<typeof getServerClient>,
+  );
+  vi.mocked(fetchWithTimeout).mockImplementation(server);
+}
+
 /** Renders the hook and seeds it with a deserialized plan via setPlan. */
 function renderSeeded(serialized: SerializedSequencePlan = makeSerializedPlan()) {
+  startServer(serialized);
   const rendered = renderHook(() => useSequencer());
   act(() => {
     rendered.result.current.setPlan(serialized);
@@ -145,7 +207,7 @@ function renderSeeded(serialized: SerializedSequencePlan = makeSerializedPlan())
 describe('useSequencer — createPlan', () => {
   it('POSTs the template body and stores the deserialized plan', async () => {
     const serialized = makeSerializedPlan([
-      { unsignedTx: SERIALIZED_TX },
+      { transactions: [{ unsignedTx: SERIALIZED_TX }] },
       { id: 's2', dependsOn: ['s1'] },
     ]);
     vi.mocked(fetchWithTimeout).mockResolvedValueOnce(jsonResponse({ plan: serialized }));
@@ -168,8 +230,10 @@ describe('useSequencer — createPlan', () => {
     // Deserialization: ISO date -> Date, string value/gasLimit -> BigInt.
     expect(result.current.plan?.id).toBe('plan-1');
     expect(result.current.plan?.createdAt).toBeInstanceOf(Date);
-    expect(result.current.plan?.steps[0].unsignedTx?.value).toBe(1000000000000000000n);
-    expect(result.current.plan?.steps[0].unsignedTx?.gasLimit).toBe(210000n);
+    expect(result.current.plan?.steps[0].transactions?.[0].unsignedTx.value).toBe(
+      1000000000000000000n,
+    );
+    expect(result.current.plan?.steps[0].transactions?.[0].unsignedTx.gasLimit).toBe(210000n);
     expect(created).toBe(result.current.plan);
 
     // First dependency-free pending step is active.
@@ -253,7 +317,7 @@ describe('useSequencer — simulateStep (simulation gate)', () => {
 
     const updatedStep = makeSerializedStep({
       status: 'ready',
-      unsignedTx: SERIALIZED_TX,
+      transactions: [{ unsignedTx: SERIALIZED_TX }],
       simulation: {
         success: true,
         gasEstimate: '21000',
@@ -308,7 +372,7 @@ describe('useSequencer — executeStep', () => {
     makeSerializedPlan([
       {
         status: 'ready',
-        unsignedTx: SERIALIZED_TX,
+        transactions: [{ unsignedTx: SERIALIZED_TX }],
         simulation: { success: true, simulatedAt: '2026-07-11T00:01:00.000Z' },
       },
       { id: 's2', dependsOn: ['s1'] },
@@ -337,7 +401,6 @@ describe('useSequencer — executeStep', () => {
 
   it('PATCHes signing, sends the EVM tx, confirms, and unlocks the next step', async () => {
     const { result } = renderSeeded(readyPlan());
-    vi.mocked(fetchWithTimeout).mockResolvedValue(jsonResponse({}));
     sendTransactionAsync.mockResolvedValueOnce('0xtxhash');
 
     // Nothing is active while s1 awaits its signature.
@@ -350,6 +413,7 @@ describe('useSequencer — executeStep', () => {
 
     expect(txHash).toBe('0xtxhash');
     expect(sendTransactionAsync).toHaveBeenCalledWith({
+      account: WALLET,
       to: SERIALIZED_TX.to,
       data: SERIALIZED_TX.data,
       value: 1000000000000000000n,
@@ -358,12 +422,13 @@ describe('useSequencer — executeStep', () => {
 
     // DB updated before the wallet prompt, then after confirmation.
     const urls = vi.mocked(fetchWithTimeout).mock.calls.map((c) => c[0]);
-    expect(urls).toEqual([
-      '/api/sequencer/plan/plan-1/step/s1',
-      '/api/sequencer/plan/plan-1/step/s1',
-    ]);
+    expect(urls).toEqual(Array(3).fill('/api/sequencer/plan/plan-1/step/s1'));
     expect(lastFetchBody(0)).toMatchObject({ status: 'signing', acknowledged: true });
-    expect(lastFetchBody(1)).toMatchObject({ status: 'confirmed', txHash: '0xtxhash' });
+    expect(lastFetchBody(1)).toMatchObject({ status: 'signing', txHash: '0xtxhash' });
+    expect(lastFetchBody(2)).toMatchObject({
+      status: 'confirmed',
+      txHash: '0xtxhash',
+    });
 
     const step = result.current.plan?.steps[0];
     expect(step?.status).toBe('confirmed');
@@ -375,7 +440,6 @@ describe('useSequencer — executeStep', () => {
 
   it('ignores a second executeStep call while the first is in flight', async () => {
     const { result } = renderSeeded(readyPlan());
-    vi.mocked(fetchWithTimeout).mockResolvedValue(jsonResponse({}));
 
     let resolveTx: (hash: string) => void = () => {};
     sendTransactionAsync.mockReturnValueOnce(
@@ -402,7 +466,6 @@ describe('useSequencer — executeStep', () => {
 
   it('reverts the step to ready when the user rejects the signature', async () => {
     const { result } = renderSeeded(readyPlan());
-    vi.mocked(fetchWithTimeout).mockResolvedValue(jsonResponse({}));
     sendTransactionAsync.mockRejectedValueOnce(new Error('User rejected the request'));
 
     await act(async () => {
@@ -417,42 +480,43 @@ describe('useSequencer — executeStep', () => {
     expect(patchBodies.at(-1)).toMatchObject({ status: 'ready' });
   });
 
-  it('marks the step failed with a friendly message on broadcast failure', async () => {
+  it('keeps a step from being offered again when the wallet’s answer was lost', async () => {
     const { result } = renderSeeded(readyPlan());
-    vi.mocked(fetchWithTimeout).mockResolvedValue(jsonResponse({}));
-    sendTransactionAsync.mockRejectedValueOnce(new Error('nonce too low'));
+    sendTransactionAsync.mockRejectedValueOnce(new Error('request timed out'));
 
     await act(async () => {
-      await expect(result.current.executeStep('s1')).rejects.toThrow(
-        'Network error — please check your connection and retry',
-      );
+      await expect(result.current.executeStep('s1')).rejects.toThrow('did not say whether it sent');
     });
 
-    expect(result.current.plan?.steps[0].status).toBe('failed');
-    const patchBodies = vi.mocked(fetchWithTimeout).mock.calls.map((_, i) => lastFetchBody(i));
-    expect(patchBodies.at(-1)).toMatchObject({ status: 'failed' });
+    expect(result.current.plan?.steps[0].status).toBe('signing');
+    await act(async () => {
+      await expect(result.current.executeStep('s1')).rejects.toThrow('not ready');
+    });
+    expect(sendTransactionAsync).toHaveBeenCalledTimes(1);
   });
 
-  it('reverts to ready with the desync message when the signing PATCH fails', async () => {
+  it('never asks the wallet when the signing PATCH fails', async () => {
     const { result } = renderSeeded(readyPlan());
-    vi.mocked(fetchWithTimeout).mockResolvedValueOnce(jsonResponse({}, false));
+    vi.mocked(fetchWithTimeout).mockResolvedValueOnce(
+      jsonResponse({ error: 'step moved on' }, false),
+    );
 
     await act(async () => {
-      await expect(result.current.executeStep('s1')).rejects.toThrow(/State desynchronization/);
+      await expect(result.current.executeStep('s1')).rejects.toThrow('step moved on');
     });
 
     // The wallet is never prompted, the step returns to 'ready', and the
     // generic catch must not overwrite that with a 'failed' PATCH.
     expect(sendTransactionAsync).not.toHaveBeenCalled();
     expect(result.current.plan?.steps[0].status).toBe('ready');
-    expect(fetchWithTimeout).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the step confirmed when the tx lands on-chain but the confirm PATCH fails', async () => {
+  it('waits to be checked again when a mined transaction could not be saved', async () => {
     const { result } = renderSeeded(readyPlan());
     vi.mocked(fetchWithTimeout)
-      .mockResolvedValueOnce(jsonResponse({})) // signing PATCH
-      .mockResolvedValueOnce(jsonResponse({}, false)); // confirm PATCH
+      .mockImplementationOnce(server) // signing PATCH
+      .mockImplementationOnce(server) // hash PATCH
+      .mockResolvedValueOnce(jsonResponse({}, false, 400)); // confirm PATCH
     sendTransactionAsync.mockResolvedValueOnce('0xtxhash');
 
     await act(async () => {
@@ -460,12 +524,46 @@ describe('useSequencer — executeStep', () => {
         /Transaction successful on-chain/,
       );
     });
+    // Not moved on here, or the next simulation would start before the server knows.
+    expect(result.current.plan?.steps[0].status).toBe('signing');
 
-    // The on-chain result must win locally — never re-marked 'failed'.
-    const step = result.current.plan?.steps[0];
-    expect(step?.status).toBe('confirmed');
-    expect(step?.txHash).toBe('0xtxhash');
-    expect(fetchWithTimeout).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      await result.current.resumeStep('s1');
+    });
+    expect(result.current.plan?.steps[0]).toMatchObject({
+      status: 'confirmed',
+      txHash: '0xtxhash',
+    });
+    expect(sendTransactionAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a mined transaction only once the server has saved it', async () => {
+    const { result } = renderSeeded(readyPlan());
+    sendTransactionAsync.mockResolvedValueOnce('0xtxhash');
+    let save: () => void = () => {};
+    const isSaving = new Promise<void>((resolve) => {
+      save = resolve;
+    });
+    vi.mocked(fetchWithTimeout).mockImplementation(async (url, init) => {
+      if (String(init?.body).includes('"confirmed"')) await isSaving;
+      return server(url, init);
+    });
+
+    let done: Promise<string> = Promise.resolve('');
+    await act(async () => {
+      done = result.current.executeStep('s1');
+      await vi.waitFor(() => expect(lastFetchBody(2)).toMatchObject({ status: 'confirmed' }));
+    });
+    // The next step would start its simulation here, and the server would refuse it.
+    expect(result.current.plan?.steps[0].status).toBe('signing');
+    expect(result.current.currentStep).toBeNull();
+
+    save();
+    await act(async () => {
+      await done;
+    });
+    expect(result.current.currentStep?.id).toBe('s2');
+    expect(saved.steps[0].status).toBe('confirmed');
   });
 
   it('signs and broadcasts through the Solana wallet for solana steps', async () => {
@@ -473,16 +571,19 @@ describe('useSequencer — executeStep', () => {
       {
         chain: 'solana',
         status: 'ready',
-        unsignedTx: {
-          ...SERIALIZED_TX,
-          chainId: 'solana-mainnet',
-          data: Buffer.from([1, 2, 3]).toString('base64'),
-        },
+        transactions: [
+          {
+            unsignedTx: {
+              ...SERIALIZED_TX,
+              chainId: 'solana-mainnet',
+              data: Buffer.from([1, 2, 3]).toString('base64'),
+            },
+          },
+        ],
         simulation: { success: true, simulatedAt: '2026-07-11T00:01:00.000Z' },
       },
     ]);
     const { result } = renderSeeded(solanaPlan);
-    vi.mocked(fetchWithTimeout).mockResolvedValue(jsonResponse({}));
 
     const fakeUnsigned = { kind: 'versioned-tx' };
     vi.mocked(VersionedTransaction.deserialize).mockReturnValueOnce(
@@ -491,9 +592,9 @@ describe('useSequencer — executeStep', () => {
     const signedBytes = new Uint8Array([9, 9, 9]);
     signSolanaTransaction.mockResolvedValueOnce({ serialize: () => signedBytes });
     const sendRawTransaction = vi.fn().mockResolvedValueOnce('solTxHash');
-    const confirmTransaction = vi.fn().mockResolvedValueOnce({});
+    const confirmTransaction = vi.fn().mockResolvedValueOnce({ value: { err: null } });
     // Regular function (not arrow) so the mocked class can be `new`-ed.
-    vi.mocked(Connection).mockImplementationOnce(function connectionStub() {
+    vi.mocked(Connection).mockImplementation(function connectionStub() {
       return { sendRawTransaction, confirmTransaction } as unknown as Connection;
     });
 
@@ -511,31 +612,256 @@ describe('useSequencer — executeStep', () => {
   });
 });
 
-describe('useSequencer — signStep, setPlan, reset', () => {
-  it('signStep confirms the step locally and persists to the DB', async () => {
-    const { result } = renderSeeded();
-    vi.mocked(fetchWithTimeout).mockResolvedValueOnce(jsonResponse({}));
+describe('useSequencer — a step with several transactions', () => {
+  const APPROVE = { ...SERIALIZED_TX, data: '0x095ea7b3', value: '0', description: 'Approve' };
+  const SUPPLY = { ...SERIALIZED_TX, data: '0x617ba037', value: '0', description: 'Supply' };
+  const simulation = { success: true, simulatedAt: '2026-07-11T00:01:00.000Z' };
+  const steps = (overrides: Partial<SerializedSequenceStep> = {}) =>
+    makeSerializedPlan([
+      {
+        status: 'ready',
+        simulation,
+        transactions: [{ unsignedTx: APPROVE }, { unsignedTx: SUPPLY }],
+        ...overrides,
+      },
+      { id: 's2', dependsOn: ['s1'] },
+    ]);
+
+  it('signs the approval, simulates again, then signs the deposit', async () => {
+    const { result } = renderSeeded(steps());
+    sendTransactionAsync.mockResolvedValueOnce('0xapprove').mockResolvedValueOnce('0xsupply');
 
     await act(async () => {
-      await result.current.signStep('s1', '0xexternal');
+      await result.current.executeStep('s1');
     });
+    expect(result.current.plan?.steps[0].status).toBe('pending');
+    expect(result.current.currentStep?.id).toBe('s1');
 
-    expect(vi.mocked(fetchWithTimeout).mock.calls[0][0]).toBe('/api/sequencer/plan/plan-1/step/s1');
-    expect(lastFetchBody(0)).toMatchObject({ status: 'confirmed', txHash: '0xexternal' });
+    const updatedStep = makeSerializedStep({
+      status: 'ready',
+      simulation,
+      transactions: [
+        { unsignedTx: APPROVE, txHash: '0xapprove', confirmed: true },
+        { unsignedTx: SUPPLY },
+      ],
+    });
+    saved = { ...saved, steps: [deserializeSequenceStep(updatedStep), saved.steps[1]] };
+    vi.mocked(fetchWithTimeout).mockResolvedValueOnce(jsonResponse({ updatedStep }));
+    await act(async () => {
+      await result.current.simulateStep('s1');
+    });
+    await act(async () => {
+      await result.current.executeStep('s1');
+    });
+    expect(sendTransactionAsync.mock.calls.map(([tx]) => tx.data)).toEqual([
+      APPROVE.data,
+      SUPPLY.data,
+    ]);
+    expect(result.current.plan?.steps[0].status).toBe('confirmed');
+    expect(result.current.currentStep?.id).toBe('s2');
+  });
+
+  it('waits for a transaction sent before a reload, and sends nothing', async () => {
+    const { result } = renderSeeded(
+      steps({
+        status: 'signing',
+        transactions: [
+          { unsignedTx: APPROVE, txHash: '0xapprove', confirmed: true },
+          { unsignedTx: SUPPLY, txHash: '0xsupply' },
+        ],
+      }),
+    );
+    await act(async () => {
+      await result.current.resumeStep('s1');
+    });
+    expect(waitForTransactionReceipt).toHaveBeenCalledWith(
+      expect.objectContaining({ hash: '0xsupply' }),
+    );
+    expect(sendTransactionAsync).not.toHaveBeenCalled();
+    expect(result.current.plan?.steps[0].status).toBe('confirmed');
+  });
+
+  it('fails a transaction that reverted on-chain, and keeps the approval', async () => {
+    const { result } = renderSeeded(
+      steps({
+        transactions: [
+          { unsignedTx: APPROVE, txHash: '0xapprove', confirmed: true },
+          { unsignedTx: SUPPLY },
+        ],
+      }),
+    );
+    sendTransactionAsync.mockResolvedValueOnce('0xsupply');
+    waitForTransactionReceipt.mockResolvedValueOnce({ status: 'reverted' });
+    await act(async () => {
+      await expect(result.current.executeStep('s1')).rejects.toThrow('failed on-chain');
+    });
+    const step = result.current.plan?.steps[0];
+    expect(step?.status).toBe('failed');
+    expect(step?.transactions?.map((t) => t.txHash)).toEqual(['0xapprove', undefined]);
+    expect(result.current.currentStep?.id).not.toBe('s2');
+  });
+
+  it('stays signing while the receipt cannot be read', async () => {
+    const { result } = renderSeeded(steps());
+    sendTransactionAsync.mockResolvedValueOnce('0xapprove');
+    waitForTransactionReceipt.mockRejectedValueOnce(new Error('timeout'));
+    await act(async () => {
+      await expect(result.current.executeStep('s1')).rejects.toThrow('not confirmed yet');
+    });
     expect(result.current.plan?.steps[0]).toMatchObject({
-      status: 'confirmed',
-      txHash: '0xexternal',
+      status: 'signing',
+      transactions: [{ txHash: '0xapprove' }, {}],
     });
   });
 
+  it('saves a hash again when the server could not be reached', async () => {
+    const { result } = renderSeeded(steps());
+    vi.mocked(fetchWithTimeout)
+      .mockImplementationOnce(server)
+      .mockRejectedValueOnce(new Error('offline'));
+    sendTransactionAsync.mockResolvedValueOnce('0xapprove');
+    await act(async () => {
+      await result.current.executeStep('s1');
+    });
+    expect(lastFetchBody(1)).toEqual(lastFetchBody(2));
+    expect(lastFetchBody(2)).toMatchObject({ status: 'signing', txHash: '0xapprove' });
+  });
+
+  /** The server asked the wallet at nonce 5, and the answer was lost. */
+  const lost = () =>
+    steps({ status: 'signing', transactions: [{ unsignedTx: APPROVE, nonce: 5 }] });
+  const other = { from: WALLET, to: WALLET, input: '0x', value: 0n, nonce: 5, blockNumber: 9n };
+
+  it('starts over only once the server agrees that nothing was sent', async () => {
+    const { result } = renderSeeded(lost());
+    onChain.getTransactionCount.mockResolvedValue(6);
+    await act(async () => {
+      await expect(result.current.recoverStep('s1')).rejects.toThrow('cannot rule out');
+    });
+    expect(result.current.plan?.steps[0].status).toBe('signing');
+
+    onChain.getTransactionCount.mockResolvedValue(5);
+    await act(async () => {
+      await result.current.recoverStep('s1');
+    });
+    expect(result.current.plan?.steps[0].status).toBe('pending');
+    expect(sendTransactionAsync).not.toHaveBeenCalled();
+  });
+
+  it('has a pasted hash checked before it waits for it', async () => {
+    const { result } = renderSeeded(lost());
+    onChain.getTransaction.mockResolvedValue({
+      ...other,
+      to: APPROVE.to,
+      input: APPROVE.data,
+    });
+    await act(async () => {
+      await result.current.recoverStep('s1', '0xfound');
+    });
+    expect(lastFetchBody(0)).toMatchObject({ status: 'signing', txHash: '0xfound', verify: true });
+    expect(result.current.plan?.steps[0]).toMatchObject({ status: 'confirmed', txHash: '0xfound' });
+  });
+
+  it('frees a step whose transaction was cancelled, and waits for nothing', async () => {
+    const { result } = renderSeeded(lost());
+    onChain.getTransaction.mockResolvedValue(other);
+    onChain.getTransactionCount.mockResolvedValue(6);
+    await act(async () => {
+      await expect(result.current.recoverStep('s1', '0xcancel')).rejects.toThrow(
+        'this step sent nothing',
+      );
+    });
+    expect(result.current.plan?.steps[0].status).toBe('failed');
+    expect(waitForTransactionReceipt).not.toHaveBeenCalled();
+  });
+
+  it('takes over what another tab has already sent, instead of failing the step', async () => {
+    const { result } = renderSeeded(steps());
+    saved = deserializeSequencePlan(
+      steps({ status: 'signing', transactions: [{ unsignedTx: APPROVE, txHash: '0xother' }] }),
+    );
+    await act(async () => {
+      await expect(result.current.executeStep('s1')).rejects.toThrow('Invalid status transition');
+    });
+    expect(result.current.plan?.steps[0]).toMatchObject({
+      status: 'signing',
+      transactions: [{ txHash: '0xother' }],
+    });
+    expect(sendTransactionAsync).not.toHaveBeenCalled();
+  });
+});
+
+describe('useSequencer — network switch', () => {
+  const onBase = () =>
+    makeSerializedPlan([
+      {
+        chain: 'base',
+        status: 'ready',
+        transactions: [{ unsignedTx: { ...SERIALIZED_TX, chainId: 8453 } }],
+        simulation: { success: true, simulatedAt: '2026-07-11T00:01:00.000Z' },
+      },
+    ]);
+
+  it('asks for the switch before the wallet is asked to sign', async () => {
+    const { result } = renderSeeded(onBase());
+    sendTransactionAsync.mockResolvedValueOnce('0xtxhash');
+    await act(async () => {
+      await result.current.executeStep('s1');
+    });
+    expect(switchChainAsync).toHaveBeenCalledWith({ chainId: 8453 });
+    expect(switchChainAsync.mock.invocationCallOrder[0]).toBeLessThan(
+      sendTransactionAsync.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('leaves the step ready when the switch is refused', async () => {
+    const { result } = renderSeeded(onBase());
+    switchChainAsync.mockRejectedValueOnce(Object.assign(new Error('no'), { code: 4001 }));
+    await act(async () => {
+      await expect(result.current.executeStep('s1')).rejects.toThrow('Nothing was sent');
+    });
+    expect(result.current.plan?.steps[0].status).toBe('ready');
+    expect(fetchWithTimeout).not.toHaveBeenCalled();
+    expect(sendTransactionAsync).not.toHaveBeenCalled();
+  });
+});
+
+describe('useSequencer — completeBridge', () => {
+  it('unlocks the next step only once the arrival is saved', async () => {
+    const { result } = renderSeeded(
+      makeSerializedPlan([
+        { status: 'bridging', txHash: '0xsent' },
+        { id: 's2', dependsOn: ['s1'] },
+      ]),
+    );
+    expect(result.current.currentStep).toBeNull();
+    vi.mocked(fetchWithTimeout).mockResolvedValueOnce(jsonResponse({}, false));
+    await act(async () => {
+      await expect(result.current.completeBridge('s1')).rejects.toThrow('Your funds arrived');
+    });
+    expect(result.current.plan?.steps[0].status).toBe('bridging');
+
+    await act(async () => {
+      await result.current.completeBridge('s1');
+    });
+    expect(result.current.plan?.steps[0]).toMatchObject({ status: 'confirmed', txHash: '0xsent' });
+    expect(result.current.currentStep?.id).toBe('s2');
+  });
+});
+
+describe('useSequencer — setPlan, reset', () => {
   it('setPlan deserializes serialized plans, passes live plans through, and reset clears', () => {
     const { result } = renderHook(() => useSequencer());
 
     act(() => {
-      result.current.setPlan(makeSerializedPlan([{ unsignedTx: SERIALIZED_TX }]));
+      result.current.setPlan(
+        makeSerializedPlan([{ transactions: [{ unsignedTx: SERIALIZED_TX }] }]),
+      );
     });
     expect(result.current.plan?.createdAt).toBeInstanceOf(Date);
-    expect(result.current.plan?.steps[0].unsignedTx?.value).toBe(1000000000000000000n);
+    expect(result.current.plan?.steps[0].transactions?.[0].unsignedTx.value).toBe(
+      1000000000000000000n,
+    );
 
     const livePlan = result.current.plan;
     act(() => {

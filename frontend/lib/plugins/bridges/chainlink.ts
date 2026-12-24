@@ -20,23 +20,15 @@ import type {
   UnsignedTx,
 } from '@/types/shared';
 import type { BridgePlugin } from '../types/bridge-plugin';
+import { buildBridgeApproval } from './approval';
 
 /**
- * Builds the CCIP EVM2AnyMessage struct used by both getFee and ccipSend.
- * Native-ETH transfers carry no token amounts (value is attached separately);
- * ERC20 transfers carry a single token amount. Fees are paid in native gas.
+ * Builds the CCIP EVM2AnyMessage struct used by both getFee and ccipSend: one
+ * token amount, with the fee paid in native gas. Native ETH cannot be sent this
+ * way: the router keeps all of `msg.value` as its fee.
  */
-function buildCcipMessage(
-  token: string,
-  amount: string,
-  recipientAddress: string,
-  tokenAddress?: string,
-) {
+function buildCcipMessage(amount: string, recipientAddress: string, tokenAddress: string) {
   const receiver = encodeAbiParameters(parseAbiParameters('address'), [recipientAddress as Hex]);
-  const tokenAmounts =
-    token === 'ETH' || !tokenAddress
-      ? []
-      : [{ token: tokenAddress as Hex, amount: BigInt(amount) }];
   // 0x97a65719 = EVM extra args v1 tag; default destination gas limit 200k.
   const extraArgs = concat([
     '0x97a65719',
@@ -45,16 +37,17 @@ function buildCcipMessage(
   return {
     receiver,
     data: '0x' as Hex,
-    tokenAmounts,
+    tokenAmounts: [{ token: tokenAddress as Hex, amount: BigInt(amount) }],
     feeToken: '0x0000000000000000000000000000000000000000' as Hex, // pay in native
     extraArgs,
   };
 }
 
+// From docs.chain.link/ccip/directory/mainnet.
 const CCIP_ROUTERS: Partial<Record<ChainId, string>> = {
-  ethereum: '0x80226fc079A2dea56C78548F56E2e88ba1146f7d',
-  arbitrum: '0x141f057574EedcCC139bd700f608700e8b58DdE8',
-  base: '0x881e3A65B4976C13802645975F58bCD25d0f2193',
+  ethereum: '0x80226fc0Ee2b096224EeAc085Bb9a8cba1146f7D',
+  arbitrum: '0x141fa059441E0ca23ce184B6A78bafD2A517DdE8',
+  base: '0x881e3A65B4d4a04dD529061dd0071cf975F58bCD',
 };
 
 const CCIP_SELECTORS: Partial<Record<ChainId, bigint>> = {
@@ -124,7 +117,8 @@ const GET_FEE_ABI = [
 ] as const;
 
 interface ChainlinkRawQuote {
-  destSelector: bigint;
+  /** A uint64 as text, because a quote travels as JSON. */
+  destSelector: string;
   fromChain: ChainId;
   toChain: ChainId;
   token: string;
@@ -135,7 +129,8 @@ interface ChainlinkRawQuote {
 export const chainlinkBridgePlugin: BridgePlugin = {
   id: 'chainlink',
   displayName: 'Chainlink CCIP',
-  supportedTokens: ['ETH', 'USDC', 'LINK'],
+  supportedTokens: ['USDC', 'LINK'],
+  unavailableReason: 'Verdant cannot tell yet when a Chainlink CCIP transfer has arrived.',
   supportedRoutes: [
     { from: 'ethereum', to: 'arbitrum' },
     { from: 'arbitrum', to: 'ethereum' },
@@ -155,13 +150,13 @@ export const chainlinkBridgePlugin: BridgePlugin = {
 
     const tokenConfig = SUPPORTED_TOKENS[token];
     const tokenAddress = tokenConfig?.addresses[fromChain];
-    if (!tokenAddress && token !== 'ETH') return null;
+    if (!tokenAddress) return null;
 
     // Query the real CCIP fee on-chain via the router, then price it in USD.
     let feeUsd = 0;
     try {
       const client = getPublicClient(fromChain);
-      const message = buildCcipMessage(token, amount, recipientAddress, tokenAddress);
+      const message = buildCcipMessage(amount, recipientAddress, tokenAddress);
       const fee = await client.readContract({
         address: routerAddress as Hex,
         abi: GET_FEE_ABI,
@@ -183,7 +178,7 @@ export const chainlinkBridgePlugin: BridgePlugin = {
       slippagePercent: params.slippagePercent,
       expiresAt: new Date(Date.now() + BRIDGE_QUOTE_TTL_MS),
       rawQuote: {
-        destSelector,
+        destSelector: destSelector.toString(),
         fromChain,
         toChain,
         token,
@@ -193,18 +188,18 @@ export const chainlinkBridgePlugin: BridgePlugin = {
     };
   },
 
-  async buildBridgeTx(quote: BridgeQuote): Promise<UnsignedTx> {
+  async buildBridgeTx(quote: BridgeQuote): Promise<UnsignedTx[]> {
     const raw = quote.rawQuote as ChainlinkRawQuote;
-    const { destSelector, fromChain, token, amount, recipientAddress } = raw;
+    const { fromChain, token, amount, recipientAddress } = raw;
+    const destSelector = BigInt(raw.destSelector);
     const routerAddress = CCIP_ROUTERS[fromChain];
     if (!routerAddress) throw new Error(`No CCIP router for ${fromChain}`);
 
     const tokenConfig = SUPPORTED_TOKENS[token];
     const tokenAddress = tokenConfig?.addresses[fromChain];
-    if (!tokenAddress && token !== 'ETH')
-      throw new Error(`Token ${token} not supported on ${fromChain}`);
+    if (!tokenAddress) throw new Error(`Token ${token} not supported on ${fromChain}`);
 
-    const message = buildCcipMessage(token, amount, recipientAddress, tokenAddress);
+    const message = buildCcipMessage(amount, recipientAddress, tokenAddress);
 
     // Fetch the required native fee from the router
     const client = getPublicClient(fromChain);
@@ -221,13 +216,24 @@ export const chainlinkBridgePlugin: BridgePlugin = {
       args: [destSelector, message],
     });
 
-    return {
-      chainId: getChainId(fromChain),
-      to: routerAddress,
-      data,
-      value: token === 'ETH' ? BigInt(amount) + fee : fee,
-      description: `Bridge ${token} via Chainlink CCIP`,
-    };
+    const chainId = getChainId(fromChain);
+    return [
+      buildBridgeApproval({
+        chainId,
+        tokenAddress,
+        spender: routerAddress,
+        amount: BigInt(amount),
+        symbol: token,
+        bridgeName: 'Chainlink CCIP',
+      }),
+      {
+        chainId,
+        to: routerAddress,
+        data,
+        value: fee,
+        description: `Bridge ${token} via Chainlink CCIP`,
+      },
+    ];
   },
 
   async pollStatus(txHash: string, fromChain: ChainId): Promise<BridgeStatus> {

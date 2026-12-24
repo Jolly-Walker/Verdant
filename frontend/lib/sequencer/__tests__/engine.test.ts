@@ -6,8 +6,13 @@ import {
   canExecuteStep,
   canSimulateStep,
   computePlanStatus,
+  currentTransaction,
   deserializeSequencePlan,
   getActiveStep,
+  isRouteExpired,
+  recordBroadcast,
+  recordMined,
+  recordVoided,
   serializeSequencePlan,
   validatePlan,
 } from '../engine';
@@ -37,16 +42,87 @@ const createStep = (id: string, status: StepStatus, dependsOn: string[] = []): S
     amount: '100',
     userAddress: '0x123',
   },
-  unsignedTx: {
-    chainId: 'ethereum',
-    to: '0xTo',
-    data: '0xData',
-    value: 1000000000000000000n, // 1 ETH
-    description: 'Test Tx',
-  },
+  transactions: [
+    {
+      unsignedTx: {
+        chainId: 'ethereum',
+        to: '0xTo',
+        data: '0xData',
+        value: 1000000000000000000n, // 1 ETH
+        description: 'Test Tx',
+      },
+    },
+  ],
 });
 
 describe('Sequencer Engine', () => {
+  describe('a step with several transactions', () => {
+    const approveThenSupply = (): SequenceStep => {
+      const step = createStep('1', 'signing');
+      const [{ unsignedTx }] = step.transactions ?? [];
+      step.simulation = { success: true, simulatedAt: new Date() };
+      step.transactions = [
+        { unsignedTx: { ...unsignedTx, description: 'Approve' } },
+        { unsignedTx: { ...unsignedTx, description: 'Supply' } },
+      ];
+      return step;
+    };
+
+    it('goes back to be simulated until its last transaction is mined', () => {
+      let step = approveThenSupply();
+      step = { ...step, ...recordMined(step, '0xa') };
+      expect(step.status).toBe('pending');
+      expect(step.simulation).toBeUndefined();
+      expect(step.txHash).toBeUndefined();
+      expect(currentTransaction(step)?.unsignedTx.description).toBe('Supply');
+
+      step = { ...step, status: 'signing', ...recordMined(step, '0xb') };
+      expect(step.status).toBe('confirmed');
+      expect(step.txHash).toBe('0xb');
+      expect(step.transactions?.map((t) => t.txHash)).toEqual(['0xa', '0xb']);
+      expect(currentTransaction(step)).toBeUndefined();
+    });
+
+    it('offers a transaction that did nothing again, and keeps the ones that were mined', () => {
+      let step = approveThenSupply();
+      step = { ...step, ...recordMined(step, '0xa') };
+      step = { ...step, ...recordBroadcast(step, '0xb') };
+      expect(currentTransaction(step)?.txHash).toBe('0xb');
+      step = { ...step, ...recordVoided(step) };
+      expect(step.status).toBe('failed');
+      expect(step.transactions?.map((t) => t.txHash)).toEqual(['0xa', undefined]);
+    });
+
+    it('sends a bridge step on to wait for delivery, with the route it was signed for', () => {
+      const step: SequenceStep = {
+        ...createStep('1', 'signing'),
+        pluginId: 'layerzero',
+        buildParams: {
+          fromChain: 'arbitrum',
+          toChain: 'base',
+          token: 'USDC',
+          amount: '1',
+          recipientAddress: '0x123',
+          slippagePercent: 0.5,
+        },
+        route: {
+          bridgeId: 'across',
+          feeUsd: 0.9,
+          estimatedTimeSeconds: 30,
+          expiresAt: '2026-05-17T00:01:30.000Z',
+        },
+      };
+      expect(recordMined(step, '0xa')).toMatchObject({
+        status: 'bridging',
+        txHash: '0xa',
+        pluginId: 'across',
+        buildParams: { feeUsd: 0.9 },
+      });
+      expect(isRouteExpired(step, Date.parse('2026-05-17T00:01:29.000Z'))).toBe(false);
+      expect(isRouteExpired(step, Date.parse('2026-05-17T00:01:30.000Z'))).toBe(true);
+    });
+  });
+
   describe('Serialization', () => {
     it('correctly serializes and deserializes a plan with BigInts and Dates', () => {
       const plan = createBasePlan();
@@ -62,8 +138,8 @@ describe('Sequencer Engine', () => {
 
       // Check serialization
       expect(typeof serialized.createdAt).toBe('string');
-      expect(typeof serialized.steps[0].unsignedTx?.value).toBe('string');
-      expect(serialized.steps[0].unsignedTx?.value).toBe('1000000000000000000');
+      expect(typeof serialized.steps[0].transactions?.[0].unsignedTx.value).toBe('string');
+      expect(serialized.steps[0].transactions?.[0].unsignedTx.value).toBe('1000000000000000000');
       expect(typeof serialized.steps[0].simulation?.gasEstimate).toBe('string');
       expect(serialized.steps[0].simulation?.gasEstimate).toBe('21000');
       expect(typeof serialized.steps[0].simulation?.simulatedAt).toBe('string');
@@ -72,8 +148,8 @@ describe('Sequencer Engine', () => {
       const deserialized = deserializeSequencePlan(serialized);
       expect(deserialized.createdAt).toBeInstanceOf(Date);
       expect(deserialized.createdAt.toISOString()).toBe('2026-05-17T00:00:00.000Z');
-      expect(typeof deserialized.steps[0].unsignedTx?.value).toBe('bigint');
-      expect(deserialized.steps[0].unsignedTx?.value).toBe(1000000000000000000n);
+      expect(typeof deserialized.steps[0].transactions?.[0].unsignedTx.value).toBe('bigint');
+      expect(deserialized.steps[0].transactions?.[0].unsignedTx.value).toBe(1000000000000000000n);
       expect(typeof deserialized.steps[0].simulation?.gasEstimate).toBe('bigint');
       expect(deserialized.steps[0].simulation?.gasEstimate).toBe(21000n);
       expect(deserialized.steps[0].simulation?.simulatedAt).toBeInstanceOf(Date);

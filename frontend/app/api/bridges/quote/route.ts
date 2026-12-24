@@ -61,6 +61,7 @@ export async function GET(req: NextRequest) {
     // 2. Fetch new quotes if no cache hit
     const eligible = Object.values(BRIDGE_REGISTRY).filter(
       (b) =>
+        !b.unavailableReason &&
         b.supportedTokens.includes(token) &&
         b.supportedRoutes.some((r) => r.from === fromChain && r.to === toChain),
     );

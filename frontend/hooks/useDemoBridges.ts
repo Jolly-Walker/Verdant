@@ -1,11 +1,10 @@
 import type { UseBridgesReturn } from '@/hooks/useBridges';
 import { demoBridgeRoutes } from '@/lib/demo/cost';
-import { delay, demoTxHash } from '@/lib/demo/simulate';
-import { DEMO_WALLET_ADDRESS } from '@/lib/demo/wallet';
+import { delay } from '@/lib/demo/simulate';
 
 /**
- * Demo version of useBridges: sample quotes and a simulated transfer. Nothing
- * here can reach a wallet or a bridge.
+ * Demo version of useBridges: sample quotes, delivered at the first check.
+ * Nothing here can reach a wallet or a bridge.
  */
 const DEMO_BRIDGES: UseBridgesReturn = {
   getQuotes: async ({ toChain, amount, slippagePercent, plannedBridgeId = '', plannedFeeUsd }) => {
@@ -21,17 +20,6 @@ const DEMO_BRIDGES: UseBridgesReturn = {
         rawQuote: null,
       }),
     );
-  },
-  buildTransaction: async (bridgeId) => ({
-    chainId: 'demo',
-    to: DEMO_WALLET_ADDRESS,
-    data: '0x',
-    value: '0',
-    description: `Simulated ${bridgeId} transfer`,
-  }),
-  sendTransaction: async () => {
-    await delay(800);
-    return demoTxHash('bridge');
   },
   pollStatus: async () => ({ status: 'complete' }),
 };

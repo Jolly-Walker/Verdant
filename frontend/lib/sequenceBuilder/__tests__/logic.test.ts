@@ -210,7 +210,7 @@ describe('Sequence Builder Logic', () => {
           fromChain: 'arbitrum',
           toChain: 'base',
           token: 'USDC',
-          amount: '1000',
+          amount: '1000000000',
           recipientAddress: '0xwallet',
           slippagePercent: 0.5,
         },
@@ -228,11 +228,12 @@ describe('Sequence Builder Logic', () => {
           protocol: '1inch',
           chain: 'base',
           asset: 'USDC',
-          amount: '998.8',
+          amount: '998800000',
           userAddress: '0xwallet',
           extraParams: {
             toToken: 'WETH',
             feeUsd: 0.4,
+            isWei: true,
           },
         },
       });
@@ -249,8 +250,9 @@ describe('Sequence Builder Logic', () => {
           protocol: 'euler',
           chain: 'base',
           asset: 'WETH',
-          amount: '0.4',
+          amount: '400000000000000000',
           userAddress: '0xwallet',
+          extraParams: { isWei: true },
         },
       });
     });
@@ -298,8 +300,9 @@ describe('Sequence Builder Logic', () => {
           protocol: 'aave',
           chain: 'arbitrum',
           asset: 'USDC',
-          amount: '500',
+          amount: '500000000',
           userAddress: '0xwallet',
+          extraParams: { isWei: true },
         },
       });
 
@@ -317,8 +320,9 @@ describe('Sequence Builder Logic', () => {
           protocol: 'aave',
           chain: 'arbitrum',
           asset: 'USDC',
-          amount: '500',
+          amount: '500000000',
           userAddress: '0xwallet',
+          extraParams: { isWei: true },
         },
       });
 
@@ -334,8 +338,9 @@ describe('Sequence Builder Logic', () => {
           protocol: 'aave',
           chain: 'arbitrum',
           asset: 'USDC',
-          amount: '500',
+          amount: '500000000',
           userAddress: '0xwallet',
+          extraParams: { isWei: true },
         },
       });
     });
@@ -378,7 +383,7 @@ describe('Sequence Builder Logic', () => {
       expect(withdraw).toBeDefined();
       const params = withdraw!.buildParams as { asset: string; amount: string; protocol: string };
       expect(params.asset).toBe('WBTC'); // from tokenOut, not 'WETH'
-      expect(params.amount).toBe('0.01'); // from tokenOut, not 'max'
+      expect(params.amount).toBe('1000000'); // from tokenOut, not 'max'
       expect(params.protocol).toBe('aave'); // falls back to the repay protocol
     });
   });

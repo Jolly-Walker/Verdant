@@ -12,7 +12,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { getTemplateDisplayName } from '@/lib/sequencer/templates';
 import type { CostPreviewResult } from '@/types/quote';
 import type { SequencePlan } from '@/types/sequencer';
-import type { BridgeQuote } from '@/types/shared';
+import type { BridgeId } from '@/types/shared';
 import { CurrentStep, type StepProblem } from './CurrentStep';
 import { SequenceComplete } from './SequenceComplete';
 import { StepProgress } from './StepProgress';
@@ -27,10 +27,18 @@ interface SequencePlanViewProps {
   /** Why the last attempt to simulate or sign did not go through. */
   problem: StepProblem | null;
   onSign: (stepId: string) => void;
-  onRetrySimulation: (stepId: string) => void;
-  onBridged: (stepId: string, txHash: string, quote: BridgeQuote) => void;
+  onSimulate: (stepId: string, bridgeId?: BridgeId) => void;
+  /** Waits again for a transaction that was already sent. */
+  onResume: (stepId: string) => void;
+  /** Settles a step whose wallet answer was lost. */
+  onRecover: (stepId: string, txHash?: string) => void;
+  onBridgeArrived: (stepId: string) => Promise<void>;
+  /** The step whose wallet prompt or transaction this tab is waiting for. */
+  busyStepId: string | null;
   costResult: CostPreviewResult | null;
   costLoading: boolean;
+  /** Why the current costs did not load. */
+  costError: string | null;
   staleStepIds: Set<string>;
   expiredStepIds: Set<string>;
   onRefetchCost: () => void;
@@ -45,10 +53,14 @@ export function SequencePlanView({
   currentStepId,
   problem,
   onSign,
-  onRetrySimulation,
-  onBridged,
+  onSimulate,
+  onResume,
+  onRecover,
+  onBridgeArrived,
+  busyStepId,
   costResult,
   costLoading,
+  costError,
   staleStepIds,
   expiredStepIds,
   onRefetchCost,
@@ -72,10 +84,6 @@ export function SequencePlanView({
       ?.querySelector<HTMLElement>(`[data-at=${JSON.stringify(at)}] :is(h1, h2)`)
       ?.focus();
   }, [at]);
-
-  const totalGasCost = plan.steps.reduce((sum, s) => sum + (s.simulation?.gasCostUsd || 0), 0);
-  // The receipt itemizes `costResult`, so the total must be the same one.
-  const costUsd = costResult?.totalCostUsd ?? (plan.totalCostUsd || totalGasCost);
 
   return (
     <MossGround edges={EDGES} className="flex min-h-dvh flex-col">
@@ -119,7 +127,10 @@ export function SequencePlanView({
                 transition={{ ...SETTLE, delay: 0.08 }}
               >
                 {isComplete ? (
-                  <SequenceComplete costUsd={costUsd} />
+                  <SequenceComplete
+                    costUsd={costResult?.totalCostUsd ?? null}
+                    plannedCostUsd={costError ? plan.totalCostUsd : null}
+                  />
                 ) : (
                   current && (
                     <CurrentStep
@@ -130,8 +141,11 @@ export function SequencePlanView({
                       warnings={costResult?.warnings ?? []}
                       problem={problem}
                       onSign={() => onSign(current.id)}
-                      onRetrySimulation={() => onRetrySimulation(current.id)}
-                      onBridged={(txHash, quote) => onBridged(current.id, txHash, quote)}
+                      isBusy={busyStepId === current.id}
+                      onSimulate={(bridgeId) => onSimulate(current.id, bridgeId)}
+                      onResume={() => onResume(current.id)}
+                      onRecover={(txHash) => onRecover(current.id, txHash)}
+                      onBridgeArrived={() => onBridgeArrived(current.id)}
                     />
                   )
                 )}
@@ -144,8 +158,9 @@ export function SequencePlanView({
                 <div className="mt-7 max-w-[620px]">
                   <CostPreview
                     result={costResult}
-                    totalUsd={costUsd}
+                    plannedTotalUsd={plan.totalCostUsd}
                     isLoading={costLoading}
+                    error={costError}
                     staleStepIds={staleStepIds}
                     expiredStepIds={expiredStepIds}
                     onRefetch={onRefetchCost}

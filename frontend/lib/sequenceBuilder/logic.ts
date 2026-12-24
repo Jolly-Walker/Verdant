@@ -1,6 +1,7 @@
 import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
 import { getChainDisplayName } from '@/lib/utils/chains';
 import { dailyGain } from '@/lib/utils/payback';
+import { toTokenBaseUnits } from '@/lib/utils/units';
 import type { Position } from '@/types/position';
 import type { SequencePlan, SequenceStep } from '@/types/sequencer';
 import type { BridgeQuoteParams, ChainId, TxBuildParams } from '@/types/shared';
@@ -162,6 +163,7 @@ function describeSequence(steps: BuilderStep[]): string {
   return `${list.charAt(0).toUpperCase()}${list.slice(1)} ${asset}`.trim();
 }
 
+/** Turns the canvas into a plan. The canvas counts in token units; every plan step carries base units. */
 export function builderStepsToSequencePlan(
   steps: BuilderStep[],
   walletAddress: string,
@@ -214,8 +216,9 @@ export function builderStepsToSequencePlan(
           protocol,
           chain: step.tokenIn.chain,
           asset: step.tokenIn.token,
-          amount: step.tokenIn.amount.toString(),
+          amount: toTokenBaseUnits(step.tokenIn.amount, step.tokenIn.token),
           userAddress: walletAddress,
+          extraParams: { isWei: true },
         },
       });
 
@@ -232,8 +235,9 @@ export function builderStepsToSequencePlan(
           protocol: withdrawProtocol,
           chain: step.tokenOut.chain,
           asset: step.tokenOut.token,
-          amount: step.tokenOut.amount.toString(),
+          amount: toTokenBaseUnits(step.tokenOut.amount, step.tokenOut.token),
           userAddress: walletAddress,
+          extraParams: { isWei: true },
         },
       });
 
@@ -256,8 +260,9 @@ export function builderStepsToSequencePlan(
           protocol,
           chain: step.tokenIn.chain,
           asset: step.tokenIn.token,
-          amount: step.tokenIn.amount.toString(),
+          amount: toTokenBaseUnits(step.tokenIn.amount, step.tokenIn.token),
           userAddress: walletAddress,
+          extraParams: { isWei: true },
         };
         break;
       }
@@ -268,7 +273,7 @@ export function builderStepsToSequencePlan(
           fromChain: step.tokenIn.chain,
           toChain: step.toChain,
           token: step.tokenIn.token,
-          amount: step.tokenIn.amount.toString(),
+          amount: toTokenBaseUnits(step.tokenIn.amount, step.tokenIn.token),
           recipientAddress: walletAddress,
           slippagePercent: 0.5,
         };
@@ -282,11 +287,12 @@ export function builderStepsToSequencePlan(
           protocol: '1inch',
           chain: step.tokenIn.chain,
           asset: step.tokenIn.token,
-          amount: step.tokenIn.amount.toString(),
+          amount: toTokenBaseUnits(step.tokenIn.amount, step.tokenIn.token),
           userAddress: walletAddress,
           extraParams: {
             toToken: step.toToken,
             feeUsd: step.feeUsd,
+            isWei: true,
           },
         };
         break;
@@ -299,8 +305,9 @@ export function builderStepsToSequencePlan(
           protocol: step.destination.protocol,
           chain: step.tokenIn.chain,
           asset: step.tokenIn.token,
-          amount: step.tokenIn.amount.toString(),
+          amount: toTokenBaseUnits(step.tokenIn.amount, step.tokenIn.token),
           userAddress: walletAddress,
+          extraParams: { isWei: true },
         };
         break;
       }
@@ -314,8 +321,9 @@ export function builderStepsToSequencePlan(
           protocol,
           chain: step.tokenIn.chain,
           asset: step.tokenIn.token,
-          amount: step.tokenIn.amount.toString(),
+          amount: toTokenBaseUnits(step.tokenIn.amount, step.tokenIn.token),
           userAddress: walletAddress,
+          extraParams: { isWei: true },
         };
         break;
       }

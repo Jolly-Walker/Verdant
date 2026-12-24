@@ -24,6 +24,7 @@ export function buildCrossChainRebalancePlan(params: CrossChainRebalanceParams):
         asset: params.asset,
         amount: params.amount,
         userAddress: params.walletAddress,
+        extraParams: { isWei: true },
       },
     },
   ];
@@ -61,6 +62,7 @@ export function buildCrossChainRebalancePlan(params: CrossChainRebalanceParams):
       asset: params.asset,
       amount: params.amount,
       userAddress: params.walletAddress,
+      extraParams: { isWei: true },
     },
   });
 

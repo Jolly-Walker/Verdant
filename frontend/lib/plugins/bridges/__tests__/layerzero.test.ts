@@ -1,3 +1,4 @@
+import { decodeFunctionData, erc20Abi, type Hex } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
@@ -93,13 +94,17 @@ describe('layerzeroBridgePlugin', () => {
       },
     };
 
-    const tx = await layerzeroBridgePlugin.buildBridgeTx(mockQuote as BridgeQuote);
+    const [approval, tx] = await layerzeroBridgePlugin.buildBridgeTx(mockQuote as BridgeQuote);
 
     expect(tx.chainId).toBe(1);
     expect(tx.to).toBe('0x28b5a0e9C621a5BadaA536219b3a228C8168cf5d');
     expect(tx.data).toBeDefined();
     expect(tx.value).toBe(0n);
     expect(tx.description).toContain('Bridge USDC');
+    expect(decodeFunctionData({ abi: erc20Abi, data: approval.data as Hex }).args).toEqual([
+      tx.to,
+      100000000n,
+    ]);
   });
 
   it('reports complete once Circle has attested the burn', async () => {

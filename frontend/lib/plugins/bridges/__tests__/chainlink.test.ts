@@ -1,3 +1,4 @@
+import { decodeFunctionData, erc20Abi, type Hex } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
@@ -44,7 +45,8 @@ describe('chainlinkBridgePlugin', () => {
     // 0.001 ETH fee × $3000 = $3.00
     expect(quote?.feeUsd).toBeCloseTo(3.0, 6);
     // @ts-expect-error - accessing rawQuote
-    expect(quote?.rawQuote.destSelector).toBe(4949039107694359620n);
+    expect(quote?.rawQuote.destSelector).toBe('4949039107694359620');
+    expect(() => JSON.stringify(quote)).not.toThrow();
     expect(mockPublicClient.readContract).toHaveBeenCalledWith(
       expect.objectContaining({ functionName: 'getFee' }),
     );
@@ -92,7 +94,7 @@ describe('chainlinkBridgePlugin', () => {
       slippagePercent: 0.1,
       expiresAt: new Date(),
       rawQuote: {
-        destSelector: 4949039107694359620n,
+        destSelector: '4949039107694359620',
         fromChain: 'ethereum',
         toChain: 'arbitrum',
         token: 'USDC',
@@ -101,13 +103,17 @@ describe('chainlinkBridgePlugin', () => {
       },
     };
 
-    const tx = await chainlinkBridgePlugin.buildBridgeTx(mockQuote as BridgeQuote);
+    const [approval, tx] = await chainlinkBridgePlugin.buildBridgeTx(mockQuote as BridgeQuote);
 
     expect(tx.chainId).toBe(1);
-    expect(tx.to).toBe('0x80226fc079A2dea56C78548F56E2e88ba1146f7d');
+    expect(tx.to).toBe('0x80226fc0Ee2b096224EeAc085Bb9a8cba1146f7D');
     expect(tx.data).toBeDefined();
     expect(tx.value).toBe(1000000000000000n); // Just the fee
     expect(tx.description).toContain('Bridge USDC');
+    expect(decodeFunctionData({ abi: erc20Abi, data: approval.data as Hex }).args).toEqual([
+      tx.to,
+      100000000n,
+    ]);
     expect(mockPublicClient.readContract).toHaveBeenCalledWith(
       expect.objectContaining({
         functionName: 'getFee',
@@ -115,31 +121,8 @@ describe('chainlinkBridgePlugin', () => {
     );
   });
 
-  it('should build a bridge transaction for ETH correctly', async () => {
-    const amount = 1000000000000000000n;
-    const fee = 1000000000000000n;
-    const mockQuote: Partial<BridgeQuote> = {
-      bridgeId: 'chainlink',
-      feeUsd: 2.5,
-      estimatedTimeSeconds: 900,
-      expectedOutputAmount: amount.toString(),
-      slippagePercent: 0.1,
-      expiresAt: new Date(),
-      rawQuote: {
-        destSelector: 4949039107694359620n,
-        fromChain: 'ethereum',
-        toChain: 'arbitrum',
-        token: 'ETH',
-        amount: amount.toString(),
-        recipientAddress: '0x1234567890123456789012345678901234567890',
-      },
-    };
-
-    const tx = await chainlinkBridgePlugin.buildBridgeTx(mockQuote as BridgeQuote);
-
-    expect(tx.chainId).toBe(1);
-    expect(tx.value).toBe(amount + fee); // Amount + fee
-    expect(tx.description).toContain('Bridge ETH');
+  it('never quotes ETH, which the router would keep as its fee', async () => {
+    expect(await chainlinkBridgePlugin.getQuote({ ...mockQuoteParams, token: 'ETH' })).toBeNull();
   });
 
   it('should build a bridge transaction for LINK correctly', async () => {
@@ -151,7 +134,7 @@ describe('chainlinkBridgePlugin', () => {
       slippagePercent: 0.1,
       expiresAt: new Date(),
       rawQuote: {
-        destSelector: 4949039107694359620n,
+        destSelector: '4949039107694359620',
         fromChain: 'ethereum',
         toChain: 'arbitrum',
         token: 'LINK',
@@ -160,13 +143,14 @@ describe('chainlinkBridgePlugin', () => {
       },
     };
 
-    const tx = await chainlinkBridgePlugin.buildBridgeTx(mockQuote as BridgeQuote);
+    const [approval, tx] = await chainlinkBridgePlugin.buildBridgeTx(mockQuote as BridgeQuote);
 
     expect(tx.chainId).toBe(1);
-    expect(tx.to).toBe('0x80226fc079A2dea56C78548F56E2e88ba1146f7d');
+    expect(tx.to).toBe('0x80226fc0Ee2b096224EeAc085Bb9a8cba1146f7D');
     expect(tx.data).toBeDefined();
     expect(tx.value).toBe(1000000000000000n); // Just the fee
     expect(tx.description).toContain('Bridge LINK');
+    expect(approval.to).toBe('0x514910771AF9Ca656af840dff83E8264EcF986CA');
   });
 
   it('should return pending status with tracking URL', async () => {
@@ -190,7 +174,7 @@ describe('chainlinkBridgePlugin', () => {
         fromChain: 'solana' as unknown as ChainId,
         token: 'USDC',
         amount: '1000000',
-        destSelector: 4949039107694359620n,
+        destSelector: '4949039107694359620',
       },
     };
     await expect(chainlinkBridgePlugin.buildBridgeTx(mockQuote as BridgeQuote)).rejects.toThrow(
@@ -205,7 +189,7 @@ describe('chainlinkBridgePlugin', () => {
         fromChain: 'ethereum',
         token: 'UNSUPPORTED',
         amount: '1000000',
-        destSelector: 4949039107694359620n,
+        destSelector: '4949039107694359620',
       },
     };
     await expect(chainlinkBridgePlugin.buildBridgeTx(mockQuote as BridgeQuote)).rejects.toThrow(

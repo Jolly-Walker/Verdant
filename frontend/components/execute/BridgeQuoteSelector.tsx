@@ -9,6 +9,8 @@ interface BridgeQuoteSelectorProps {
   quotes: BridgeQuote[];
   selectedId: BridgeId | null;
   onSelect: (quote: BridgeQuote) => void;
+  /** While the chosen route is being checked or signed. */
+  isLocked?: boolean;
   /** Transfer value, for the high-fee flag; without it no quote is flagged. */
   amountUsd?: number;
 }
@@ -18,6 +20,7 @@ export function BridgeQuoteSelector({
   quotes,
   selectedId,
   onSelect,
+  isLocked,
   amountUsd,
 }: BridgeQuoteSelectorProps) {
   return (
@@ -36,6 +39,7 @@ export function BridgeQuoteSelector({
               <button
                 type="button"
                 aria-pressed={isSelected}
+                disabled={isLocked}
                 onClick={() => onSelect(quote)}
                 className={`flex w-full items-center gap-4 rounded-2xl px-4 py-3 text-left leading-snug transition-colors ${
                   isSelected ? 'bg-floor-bank' : 'hover:bg-floor-step/50'

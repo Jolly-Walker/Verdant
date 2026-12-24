@@ -3,19 +3,21 @@ import type {
   SequenceStep,
   SerializedSequencePlan,
   SerializedSequenceStep,
+  StepTransaction,
 } from '@/types/sequencer';
-import { ALL_CHAINS } from '@/types/shared';
+import { ALL_CHAINS, type UnsignedTx } from '@/types/shared';
 
 export function serializeSequenceStep(step: SequenceStep): SerializedSequenceStep {
   return {
     ...step,
-    unsignedTx: step.unsignedTx
-      ? {
-          ...step.unsignedTx,
-          value: step.unsignedTx.value.toString(),
-          gasLimit: step.unsignedTx.gasLimit?.toString(),
-        }
-      : undefined,
+    transactions: step.transactions?.map((tx) => ({
+      ...tx,
+      unsignedTx: {
+        ...tx.unsignedTx,
+        value: tx.unsignedTx.value.toString(),
+        gasLimit: tx.unsignedTx.gasLimit?.toString(),
+      },
+    })),
     simulation: step.simulation
       ? {
           ...step.simulation,
@@ -30,13 +32,14 @@ export function serializeSequenceStep(step: SequenceStep): SerializedSequenceSte
 export function deserializeSequenceStep(step: SerializedSequenceStep): SequenceStep {
   return {
     ...step,
-    unsignedTx: step.unsignedTx
-      ? {
-          ...step.unsignedTx,
-          value: BigInt(step.unsignedTx.value),
-          gasLimit: step.unsignedTx.gasLimit ? BigInt(step.unsignedTx.gasLimit) : undefined,
-        }
-      : undefined,
+    transactions: step.transactions?.map((tx) => ({
+      ...tx,
+      unsignedTx: {
+        ...tx.unsignedTx,
+        value: BigInt(tx.unsignedTx.value),
+        gasLimit: tx.unsignedTx.gasLimit ? BigInt(tx.unsignedTx.gasLimit) : undefined,
+      },
+    })),
     simulation: step.simulation
       ? {
           ...step.simulation,
@@ -66,7 +69,7 @@ export function deserializeSequencePlan(plan: SerializedSequencePlan): SequenceP
   };
 }
 
-function depsConfirmed(plan: SequencePlan, step: SequenceStep): boolean {
+export function dependenciesConfirmed(plan: SequencePlan, step: SequenceStep): boolean {
   return step.dependsOn.every((depId) => {
     const depStep = plan.steps.find((s) => s.id === depId);
     return depStep?.status === 'confirmed';
@@ -74,7 +77,10 @@ function depsConfirmed(plan: SequencePlan, step: SequenceStep): boolean {
 }
 
 export function getActiveStep(plan: SequencePlan): SequenceStep | null {
-  return plan.steps.find((step) => step.status === 'pending' && depsConfirmed(plan, step)) ?? null;
+  return (
+    plan.steps.find((step) => step.status === 'pending' && dependenciesConfirmed(plan, step)) ??
+    null
+  );
 }
 
 /**
@@ -86,7 +92,7 @@ export function getActiveStep(plan: SequencePlan): SequenceStep | null {
 export function getFocusedStep(plan: SequencePlan): SequenceStep | null {
   return (
     getActiveStep(plan) ??
-    plan.steps.find((step) => step.status !== 'confirmed' && depsConfirmed(plan, step)) ??
+    plan.steps.find((step) => step.status !== 'confirmed' && dependenciesConfirmed(plan, step)) ??
     null
   );
 }
@@ -96,13 +102,86 @@ export function canSimulateStep(plan: SequencePlan, stepId: string): boolean {
   if (!step) return false;
   if (step.status !== 'pending') return false;
 
-  return depsConfirmed(plan, step);
+  return dependenciesConfirmed(plan, step);
 }
 
 export function canExecuteStep(plan: SequencePlan, stepId: string): boolean {
   const step = plan.steps.find((s) => s.id === stepId);
   if (!step) return false;
-  return step.status === 'ready' && step.simulation?.success === true;
+  return step.status === 'ready' && step.simulation?.success === true && !!currentTransaction(step);
+}
+
+/** Only a bridge step's params carry both chains. Its id and plugin can be anything. */
+export function isBridgeStep(step: SequenceStep): boolean {
+  return 'fromChain' in step.buildParams;
+}
+
+/** Whether the step's bridge quote is too old to sign. Other steps never expire. */
+export function isRouteExpired(step: SequenceStep, nowMs = Date.now()): boolean {
+  return !!step.route && new Date(step.route.expiresAt).getTime() <= nowMs;
+}
+
+export function confirmedTransactions(step: SequenceStep): StepTransaction[] {
+  return step.transactions?.filter((tx) => tx.confirmed) ?? [];
+}
+
+/** The transaction to sign or wait for: the first that is not mined. */
+export function currentTransaction(step: SequenceStep): StepTransaction | undefined {
+  return step.transactions?.find((tx) => !tx.confirmed);
+}
+
+/** Replaces what is left to sign. What is already mined stays. */
+export function withRemainingTransactions(
+  step: SequenceStep,
+  remaining: UnsignedTx[],
+): StepTransaction[] {
+  return [...confirmedTransactions(step), ...remaining.map((unsignedTx) => ({ unsignedTx }))];
+}
+
+function updateCurrentTransaction(
+  step: SequenceStep,
+  update: Partial<StepTransaction>,
+): StepTransaction[] | undefined {
+  const current = currentTransaction(step);
+  return step.transactions?.map((tx) => (tx === current ? { ...tx, ...update } : tx));
+}
+
+/** The wallet is about to be asked. */
+export function beginSigning(step: SequenceStep, nonce?: number): Partial<SequenceStep> {
+  return { status: 'signing', transactions: updateCurrentTransaction(step, { nonce }) };
+}
+
+/** The wallet sent the current transaction. */
+export function recordBroadcast(step: SequenceStep, txHash: string): Partial<SequenceStep> {
+  return { status: 'signing', transactions: updateCurrentTransaction(step, { txHash }) };
+}
+
+/** The current transaction is mined. The step is only done when that was its last one. */
+export function recordMined(step: SequenceStep, txHash: string): Partial<SequenceStep> {
+  const transactions = updateCurrentTransaction(step, { txHash, confirmed: true });
+  if (transactions?.some((tx) => !tx.confirmed)) {
+    return { status: 'pending', transactions, simulation: undefined };
+  }
+  if (!('fromChain' in step.buildParams)) return { status: 'confirmed', transactions, txHash };
+  const { route } = step;
+  return {
+    status: 'bridging',
+    transactions,
+    txHash,
+    // The route is settled now, so the plan and its cost follow it.
+    ...(route && {
+      pluginId: route.bridgeId,
+      buildParams: { ...step.buildParams, feeUsd: route.feeUsd },
+    }),
+  };
+}
+
+/** The current transaction moved nothing: it reverted, or the wallet replaced it. */
+export function recordVoided(step: SequenceStep): Partial<SequenceStep> {
+  return {
+    status: 'failed',
+    transactions: updateCurrentTransaction(step, { txHash: undefined, nonce: undefined }),
+  };
 }
 
 export function applyStepUpdate(

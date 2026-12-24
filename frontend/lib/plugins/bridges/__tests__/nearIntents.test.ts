@@ -107,7 +107,7 @@ describe('nearIntentsBridgePlugin', () => {
       },
     };
 
-    const tx = await nearIntentsBridgePlugin.buildBridgeTx(mockQuote as BridgeQuote);
+    const [tx] = await nearIntentsBridgePlugin.buildBridgeTx(mockQuote as BridgeQuote);
 
     expect(tx.chainId).toBe(1);
     expect(tx.to).toBe('0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'); // USDC Mainnet
@@ -133,7 +133,7 @@ describe('nearIntentsBridgePlugin', () => {
       },
     };
 
-    const tx = await nearIntentsBridgePlugin.buildBridgeTx(mockQuote as BridgeQuote);
+    const [tx] = await nearIntentsBridgePlugin.buildBridgeTx(mockQuote as BridgeQuote);
 
     expect(tx.chainId).toBe(1);
     expect(tx.to).toBe('0x1234567890123456789012345678901234567890');

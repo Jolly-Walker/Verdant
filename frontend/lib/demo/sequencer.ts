@@ -1,4 +1,4 @@
-import { parseUnits } from 'viem';
+import { formatUnits, parseUnits } from 'viem';
 import { DEFAULT_MIN_USD_THRESHOLD } from '@/constants/settings';
 import { getTokenDecimals, SUPPORTED_TOKENS } from '@/constants/tokens';
 import {
@@ -16,6 +16,7 @@ import {
 } from '@/lib/sequencer/templates';
 import type {
   BridgeAndDepositParams,
+  BridgeRoute,
   CrossChainRebalanceParams,
   DeleverageAaveParams,
   ExitPendleParams,
@@ -28,7 +29,8 @@ import type {
   TemplateId,
   TemplateParams,
 } from '@/types/sequencer';
-import { demoPlanCost, demoStepGasUsd } from './cost';
+import type { BridgeId } from '@/types/shared';
+import { demoBridgeRoutes, demoPlanCost, demoStepGasUsd } from './cost';
 import { DEMO_POSITIONS } from './positions';
 import { readSession, writeSession } from './session';
 import { DEMO_WALLET_ADDRESS } from './wallet';
@@ -44,43 +46,22 @@ const UNHELD_ASSET_PRICES: Record<string, number> = {
   WBTC: 65_000,
 };
 
-/** The one token the demo offers without known decimals (DAI) has 18. */
-function demoDecimals(asset: string): number {
-  return getTokenDecimals(asset) ?? 18;
-}
-
-function toAtomic(amount: string, asset: string): string {
-  // toFixed first: builder amounts are stringified floats and may use exponents.
-  return parseUnits(Number(amount).toFixed(8), demoDecimals(asset)).toString();
-}
-
+/** `amount` is in base units, as in every plan. */
 function demoUsdValue(amount: string, asset: string): number {
   const price =
     DEMO_POSITIONS.find((p) => p.asset === asset)?.priceUsd ?? UNHELD_ASSET_PRICES[asset];
   if (price === undefined) throw new Error(`The demo has no price for ${asset}.`);
-  const usd = Number(amount) * price;
+  const usd = Number(formatUnits(BigInt(amount), demoDecimals(asset))) * price;
   if (!(usd >= DEFAULT_MIN_USD_THRESHOLD)) {
     throw new Error(`Minimum transaction size of $${DEFAULT_MIN_USD_THRESHOLD} USD required.`);
   }
   return usd;
 }
 
-/** Bridges take atomic amounts, while the forms and protocol steps use token units. */
-function withAtomicBridgeAmounts(plan: SequencePlan): SequencePlan {
-  return {
-    ...plan,
-    steps: plan.steps.map((step) =>
-      'fromChain' in step.buildParams
-        ? {
-            ...step,
-            buildParams: {
-              ...step.buildParams,
-              amount: toAtomic(step.buildParams.amount, step.buildParams.token),
-            },
-          }
-        : step,
-    ),
-  };
+function demoDecimals(asset: string): number {
+  const decimals = getTokenDecimals(asset);
+  if (decimals === undefined) throw new Error(`The demo does not know ${asset}.`);
+  return decimals;
 }
 
 function buildTemplatePlan(templateId: TemplateId, params: TemplateParams): SequencePlan {
@@ -92,26 +73,22 @@ function buildTemplatePlan(templateId: TemplateId, params: TemplateParams): Sequ
     case 'bridgeAndDeposit': {
       const p = params as BridgeAndDepositParams;
       const amountUsd = demoUsdValue(p.amount, p.asset);
-      return withAtomicBridgeAmounts(
-        buildBridgeAndDepositPlan({
-          ...p,
-          slippagePercent: DEMO_SLIPPAGE_PERCENT,
-          walletAddress,
-          amountUsd,
-        }),
-      );
+      return buildBridgeAndDepositPlan({
+        ...p,
+        slippagePercent: DEMO_SLIPPAGE_PERCENT,
+        walletAddress,
+        amountUsd,
+      });
     }
     case 'crossChainRebalance': {
       const p = params as CrossChainRebalanceParams;
       const amountUsd = demoUsdValue(p.amount, p.asset);
-      return withAtomicBridgeAmounts(
-        buildCrossChainRebalancePlan({
-          ...p,
-          slippagePercent: DEMO_SLIPPAGE_PERCENT,
-          walletAddress,
-          amountUsd,
-        }),
-      );
+      return buildCrossChainRebalancePlan({
+        ...p,
+        slippagePercent: DEMO_SLIPPAGE_PERCENT,
+        walletAddress,
+        amountUsd,
+      });
     }
     case 'repayAndWithdraw': {
       const p = params as RepayAndWithdrawParams;
@@ -121,14 +98,11 @@ function buildTemplatePlan(templateId: TemplateId, params: TemplateParams): Sequ
     }
     case 'deleverageAave': {
       const p = params as DeleverageAaveParams;
-      // LoopModal sends USD values with atomic amounts; the template form sends
-      // neither, only the token amounts the user typed.
+      // LoopModal sends USD values too; the template form sends only the amounts.
       if (p.totalDebtUsd !== undefined) return buildDeleverageAavePlan({ ...p, walletAddress });
       const totalDebtUsd = demoUsdValue(p.totalDebt, p.borrowAsset);
       return buildDeleverageAavePlan({
         ...p,
-        totalDebt: toAtomic(p.totalDebt, p.borrowAsset),
-        totalCollateral: toAtomic(p.totalCollateral, p.collateralAsset),
         totalDebtUsd,
         totalCollateralUsd: demoUsdValue(p.totalCollateral, p.collateralAsset),
         amountUsd: totalDebtUsd,
@@ -137,21 +111,24 @@ function buildTemplatePlan(templateId: TemplateId, params: TemplateParams): Sequ
     }
     case 'exitPendle': {
       const p = params as ExitPendleParams;
-      const amountUsd = demoUsdValue(p.amount, p.underlyingAsset);
+      // Sample redemption at par, in place of Pendle's server-side quote.
+      const redeemed = parseUnits(
+        formatUnits(BigInt(p.amount), demoDecimals(p.ptAsset)),
+        demoDecimals(p.underlyingAsset),
+      ).toString();
+      const amountUsd = demoUsdValue(redeemed, p.underlyingAsset);
       return buildExitPendlePlan(
         {
           ...p,
-          amount: toAtomic(p.amount, p.ptAsset),
           slippagePercent: DEMO_SLIPPAGE_PERCENT,
           walletAddress,
           amountUsd,
         },
-        // Sample redemption at par, in place of Pendle's server-side quote.
-        toAtomic(p.amount, p.underlyingAsset),
+        redeemed,
       );
     }
     case 'custom':
-      return withAtomicBridgeAmounts((params as { customPlan: SequencePlan }).customPlan);
+      return (params as { customPlan: SequencePlan }).customPlan;
   }
 }
 
@@ -186,14 +163,12 @@ function demoStateChange(step: SequenceStep): StateChange {
   const p = step.buildParams;
   const isBridge = 'fromChain' in p;
   const asset = isBridge ? p.token : p.asset;
-  const isAtomic = isBridge || p.extraParams?.isWei === true;
   const isInflow = !isBridge && p.action === 'withdraw';
-  const atomic = isAtomic ? p.amount : toAtomic(p.amount, asset);
   return {
     type: 'balance',
     asset,
     assetAddress: SUPPORTED_TOKENS[asset]?.addresses[step.chain] ?? '',
-    change: isInflow ? atomic : `-${atomic}`,
+    change: isInflow ? p.amount : `-${p.amount}`,
     decimals: demoDecimals(asset),
     chainId: step.chain,
   };
@@ -207,6 +182,21 @@ export function demoSimulation(step: SequenceStep): SimulationResult {
     simulatedAt: new Date(),
     stateChanges: [demoStateChange(step)],
     warnings: [],
+  };
+}
+
+/** The route a bridge step was simulated with, as the live server would record it. */
+export function demoRoute(step: SequenceStep, bridgeId?: BridgeId): BridgeRoute | undefined {
+  if (!('fromChain' in step.buildParams)) return undefined;
+  const { toChain, feeUsd } = step.buildParams;
+  const routes = demoBridgeRoutes(toChain, step.pluginId, feeUsd);
+  const route = routes.find((r) => r.bridgeId === bridgeId) ?? routes[0];
+  if (!route) return undefined;
+  return {
+    bridgeId: route.bridgeId,
+    feeUsd: route.feeUsd,
+    estimatedTimeSeconds: route.timeSeconds,
+    expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
   };
 }
 
