@@ -34,7 +34,8 @@ export interface RawPosition {
   assetAddress: string;
   amount: number;
   amountUsd: number;
-  currentApy: number;
+  /** Yearly rate as a decimal. Null when it is unknown; 0 is a real zero. */
+  currentApy: number | null;
   positionType: PositionType;
   claimableRewards: Reward[];
   metadata: Record<string, unknown>;

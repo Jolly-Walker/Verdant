@@ -530,9 +530,21 @@ describe('Sequence Builder Logic', () => {
       expect(movePayback(move(idle, 0.0365), mockPositions)?.dailyGainUsd).toBeCloseTo(0.1);
     });
 
-    it('claims nothing when a rate is unknown', () => {
-      const unpriced = mockPositions.map((p) => ({ ...p, currentApy: 0 }));
-      expect(movePayback(move(token, 0.06), unpriced)).toBeNull();
+    it('gives the cost but no gain when the current rate is unknown', () => {
+      const unrated = mockPositions.map((p) => ({ ...p, currentApy: null }));
+      const steps = move(token, 0.06);
+      expect(movePayback(steps, unrated)).toEqual({
+        dailyGainUsd: null,
+        costUsd: estimateGasUsd(steps),
+      });
+    });
+
+    it('counts a real zero rate as earning nothing', () => {
+      const idle = mockPositions.map((p) => ({ ...p, currentApy: 0 }));
+      expect(movePayback(move(token, 0.0365), idle)?.dailyGainUsd).toBeCloseTo(0.1);
+    });
+
+    it('claims nothing without the position or the target rate', () => {
       expect(movePayback(move(token, 0.06), [])).toBeNull();
       expect(movePayback(move(token, 0), mockPositions)).toBeNull();
     });

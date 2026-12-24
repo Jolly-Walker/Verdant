@@ -77,6 +77,15 @@ it('unwinds the whole debt against the whole collateral, in base units', async (
   ]);
 });
 
+it.each([
+  [{ currentApy: 0.05, borrowApy: 0.061 }, 'The debt costs 6.10% a year and is backed by 20 WETH'],
+  [{ currentApy: 0 }, 'The debt costs 0.00% a year and is backed by 20 WETH'],
+  [{ currentApy: null }, 'The rate on this debt is not available. It is backed by 20 WETH'],
+])('says what the debt costs, or that its rate is unknown: %o', (rates, words) => {
+  show({ ...DEBT, ...rates }, COLLATERAL);
+  expect(document.body.textContent).toContain(words);
+});
+
 it('says what is kept once the debt is repaid', () => {
   show(DEBT, COLLATERAL);
   expect(screen.getByText('You keep, about').nextSibling?.textContent).toBe('6 WETH');

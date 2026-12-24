@@ -9,6 +9,11 @@ import { isDemoMode } from '@/lib/demo/wallet';
 import { computePortfolioTotals } from '@/lib/utils/portfolio';
 import type { Position } from '@/types/position';
 
+interface PositionsResponse {
+  positions: Position[] | null;
+  unread?: string[];
+}
+
 const NONE: Position[] = [];
 
 function useRealPositions(): PositionsState {
@@ -49,12 +54,17 @@ function useRealPositions(): PositionsState {
 
       const res = await fetch(url.toString());
       if (!res.ok) throw new Error(`API error: ${res.status}`);
-      const { positions: held }: { positions: Position[] | null } = await res.json();
+      const { positions: held, unread = [] }: PositionsResponse = await res.json();
       if (request !== latestRequest.current) return;
       setLoaded({
         owner,
         positions: (held ?? []).filter((p) => p.amountUsd >= DEFAULT_MIN_USD_THRESHOLD),
       });
+      if (unread.length > 0) {
+        setError(
+          `Verdant could not read ${new Intl.ListFormat('en').format(unread)}. Anything you hold there is missing here.`,
+        );
+      }
     } catch (err) {
       if (request !== latestRequest.current) return;
       setError('Could not load positions. Using cached data.');
