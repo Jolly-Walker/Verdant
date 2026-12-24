@@ -54,10 +54,19 @@ describe('buildCrossChainRebalancePlan', () => {
     expect(deposit.protocol).toBe('morpho');
     expect(deposit.chain).toBe('base');
     expect(deposit.asset).toBe('USDC');
-    // Current behavior: deposit is sized off the full input amount — no
-    // haircut for bridge fees/slippage on the received amount.
+    // The planned amount. The simulate route lowers it to what the bridge delivered.
     expect(deposit.amount).toBe('1000000000');
     expect(deposit.userAddress).toBe(baseParams.walletAddress);
+  });
+
+  it('carries the vaults to withdraw from and deposit into', () => {
+    const plan = buildCrossChainRebalancePlan({
+      ...baseParams,
+      fromVaultAddress: '0xfrom',
+      toVaultAddress: '0xto',
+    });
+    expect(txParams(getStep(plan, 'withdraw')).extraParams?.vaultAddress).toBe('0xfrom');
+    expect(txParams(getStep(plan, 'deposit')).extraParams?.vaultAddress).toBe('0xto');
   });
 
   it('defaults the bridge plugin to across and honors preferredBridgeId', () => {

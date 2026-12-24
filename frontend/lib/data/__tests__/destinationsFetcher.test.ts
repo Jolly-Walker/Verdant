@@ -5,12 +5,32 @@ vi.mock('server-only', () => ({}));
 
 import * as defillama from '../defillama';
 import { fetchDepositDestinations } from '../destinationsFetcher';
+import { fetchListedMorphoVaults } from '../morphoApi';
+
+vi.mock('../morphoApi', () => ({ fetchListedMorphoVaults: vi.fn() }));
 
 vi.mock('../defillama', () => {
   return {
     fetchPoolApys: vi.fn(),
   };
 });
+
+/** Pools with only the fields DefiLlama's public feed returns: no `audits`, no `category`. */
+function given(pools: Partial<defillama.DefillamaPool>[]) {
+  vi.spyOn(defillama, 'fetchPoolApys').mockResolvedValue(
+    pools.map((p, i) => ({
+      pool: `pool-${i}`,
+      project: 'aave-v3',
+      chain: 'Ethereum',
+      symbol: 'USDC',
+      apy: 5,
+      tvlUsd: 2_000_000,
+      exposure: 'single',
+      poolMeta: null,
+      ...p,
+    })) as defillama.DefillamaPool[],
+  );
+}
 
 describe('fetchDepositDestinations', () => {
   beforeEach(() => {
@@ -137,90 +157,76 @@ describe('fetchDepositDestinations', () => {
     expect(result[0].id).toBe('pool-2');
   });
 
-  it('derives receipt token symbol (outputTokenSymbol) correctly', async () => {
-    const mockPools: Partial<defillama.DefillamaPool>[] = [
-      {
-        pool: 'pool-1',
-        project: 'aave-v3',
-        chain: 'Ethereum',
-        symbol: 'USDC',
-        apy: 5.0,
-        tvlUsd: 2_000_000,
-        exposure: 'single',
-        poolMeta: null,
-      },
-      {
-        pool: 'pool-2',
-        project: 'euler-v2',
-        chain: 'Ethereum',
-        symbol: 'WETH',
-        apy: 4.0,
-        tvlUsd: 2_000_000,
-        exposure: 'single',
-        poolMeta: null,
-      },
-      {
-        pool: 'pool-3',
-        project: 'morpho-blue',
-        chain: 'Ethereum',
-        symbol: 'steakUSDC',
-        apy: 6.0,
-        tvlUsd: 2_000_000,
-        exposure: 'single',
-        poolMeta: null,
-      },
-    ];
+  it('names the receipt token of an Aave deposit', async () => {
+    given([{}]);
+    expect((await fetchDepositDestinations())[0].outputTokenSymbol).toBe('aUSDC');
+  });
 
-    vi.spyOn(defillama, 'fetchPoolApys').mockResolvedValue(mockPools as defillama.DefillamaPool[]);
-
-    const result = await fetchDepositDestinations();
-    expect(result.length).toBe(3);
-
-    const aaveRes = result.find((r) => r.protocol === 'aave');
-    expect(aaveRes?.outputTokenSymbol).toBe('aUSDC');
-
-    const eulerRes = result.find((r) => r.protocol === 'euler');
-    expect(eulerRes?.outputTokenSymbol).toBe('eWETH');
-
-    const morphoRes = result.find((r) => r.protocol === 'morpho');
-    expect(morphoRes?.outputTokenSymbol).toBe('steakUSDC');
+  it('withholds Euler, whose vaults cannot be verified', async () => {
+    given([{ project: 'euler-v2' }]);
+    expect(await fetchDepositDestinations()).toEqual([]);
   });
 
   it('correctly parses lock period days from poolMeta', async () => {
-    const mockPools: Partial<defillama.DefillamaPool>[] = [
-      {
-        pool: 'pool-1',
+    const usdc = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
+    const names = ['ninetyUSDC', 'vestUSDC'];
+    given(
+      names.map((symbol, i) => ({
         project: 'morpho-blue',
-        chain: 'Ethereum',
-        symbol: 'USDC',
-        apy: 5.0,
-        tvlUsd: 2_000_000,
-        exposure: 'single',
-        poolMeta: '90-day lock period',
-      },
-      {
-        pool: 'pool-2',
-        project: 'morpho-blue',
-        chain: 'Ethereum',
-        symbol: 'USDC',
-        apy: 5.0,
-        tvlUsd: 2_000_000,
-        exposure: 'single',
-        poolMeta: 'Vested / Locked duration',
-      },
-    ];
-
-    vi.spyOn(defillama, 'fetchPoolApys').mockResolvedValue(mockPools as defillama.DefillamaPool[]);
+        symbol,
+        underlyingTokens: [usdc],
+        poolMeta: ['90-day lock period', 'Vested / Locked duration'][i],
+      })),
+    );
+    vi.mocked(fetchListedMorphoVaults).mockResolvedValue(
+      names.map((symbol, i) => ({ address: `0x${i + 1}`, name: symbol, symbol, asset: usdc })),
+    );
 
     const result = await fetchDepositDestinations('USDC', 'ethereum');
-    expect(result.length).toBe(2);
+    expect(result.find((r) => r.id === 'pool-0')).toMatchObject({
+      lockPeriodDays: 90,
+      lockDescription: '90-day lock period',
+    });
+    expect(result.find((r) => r.id === 'pool-1')).toMatchObject({
+      lockPeriodDays: null,
+      lockDescription: 'Vested / Locked duration',
+    });
+  });
 
-    const lock90 = result.find((r) => r.id === 'pool-1');
-    expect(lock90?.lockPeriodDays).toBe(90);
-    expect(lock90?.lockDescription).toBe('90-day lock period');
+  describe('Morpho vaults', () => {
+    const USDC = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
+    const VAULT = '0x1111111111111111111111111111111111111111';
+    // DefiLlama upper-cases the vault's symbol and strips its spaces.
+    const pool = { project: 'morpho-blue', symbol: 'STEAKUSDC', underlyingTokens: [USDC] };
+    const vault = { address: VAULT, name: 'Steakhouse USDC', symbol: 'steak USDC', asset: USDC };
 
-    const lockUnknown = result.find((r) => r.id === 'pool-2');
-    expect(lockUnknown?.lockPeriodDays).toBeNull();
-    expect(lockUnknown?.lockDescription).toBe('Vested / Locked duration');
+    it('names the vault to deposit into', async () => {
+      given([pool]);
+      vi.mocked(fetchListedMorphoVaults).mockResolvedValue([vault]);
+      const [found] = await fetchDepositDestinations('USDC', 'ethereum');
+      expect(found).toMatchObject({
+        token: 'USDC',
+        vaultAddress: VAULT,
+        displayName: 'Morpho — Steakhouse USDC',
+      });
+    });
+
+    it.each([
+      ['two listed vaults share its symbol', [pool], [vault, { ...vault, address: '0x2' }]],
+      ['two pools share its symbol', [pool, { ...pool, pool: 'other' }], [vault]],
+      ['no listed vault matches', [pool], []],
+      ['the vault takes another token', [pool], [{ ...vault, asset: '0x3' }]],
+    ])('leaves a pool out when %s', async (_, pools, vaults) => {
+      given(pools);
+      vi.mocked(fetchListedMorphoVaults).mockResolvedValue(vaults);
+      expect(await fetchDepositDestinations('USDC', 'ethereum')).toEqual([]);
+    });
+
+    it('still offers other markets when Morpho is down', async () => {
+      given([pool, {}]);
+      vi.mocked(fetchListedMorphoVaults).mockRejectedValue(new Error('down'));
+      const found = await fetchDepositDestinations('USDC', 'ethereum');
+      expect(found.map((d) => d.protocol)).toEqual(['aave']);
+    });
   });
 });

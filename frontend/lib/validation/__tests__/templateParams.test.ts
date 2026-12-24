@@ -5,7 +5,13 @@ import { readHeldLoan } from '@/lib/sequencer/loanSafety';
 import { SAFE_TARGET_HF } from '@/lib/sequencer/templates/deleverageAave';
 import { toTokenBaseUnits } from '@/lib/utils/units';
 import type { Position } from '@/types/position';
-import { type TemplateParamValues, validateTemplateParams } from '../templateParams';
+import type { TemplateId } from '@/types/sequencer';
+import {
+  isWait,
+  type TemplateParamValues,
+  type VaultChoices,
+  validateTemplateParams,
+} from '../templateParams';
 
 const VALID: TemplateParamValues = {
   asset: 'USDC',
@@ -19,6 +25,8 @@ const VALID: TemplateParamValues = {
   fromProtocol: 'aave',
   toProtocol: 'aave',
   ptAddress: '',
+  fromVault: '',
+  toVault: '',
 };
 
 /** The demo loan: 42,000 USDC against 28.13 WETH ($95,000) at health factor 1.82. */
@@ -172,5 +180,50 @@ describe('validateTemplateParams against the held loan', () => {
       }
     }
     expect(accepted).toBeGreaterThan(20);
+  });
+});
+
+describe('validateTemplateParams with live vaults', () => {
+  const A = { address: '0xa', name: 'A' };
+  const B = { address: '0xb', name: 'B' };
+  const check = (
+    overrides: Partial<TemplateParamValues>,
+    vaults: Partial<VaultChoices> = {},
+    template: TemplateId = 'crossChainRebalance',
+  ) =>
+    validateTemplateParams(template, { ...VALID, ...overrides }, null, {
+      from: [],
+      to: [],
+      toFailed: false,
+      ...vaults,
+    });
+
+  it('takes the only vault, and asks when there are more', () => {
+    expect(check({ toProtocol: 'morpho' }, { to: [A] })).toEqual({});
+    expect(check({ toProtocol: 'morpho' }, { to: [A, B] })).toEqual({ toVault: 'Choose a vault.' });
+    expect(check({ toProtocol: 'morpho', toVault: '0xb' }, { to: [A, B] })).toEqual({});
+  });
+
+  it('does not accept a vault left over from another token or chain', () => {
+    expect(Object.keys(check({ toProtocol: 'morpho', toVault: '0xold' }, { to: [A, B] }))).toEqual([
+      'toVault',
+    ]);
+  });
+
+  it('needs a vault to withdraw from', () => {
+    expect(check({ fromProtocol: 'morpho' }).fromProtocol).toContain('no USDC in a Morpho vault');
+    expect(check({ fromProtocol: 'morpho' }, { from: [A] })).toEqual({});
+  });
+
+  it('waits for the vaults, and says when they did not load', () => {
+    expect(isWait(check({ toProtocol: 'morpho' }, { to: null }).toVault)).toBe(true);
+    expect(check({ toProtocol: 'morpho' }, { toFailed: true }).toVault).toContain('did not load');
+  });
+
+  it('withholds Euler, on either side', () => {
+    expect(check({ toProtocol: 'euler' }).toProtocol).toContain('Not available yet');
+    expect(check({ fromProtocol: 'euler' }, {}, 'repayAndWithdraw').fromProtocol).toContain(
+      'Not available yet',
+    );
   });
 });

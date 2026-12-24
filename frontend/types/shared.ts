@@ -76,6 +76,8 @@ export interface BridgeQuote {
   feeUsd: number;
   estimatedTimeSeconds: number;
   expectedOutputAmount: string;
+  /** The least that arrives, in base units, when the bridge guarantees it. */
+  minOutputAmount?: string;
   slippagePercent: number;
   expiresAt: Date;
   rawQuote: unknown;

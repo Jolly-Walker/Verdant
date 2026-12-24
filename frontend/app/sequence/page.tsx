@@ -26,12 +26,12 @@ function SequenceTemplatePicker() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { createPlan } = useSequencer();
-  const { values, setValue, hydrate, buildParams, loan } = useTemplateParams();
+  const { values, setValue, hydrate, buildParams, loan, vaults } = useTemplateParams();
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateId | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fieldErrors = selectedTemplate
-    ? validateTemplateParams(selectedTemplate, values, loan)
+    ? validateTemplateParams(selectedTemplate, values, loan, vaults)
     : {};
 
   // Hydrate from the deep link (position cards link here with pre-filled params).
@@ -139,6 +139,7 @@ function SequenceTemplatePicker() {
                       values={values}
                       errors={fieldErrors}
                       loan={loan}
+                      vaults={vaults}
                       setValue={setValue}
                     />
                   </div>

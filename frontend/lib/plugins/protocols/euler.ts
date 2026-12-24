@@ -9,6 +9,7 @@ import { getPublicClient } from '@/lib/server/rpc';
 import { readableAmount, toBaseUnits } from '@/lib/utils/units';
 import type { ChainId, RawPosition, Reward, TxBuildParams, UnsignedTx } from '@/types/shared';
 import type { ClaimParams, ProtocolPlugin, RewardFetcher } from '../types/protocol-plugin';
+import { PROTOCOL_DISPLAY_MAP } from './metadata';
 
 const EULER_VAULT_ABI = parseAbi([
   'function deposit(uint256 assets, address receiver) returns (uint256)',
@@ -28,13 +29,12 @@ const ERC20_ABI = parseAbi([
   'function approve(address spender, uint256 amount) returns (bool)',
 ]);
 
-// Euler V2 Curated EVault addresses on Ethereum mainnet
-export const EULER_CURATED_VAULTS: Record<string, string> = {
-  USDC: '0x1b44019e15b5a0047326ec8c68eb8de466336336',
-  WETH: '0x2b44019e15b5a0047326ec8c68eb8de466336336',
-  USDT: '0x3b44019e15b5a0047326ec8c68eb8de466336336',
-  WBTC: '0x4b44019e15b5a0047326ec8c68eb8de466336336',
-};
+/**
+ * Vault per token symbol on Ethereum. Empty on purpose: nothing Euler publishes says
+ * which of a token's vaults is meant, and a deposit to a wrong address is lost. Fill it
+ * only from a source that names the vault, then drop `unavailableReason`.
+ */
+export const EULER_CURATED_VAULTS: Record<string, string> = {};
 
 /**
  * Merkl Distributor ABI for claiming Euler incentive rewards.
@@ -56,6 +56,7 @@ export const eulerPlugin: ProtocolPlugin = {
   supportedChains: ['ethereum'],
   supportedPositionTypes: ['supply', 'borrow'],
   defillamaSlug: 'euler-v2',
+  unavailableReason: PROTOCOL_DISPLAY_MAP.euler.unavailableReason,
   addresses: {
     ethereum: { poolAddress: '0x0C9a3dd6b8F28529d72d7f9cE918D493519EE383' }, // EVC address
   },

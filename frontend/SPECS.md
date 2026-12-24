@@ -467,7 +467,7 @@ is a stretch goal. Stake and farm are future.
 | Aave V3 | Ethereum, Arbitrum, Base | supply, borrow | `@aave/contract-helpers`, `@aave/math-utils` | Add Base |
 | Morpho | Ethereum, Arbitrum, Base | supply | `@morpho-org/morpho-ts`, subgraph | Add Base |
 | Pendle | Ethereum, Arbitrum | pendle-pt, pendle-yt | Pendle Hosted SDK (`api-v2.pendle.finance`) | Unchanged |
-| Euler | Ethereum, Arbitrum | supply, borrow | Euler EVK SDK, official ABIs | Unchanged |
+| Euler | Ethereum | supply, borrow | Euler EVK SDK, official ABIs | Withheld in live mode until its vaults can be verified |
 
 ### 6.2 Borrow Position Requirements (new in v3)
 

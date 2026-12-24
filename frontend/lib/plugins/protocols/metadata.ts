@@ -4,6 +4,8 @@ export interface ProtocolDisplayMetadata {
   id: ProtocolId;
   displayName: string;
   zerionIds: string[];
+  /** Why live mode cannot send funds here yet. Such a protocol is never offered or signed. */
+  unavailableReason?: string;
 }
 
 export const PROTOCOL_DISPLAY_MAP: Record<ProtocolId, ProtocolDisplayMetadata> = {
@@ -26,6 +28,8 @@ export const PROTOCOL_DISPLAY_MAP: Record<ProtocolId, ProtocolDisplayMetadata> =
     id: 'euler',
     displayName: 'Euler',
     zerionIds: ['euler-v2'],
+    unavailableReason:
+      'Euler has many vaults for each token, and Verdant cannot yet confirm which one a market is.',
   },
 };
 

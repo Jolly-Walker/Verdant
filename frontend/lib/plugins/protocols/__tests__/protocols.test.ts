@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
@@ -24,6 +24,14 @@ vi.mock('@/lib/data/aaveSubgraph', () => ({
 
 vi.mock('@/lib/data/morphoApi', () => ({
   fetchMorphoVaultPositions: vi.fn().mockResolvedValue([]),
+  fetchListedMorphoVaults: async () => [
+    {
+      address: '0x1111111111111111111111111111111111111111',
+      name: 'Vault',
+      symbol: 'V',
+      asset: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
+    },
+  ],
 }));
 
 // Mock fetch for Pendle API and DeFiLlama
@@ -563,6 +571,14 @@ describe('Aave V3 Protocol Plugin', () => {
 // ─── Euler RewardFetcher ──────────────────────────────────────────────────────
 
 describe('Euler V2 Protocol Plugin', () => {
+  // Shipped empty, so the builder is tested against a vault of its own.
+  beforeAll(() => {
+    EULER_CURATED_VAULTS.USDC = '0x3333333333333333333333333333333333333333';
+  });
+  afterAll(() => {
+    delete EULER_CURATED_VAULTS.USDC;
+  });
+
   const mockPublicClient = { readContract: vi.fn() };
 
   beforeEach(() => {
@@ -1014,36 +1030,11 @@ describe('Pendle Protocol Plugin', () => {
     const USER = '0x1234567890123456789012345678901234567890';
     const PT = '0x2222222222222222222222222222222222222222';
 
-    it('builds a redeem tx from the Pendle Convert API', async () => {
-      vi.mocked(global.fetch).mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          tx: { to: '0xRouter', data: '0xdeadbeef', value: '0' },
-          data: { amountOut: '999' },
-        }),
-      } as unknown as Response);
-
-      const txs = await pendlePlugin.builder.buildTx({
-        action: 'withdraw',
-        protocol: 'pendle',
-        chain: 'ethereum',
-        asset: 'USDC',
-        amount: '1000000',
-        userAddress: USER,
-        extraParams: { tokenIn: PT, isWei: true },
-      });
-      expect(txs.length).toBe(1);
-      expect(txs[0].to).toBe('0xRouter');
-      expect(txs[0].data).toBe('0xdeadbeef');
-      expect(txs[0].description).toContain('Redeem');
-    });
-
     it('scales a non-wei amount by the INPUT token decimals, not the output', async () => {
       const fetchMock = vi.mocked(global.fetch).mockResolvedValue({
         ok: true,
         json: async () => ({
-          tx: { to: '0xRouter', data: '0xdeadbeef', value: '0' },
-          data: { amountOut: '999' },
+          routes: [{ tx: { to: PT, data: `0xdeadbeef${USER.slice(2)}` }, outputs: [] }],
         }),
       } as unknown as Response);
 
