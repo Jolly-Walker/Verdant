@@ -6,7 +6,7 @@ import { bridgeParams, expectStructurallyValidPlan, getStep, txParams } from './
 
 const baseParams: CrossChainRebalanceParams = {
   asset: 'USDC',
-  amount: '1000000000', // 1000 USDC (6 decimals)
+  amount: '1000000000',
   amountUsd: 1000,
   fromProtocol: 'aave',
   fromChain: 'ethereum',
@@ -54,7 +54,6 @@ describe('buildCrossChainRebalancePlan', () => {
     expect(deposit.protocol).toBe('morpho');
     expect(deposit.chain).toBe('base');
     expect(deposit.asset).toBe('USDC');
-    // The planned amount. The simulate route lowers it to what the bridge delivered.
     expect(deposit.amount).toBe('1000000000');
     expect(deposit.userAddress).toBe(baseParams.walletAddress);
   });
@@ -87,8 +86,6 @@ describe('buildCrossChainRebalancePlan', () => {
   });
 
   it('collapses the bridge step when fromChain === toChain', () => {
-    // Same-chain rebalance (protocol to protocol) needs no bridge, matching
-    // buildBridgeAndDepositPlan.
     const plan = buildCrossChainRebalancePlan({ ...baseParams, toChain: 'ethereum' });
     expectStructurallyValidPlan(plan);
     expect(plan.steps.map((s) => s.id)).toEqual(['withdraw', 'deposit']);

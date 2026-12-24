@@ -34,7 +34,6 @@ describe('TEMPLATE_REGISTRY', () => {
       expect(entry.description.length).toBeGreaterThan(0);
       expect(entry.requiredParams.length).toBeGreaterThan(0);
       expect(new Set(entry.requiredParams).size).toBe(entry.requiredParams.length);
-      // Every plan is built for a wallet; no template can omit it.
       expect(entry.requiredParams).toContain('walletAddress');
     }
   });
