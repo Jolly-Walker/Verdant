@@ -55,7 +55,7 @@ it('runs a plan step by step, and keeps what is on screen in the session', async
   expect(result.current.plan?.status).toBe('in-progress');
 
   const restored = loadDemoPlan(id);
-  act(() => result.current.reset());
+  act(() => result.current.setPlan(null));
   expect(result.current.plan).toBeNull();
   act(() => result.current.setPlan(restored));
   expect(result.current.plan).toEqual(restored);

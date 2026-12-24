@@ -199,7 +199,7 @@ function renderSeeded(serialized: SerializedSequencePlan = makeSerializedPlan())
   startServer(serialized);
   const rendered = renderHook(() => useSequencer());
   act(() => {
-    rendered.result.current.setPlan(serialized);
+    rendered.result.current.setPlan(deserializeSequencePlan(serialized));
   });
   return rendered;
 }
@@ -313,7 +313,6 @@ describe('useSequencer — simulateStep (simulation gate)', () => {
 
     // In-flight: step is visibly simulating and the flag is up.
     expect(result.current.plan?.steps[0].status).toBe('simulating');
-    expect(result.current.isSimulating).toBe(true);
 
     const updatedStep = makeSerializedStep({
       status: 'ready',
@@ -338,7 +337,6 @@ describe('useSequencer — simulateStep (simulation gate)', () => {
     expect(step?.simulation?.success).toBe(true);
     expect(step?.simulation?.gasEstimate).toBe(21000n);
     expect(step?.simulation?.simulatedAt).toBeInstanceOf(Date);
-    expect(result.current.isSimulating).toBe(false);
     await expect(simPromise).resolves.toMatchObject({ success: true });
   });
 
@@ -363,7 +361,6 @@ describe('useSequencer — simulateStep (simulation gate)', () => {
     });
 
     expect(result.current.plan?.steps[0].status).toBe('failed');
-    expect(result.current.isSimulating).toBe(false);
   });
 });
 
@@ -870,32 +867,5 @@ describe('useSequencer — completeBridge', () => {
     });
     expect(result.current.plan?.steps[0]).toMatchObject({ status: 'confirmed', txHash: '0xsent' });
     expect(result.current.currentStep?.id).toBe('s2');
-  });
-});
-
-describe('useSequencer — setPlan, reset', () => {
-  it('setPlan deserializes serialized plans, passes live plans through, and reset clears', () => {
-    const { result } = renderHook(() => useSequencer());
-
-    act(() => {
-      result.current.setPlan(
-        makeSerializedPlan([{ transactions: [{ unsignedTx: SERIALIZED_TX }] }]),
-      );
-    });
-    expect(result.current.plan?.createdAt).toBeInstanceOf(Date);
-    expect(result.current.plan?.steps[0].transactions?.[0].unsignedTx.value).toBe(
-      1000000000000000000n,
-    );
-
-    const livePlan = result.current.plan;
-    act(() => {
-      result.current.setPlan(livePlan);
-    });
-    expect(result.current.plan).toBe(livePlan);
-
-    act(() => {
-      result.current.reset();
-    });
-    expect(result.current.plan).toBeNull();
   });
 });

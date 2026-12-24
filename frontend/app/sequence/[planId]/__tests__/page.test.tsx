@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { SequencePlanView } from '@/components/sequence/SequencePlanView';
 import { useSequencer } from '@/hooks/useSequencer';
 import { getActiveStep } from '@/lib/sequencer/engine';
+import { fetchWithTimeout } from '@/lib/utils/fetch';
 import type { SequencePlan, SequenceStep } from '@/types/sequencer';
 import SequenceExecutionPage from '../page';
 
@@ -25,21 +26,17 @@ vi.mock('@/components/sequence/SequencePlanView', () => ({
     return null;
   },
 }));
-vi.mock('@/lib/utils/fetch', () => ({
-  fetchWithTimeout: async () => ({ ok: true, json: async () => ({ plan: {} }) }),
-}));
+vi.mock('@/lib/utils/fetch', () => ({ fetchWithTimeout: vi.fn() }));
 
 let shown: ComponentProps<typeof SequencePlanView>;
 
 const hook = {
-  isSimulating: false,
   createPlan: vi.fn(),
   simulateStep: vi.fn(),
   executeStep: vi.fn(),
   resumeStep: vi.fn(),
   recoverStep: vi.fn(),
   completeBridge: vi.fn(),
-  reset: vi.fn(),
   setPlan: vi.fn(),
   busyStepId: null,
 };
@@ -86,6 +83,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   hook.simulateStep.mockResolvedValue({ success: true });
   hook.resumeStep.mockResolvedValue('0xa');
+  vi.mocked(fetchWithTimeout).mockImplementation(async () =>
+    Response.json({ plan: { createdAt: '2026-01-01T00:00:00Z', steps: [] } }),
+  );
 });
 afterEach(cleanup);
 
@@ -151,4 +151,16 @@ it('keeps the reason a signature failed while the plan moves on to the next step
   await open(supply({ status: 'confirmed' }), view);
   await open(supply({ id: 'next' }), view);
   expect(shown.problem).toEqual({ stepId: 's', message: 'Sent, but not saved' });
+});
+
+it('loads the plan of the connected wallet', async () => {
+  await open(supply({}));
+  expect(fetchWithTimeout).toHaveBeenCalledWith('/api/sequencer/plan/p?wallet=0x1');
+  expect(hook.setPlan).toHaveBeenCalledWith({ createdAt: new Date('2026-01-01'), steps: [] });
+});
+
+it('says when the plan did not load', async () => {
+  vi.mocked(fetchWithTimeout).mockResolvedValue(new Response('', { status: 404 }));
+  const view = await open(supply({}));
+  expect(view?.container.textContent).toContain('Plan not found or unauthorized');
 });

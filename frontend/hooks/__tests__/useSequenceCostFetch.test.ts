@@ -83,7 +83,9 @@ it('ages the bridge quote until it blocks signing, and starts over on a refresh'
   await pass(30_000);
   expect([...result.current.expiredStepIds]).toEqual(['bridge']);
 
-  act(() => result.current.refetch());
+  act(() => {
+    result.current.refetch();
+  });
   await pass(0);
   expect(result.current.staleStepIds.size).toBe(0);
   expect(result.current.expiredStepIds.size).toBe(0);
@@ -127,12 +129,16 @@ it('says why a cost did not load, and keeps the last one', async () => {
   fetchMock.mockResolvedValueOnce(cost(1));
   const { result } = await show();
   fetchMock.mockResolvedValueOnce(Response.json({ error: 'Plan not found' }, { status: 404 }));
-  act(() => result.current.refetch());
+  act(() => {
+    result.current.refetch();
+  });
   await pass(0);
   expect(result.current.error).toBe('Plan not found');
   expect(result.current.result?.totalCostUsd).toBe(1);
   fetchMock.mockRejectedValueOnce(new Error('offline'));
-  act(() => result.current.refetch());
+  act(() => {
+    result.current.refetch();
+  });
   await pass(0);
   expect(result.current.error).toBe('Could not load cost preview. Please retry.');
 });
