@@ -19,7 +19,7 @@ const BANK = { top: 84, bottom: 170 };
 const RISE = ['lg:mt-[68px]', 'lg:mt-[34px]', ''];
 
 export default function Home() {
-  const { isConnected, isMounted, enableDebug } = useWallet();
+  const { isConnected, isMounted } = useWallet();
   const router = useRouter();
 
   const isDemo = isDemoMode();
@@ -58,11 +58,8 @@ export default function Home() {
                 </p>
               </div>
             ) : (
-              <div className="flex shrink-0 flex-col items-start gap-2 sm:flex-row sm:items-center">
+              <div className="shrink-0">
                 <ConnectButton />
-                <button type="button" onClick={enableDebug} className="btn btn-quiet -ml-5 sm:ml-0">
-                  Enter Debug Mode
-                </button>
               </div>
             )}
           </div>

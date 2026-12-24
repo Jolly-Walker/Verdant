@@ -24,7 +24,6 @@ const connect = (evmAddress?: `0x${string}`) =>
     isEvmConnected: evmAddress !== undefined,
     isSolanaConnected: evmAddress === undefined,
     isMounted: true,
-    enableDebug: () => {},
     disconnect: () => {},
   });
 
