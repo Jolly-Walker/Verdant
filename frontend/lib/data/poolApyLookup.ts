@@ -12,7 +12,8 @@ import { findPoolApy } from './defillama';
  * it with raw ids (`'aave'`/`'ethereum'`) silently misses and resolves APY to 0.
  * Centralising the resolution here keeps the three call sites (cost-preview
  * calculator, `/api/apys`, and conceptually the protocol fetchers) from each
- * re-deriving it. Returns `null` for unknown protocol/chain ids.
+ * re-deriving it. Returns `null` for unknown protocol/chain ids, and for a protocol
+ * whose rates belong to single vaults.
  *
  * Lives here rather than in `defillama.ts` to avoid the circular import
  * protocol-plugins → defillama → protocol-plugins.
@@ -24,6 +25,6 @@ export function findPoolApyByIds(
 ): ReturnType<typeof findPoolApy> {
   const protocolPlugin = PROTOCOL_REGISTRY[protocol];
   const chainPlugin = CHAIN_REGISTRY[chain];
-  if (!protocolPlugin || !chainPlugin) return Promise.resolve(null);
+  if (!protocolPlugin?.defillamaSlug || !chainPlugin) return Promise.resolve(null);
   return findPoolApy(protocolPlugin.defillamaSlug, chainPlugin.defillamaChain, asset);
 }

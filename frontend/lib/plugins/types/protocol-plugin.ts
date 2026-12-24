@@ -38,7 +38,8 @@ export interface ProtocolPlugin {
   displayName: string;
   supportedChains: ChainId[];
   supportedPositionTypes: PositionType[];
-  defillamaSlug: string;
+  /** Its project in DefiLlama's feed. Left out when each vault is looked up by its own pool. */
+  defillamaSlug?: string;
   addresses: Partial<Record<ChainId, ProtocolAddresses>>;
   fetcher: PositionFetcher;
   builder: TxBuilder;

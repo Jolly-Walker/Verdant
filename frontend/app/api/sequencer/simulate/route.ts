@@ -48,7 +48,7 @@ function validateBuildParams(
   // Spread into a plain record so the shared field checks work across the union.
   const p: Record<string, unknown> = { ...buildParams };
   // Protocol steps
-  if (['aave', 'morpho', 'euler'].includes(pluginId)) {
+  if (['aave', 'morpho', 'euler', 'erc4626'].includes(pluginId)) {
     if (!p.action) return 'Missing action in buildParams';
     if (!p.chain) return 'Missing chain in buildParams';
     if (!p.asset) return 'Missing asset in buildParams';

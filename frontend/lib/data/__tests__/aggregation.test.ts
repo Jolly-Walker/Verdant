@@ -81,4 +81,43 @@ describe('deduplicatePositions', () => {
     const result = deduplicatePositions(positions as Position[]);
     expect(result.length).toBe(2);
   });
+
+  describe('vaults', () => {
+    const inVault = (over: Partial<Position>) =>
+      ({
+        protocol: 'erc4626',
+        chain: 'ethereum',
+        asset: 'USDC',
+        assetAddress: '0x123',
+        positionType: 'supply',
+        metadata: {},
+        ...over,
+      }) as Position;
+
+    it('keeps two vaults that hold the same token', () => {
+      const result = deduplicatePositions([
+        inVault({ id: '1', metadata: { vaultAddress: '0xA' } }),
+        inVault({ id: '2', metadata: { vaultAddress: '0xB' } }),
+        inVault({ id: '3', metadata: { vaultAddress: '0xb' } }),
+      ]);
+      expect(result.map((p) => p.id)).toEqual(['1', '2']);
+    });
+
+    it('drops a report that does not say which vault, once the vaults are known', () => {
+      const unnamed = inVault({ id: 'zerion', protocol: 'morpho' });
+      const named = inVault({ id: '1', protocol: 'morpho', metadata: { vaultAddress: '0xA' } });
+      expect(deduplicatePositions([unnamed, named]).map((p) => p.id)).toEqual(['1']);
+      expect(deduplicatePositions([unnamed]).map((p) => p.id)).toEqual(['zerion']);
+    });
+
+    it('does not count the vault shares in the wallet a second time', () => {
+      const shares = { positionType: 'wallet', protocol: 'wallet', asset: 'fUSDC' } as const;
+      const result = deduplicatePositions([
+        inVault({ id: 'shares', ...shares, assetAddress: '0xa' }),
+        inVault({ id: 'other chain', ...shares, assetAddress: '0xa', chain: 'base' }),
+        inVault({ id: '1', metadata: { vaultAddress: '0xA' } }),
+      ]);
+      expect(result.map((p) => p.id)).toEqual(['other chain', '1']);
+    });
+  });
 });

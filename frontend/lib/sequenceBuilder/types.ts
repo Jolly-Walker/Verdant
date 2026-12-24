@@ -31,6 +31,8 @@ export interface DepositDestination {
   apyType: 'variable' | 'fixed';
   tvlUsd: number;
   vaultAddress?: string; // the vault to deposit into, for a protocol that has many per token
+  /** How a checked vault has moved, as decimals. A rate alone hides a loss or a run on the vault. */
+  vaultHistory?: { shareValueChange30d: number; depositsChange90d: number };
   rewardTokens: string[]; // reward token addresses — for future zap feature
   lockPeriodDays: number | null; // null = no lock; number = explicit lock duration
   lockDescription: string | null; // human-readable lock description if locked

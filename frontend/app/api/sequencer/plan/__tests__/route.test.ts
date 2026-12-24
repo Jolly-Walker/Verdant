@@ -104,6 +104,7 @@ describe('Plan API Route', () => {
   it.each([
     ['a Morpho deposit without a vault', 'morpho', {}, 'vault'],
     ['Euler, which is withheld', 'euler', {}, 'Euler'],
+    ['a vault that is not listed', 'erc4626', { vaultAddress: '0x1234' }, "Verdant's list"],
   ])('refuses %s', async (_, pluginId, extraParams, message) => {
     const { createSequencePlan } = await import('@/lib/data/sequencePlans');
     const res = await POST(

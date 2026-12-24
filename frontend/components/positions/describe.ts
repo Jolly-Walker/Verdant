@@ -1,5 +1,5 @@
 import { DEFAULT_MIN_USD_THRESHOLD } from '@/constants/settings';
-import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
+import { getVenueName } from '@/lib/plugins/protocols/metadata';
 import { formatUsd } from '@/lib/utils/formatting';
 import type { Position, PositionType } from '@/types/position';
 
@@ -40,7 +40,7 @@ export const isDebt = (p: Position) => p.positionType === 'borrow';
 
 export function describe(p: Position): string {
   if (p.positionType === 'wallet') return 'In your wallet';
-  return `${HELD_AS[p.positionType]} ${getProtocolDisplayName(p.protocol)}`;
+  return `${HELD_AS[p.positionType]} ${getVenueName(p)}`;
 }
 
 /** Whole dollars when there are no cents to show; every cent when there are. */

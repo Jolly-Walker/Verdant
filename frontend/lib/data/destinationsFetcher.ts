@@ -1,8 +1,10 @@
 import 'server-only';
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
+import { LISTED_VAULTS } from '@/constants/vaults';
 import { CHAIN_REGISTRY } from '@/lib/plugins/chains';
 import { PROTOCOL_REGISTRY } from '@/lib/plugins/protocols';
 import type { DepositDestination } from '@/lib/sequenceBuilder/types';
+import { checkVault } from '@/lib/server/vaultChecks';
 import type { ChainId, ProtocolId } from '@/types/shared';
 import { type DefillamaPool, fetchPoolApys } from './defillama';
 import { fetchListedMorphoVaults, type ListedMorphoVault } from './morphoApi';
@@ -33,7 +35,7 @@ function buildChainLookup(): Record<string, ChainId> {
 function buildProtocolLookup(): Record<string, ProtocolId> {
   const lookup: Record<string, ProtocolId> = {};
   for (const plugin of Object.values(PROTOCOL_REGISTRY)) {
-    lookup[plugin.defillamaSlug.toLowerCase()] = plugin.id;
+    if (plugin.defillamaSlug) lookup[plugin.defillamaSlug.toLowerCase()] = plugin.id;
   }
   return lookup;
 }
@@ -255,10 +257,7 @@ export async function fetchDepositDestinations(
       protocol: protocolId,
       chain: chainId,
       token,
-      apy: pool.apy / 100, // DeFi Llama returns percentage, convert to decimal
-      apyMean30d: pool.apyMean30d != null ? pool.apyMean30d / 100 : null,
-      apyBase: pool.apyBase != null ? pool.apyBase / 100 : null,
-      apyReward: pool.apyReward != null ? pool.apyReward / 100 : null,
+      ...ratesOf(pool),
       displayName: vault
         ? `${protocolPlugin.displayName} — ${vault.name || vault.symbol}`
         : buildDisplayName(pool, protocolPlugin.displayName, token),
@@ -272,6 +271,66 @@ export async function fetchDepositDestinations(
     });
   }
 
-  // Sort: highest current APY first
-  return destinations.sort((a, b) => b.apy - a.apy);
+  // Sort: highest current APY first. The checked vaults follow by name, because
+  // Verdant does not rank them.
+  return [
+    ...destinations.sort((a, b) => b.apy - a.apy),
+    ...(await fetchVaultDestinations(pools, filterToken, filterChain)),
+  ];
+}
+
+/** The listed vaults that pass their checks now. One without a known rate is left out. */
+async function fetchVaultDestinations(
+  pools: DefillamaPool[],
+  filterToken?: string,
+  filterChain?: ChainId,
+): Promise<DepositDestination[]> {
+  const wanted = LISTED_VAULTS.filter(
+    (v) =>
+      (!filterToken || v.asset === filterToken.toUpperCase()) &&
+      (!filterChain || v.chain === filterChain),
+  );
+  const found = await Promise.all(
+    wanted.map(async (vault): Promise<DepositDestination[]> => {
+      const pool = pools.find((p) => p.pool === vault.poolId);
+      if (!pool) return [];
+      const check = await checkVault(vault);
+      if (!check.ok) {
+        console.warn(`[vaults] not offered on ${vault.chain}: ${check.problem}`);
+        return [];
+      }
+      return [
+        {
+          id: pool.pool,
+          protocol: 'erc4626',
+          chain: vault.chain,
+          token: vault.asset,
+          ...ratesOf(pool),
+          displayName: vault.name,
+          outputTokenSymbol: `${vault.name} shares`,
+          apyType: 'variable',
+          tvlUsd: check.depositsUsd,
+          vaultAddress: vault.address,
+          vaultHistory: {
+            shareValueChange30d: check.shareValueChange30d,
+            depositsChange90d: check.depositsChange90d,
+          },
+          rewardTokens: pool.rewardTokens ?? [],
+          ...extractLockInfo(pool),
+        },
+      ];
+    }),
+  );
+  return found.flat().sort((a, b) => a.displayName.localeCompare(b.displayName));
+}
+
+/** DefiLlama returns percentages; Verdant counts in decimals. */
+function ratesOf(pool: DefillamaPool) {
+  const decimal = (percent: number | null) => (percent != null ? percent / 100 : null);
+  return {
+    apy: pool.apy / 100,
+    apyMean30d: decimal(pool.apyMean30d),
+    apyBase: decimal(pool.apyBase),
+    apyReward: decimal(pool.apyReward),
+  };
 }
