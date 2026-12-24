@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { deduplicatePositions } from '@/lib/data/aggregation';
 import { fetchSolanaTokenBalances } from '@/lib/data/solana';
 import { fetchZerionPositions } from '@/lib/data/zerion';
+import { CHAIN_DISPLAY_MAP } from '@/lib/plugins/chains/metadata';
 import { PROTOCOL_REGISTRY } from '@/lib/plugins/protocols';
 import { enforceRateLimit } from '@/lib/server/rateLimit';
 import { isValidAddress } from '@/lib/utils/chains';
@@ -34,6 +35,8 @@ export async function GET(req: NextRequest) {
   const { address, solana } = parsed.data;
 
   try {
+    // Said to the user, because a venue that was not read looks like an empty one.
+    const unread: string[] = [];
     const protocolPositionsPromises: Promise<RawPosition[]>[] = [];
     if (address) {
       for (const [pluginId, plugin] of Object.entries(PROTOCOL_REGISTRY)) {
@@ -45,6 +48,7 @@ export async function GET(req: NextRequest) {
                 `[positions] failed to fetch positions for ${pluginId} on ${chain}:`,
                 err,
               );
+              unread.push(`${plugin.displayName} on ${CHAIN_DISPLAY_MAP[chain].displayName}`);
               return [];
             }),
           );
@@ -66,10 +70,11 @@ export async function GET(req: NextRequest) {
     ]);
 
     return NextResponse.json(
-      { positions: allPositions },
+      { positions: allPositions, unread },
       {
         headers: {
-          'Cache-Control': 's-maxage=60, stale-while-revalidate=120',
+          'Cache-Control':
+            unread.length > 0 ? 'no-store' : 's-maxage=60, stale-while-revalidate=120',
         },
       },
     );

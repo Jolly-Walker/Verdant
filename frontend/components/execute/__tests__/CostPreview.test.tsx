@@ -52,9 +52,28 @@ it('says a move to a lower rate never earns its cost back', () => {
 });
 
 it('claims nothing when the rates were not looked up', () => {
-  show({ currentApyDecimal: 0, targetApyDecimal: 0, dailyYieldGainUsd: 0 });
+  show({ currentApyDecimal: null, targetApyDecimal: null, dailyYieldGainUsd: null });
   expect(screen.getByText('$3.50')).toBeTruthy();
   expect(screen.queryByText('Breaks even')).toBeNull();
+  expect(screen.queryByText(/not available/)).toBeNull();
+});
+
+it('says so when only the current rate is unknown', () => {
+  show({
+    currentApyDecimal: null,
+    netUpliftDecimal: null,
+    dailyYieldGainUsd: null,
+    breakEvenDays: null,
+  });
+  expect(screen.getByText(/The rate you earn now is not available/)).toBeTruthy();
+  expect(screen.queryByText('Breaks even')).toBeNull();
+  expect(screen.queryByText('0.00%')).toBeNull();
+});
+
+it('compares with a real zero rate', () => {
+  show({ currentApyDecimal: 0, netUpliftDecimal: 0.068 });
+  expect(screen.getByText('Breaks even')).toBeTruthy();
+  expect(screen.getByText('0.00%')).toBeTruthy();
 });
 
 it('says a stored total is an estimate from when the plan was made', () => {

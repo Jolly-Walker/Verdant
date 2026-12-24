@@ -20,7 +20,7 @@ describe('demo portfolio', () => {
   });
 
   it('renders realistic APYs', () => {
-    expect(formatPercent(byId('demo-aave-usdc-arb').currentApy)).toBe('4.20%');
+    expect(formatPercent(byId('demo-aave-usdc-arb').currentApy ?? 0)).toBe('4.20%');
     expect(formatPercent(byId('demo-aave-usdc-borrow-eth').borrowApy ?? 0)).toBe('5.10%');
     expect(formatPercent(byId('demo-pendle-pt-steth-eth').fixedApy ?? 0)).toBe('8.30%');
   });

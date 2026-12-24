@@ -465,7 +465,7 @@ is a stretch goal. Stake and farm are future.
 | Protocol | Chains | Position Types | SDK / Integration | v3 Notes |
 |---|---|---|---|---|
 | Aave V3 | Ethereum, Arbitrum, Base | supply, borrow | `@aave/contract-helpers`, `@aave/math-utils` | Add Base |
-| Morpho | Ethereum, Arbitrum, Base | supply | `@morpho-org/morpho-ts`, subgraph | Add Base |
+| Morpho | Ethereum, Arbitrum, Base | supply | Morpho Read API | Add Base |
 | Pendle | Ethereum, Arbitrum | pendle-pt, pendle-yt | Pendle Hosted SDK (`api-v2.pendle.finance`) | Unchanged |
 | Euler | Ethereum | supply, borrow | Euler EVK SDK, official ABIs | Withheld in live mode until its vaults can be verified |
 | Checked vaults | Ethereum, Base | supply | One connector for standard ERC-4626 vaults, official ABI | Fluid, Spark and Yearn USDC. See 6.4 |
@@ -1040,7 +1040,7 @@ export interface CostPreviewResult {
 | Tx simulation | Alchemy (`eth_call`) | RPC method | Included in free | Tenderly (optional) |
 | Gas prices | Alchemy Gas API | `eth_gasPrice` / `eth_maxPriorityFeePerGas` | Included in free | `eth_gasPrice` RPC |
 | Aave positions | Aave subgraph | `api.thegraph.com/subgraphs/name/aave/...` | Free | `@aave/contract-helpers` |
-| Morpho positions | Morpho subgraph | Blue API | Free | `@morpho-org/morpho-ts` |
+| Morpho positions | Morpho Read API | `api.morpho.org/v0/vaults-v1` | Free | — |
 | Pendle markets | Pendle Hosted SDK | `api-v2.pendle.finance/core` | Free | — |
 
 ---

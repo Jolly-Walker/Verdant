@@ -87,6 +87,7 @@ async function fetchPositions(address: string, chain: ChainId): Promise<RawPosit
   ]);
 
   return holdings.map(({ vault, shares, assets }) => {
+    const pool = pools.find((p) => p.pool === vault.poolId);
     const token = SUPPORTED_TOKENS[vault.asset];
     const amount = Number(assets) / 10 ** token.decimals;
     return {
@@ -97,7 +98,7 @@ async function fetchPositions(address: string, chain: ChainId): Promise<RawPosit
       assetAddress: token.addresses[chain] ?? '',
       amount,
       amountUsd: amount * (prices[priceId(vault)] ?? 0),
-      currentApy: (pools.find((p) => p.pool === vault.poolId)?.apy ?? 0) / 100,
+      currentApy: pool ? pool.apy / 100 : null,
       positionType: 'supply',
       claimableRewards: [],
       metadata: {
