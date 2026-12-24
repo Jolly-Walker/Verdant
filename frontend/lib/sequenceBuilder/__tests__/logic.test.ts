@@ -187,6 +187,46 @@ describe('Sequence Builder Logic', () => {
       expect(vaults).toEqual(['0xfrom', '0xto']);
     });
 
+    it('names the vault a withdrawal leaves', () => {
+      const held = {
+        ...mockPositions[0],
+        protocol: 'erc4626',
+        metadata: { vaultAddress: '0xfrom', vaultName: 'Fluid USDC' },
+      };
+      const usdc: TokenState = { token: 'USDC', chain: 'arbitrum', amount: 10, amountUsd: 10 };
+      const [withdraw] = builderStepsToSequencePlan(
+        [
+          { kind: 'source', tokenOut: usdc },
+          { kind: 'withdraw', tokenIn: usdc, sourcePositionId: held.id, tokenOut: usdc },
+        ],
+        '0xwallet',
+        [held],
+      ).steps;
+      expect(withdraw.pluginId).toBe('erc4626');
+      expect(withdraw.label).toBe('Withdraw USDC from Fluid USDC on Arbitrum One');
+    });
+
+    it("never takes a vault holding for a loan's collateral", () => {
+      const vaultHolding = { ...mockPositions[0], id: 'vault', protocol: 'erc4626' };
+      const usdc: TokenState = { token: 'USDC', chain: 'arbitrum', amount: 10, amountUsd: 10 };
+      for (const sourcePositionId of ['aave-supply-usdc-arb', undefined]) {
+        const { steps } = builderStepsToSequencePlan(
+          [
+            { kind: 'source', tokenOut: usdc },
+            {
+              kind: 'repayAndWithdraw',
+              tokenIn: usdc,
+              targetPositionId: 'aave-borrow-usdc-arb',
+              tokenOut: { ...usdc, sourcePositionId },
+            },
+          ],
+          '0xwallet',
+          [vaultHolding, ...mockPositions],
+        );
+        expect(steps[1].pluginId).toBe('aave');
+      }
+    });
+
     it('should map builder steps to a full sequence plan with dependencies', () => {
       const steps: BuilderStep[] = [
         {

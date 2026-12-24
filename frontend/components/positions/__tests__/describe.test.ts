@@ -32,6 +32,12 @@ const position = (over: Partial<Position>): Position => ({
 suite('describing a position', () => {
   it.each([
     [{ positionType: 'supply' }, 'Supplied to Aave V3', 'Sequence', 'supply'],
+    [
+      { protocol: 'erc4626', metadata: { vaultName: 'Fluid USDC' } },
+      'Supplied to Fluid USDC',
+      'Sequence',
+      'supply',
+    ],
     [{ positionType: 'stake' }, 'Staked with Aave V3', 'Sequence', 'supply'],
     [{ positionType: 'wallet', protocol: 'wallet' }, 'In your wallet', 'Deposit', 'wallet'],
     [{ positionType: 'borrow' }, 'Borrowed from Aave V3', 'Repay', 'borrow'],

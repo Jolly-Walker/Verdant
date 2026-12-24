@@ -1,4 +1,4 @@
-import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
+import { getProtocolDisplayName, getVenueName } from '@/lib/plugins/protocols/metadata';
 import { getChainDisplayName } from '@/lib/utils/chains';
 import { dailyGain } from '@/lib/utils/payback';
 import { toTokenBaseUnits } from '@/lib/utils/units';
@@ -191,13 +191,15 @@ export function builderStepsToSequencePlan(
       // breach the Aave HF guard at execution. Resolve the collateral's protocol
       // from the matching supply position (falling back to the repay protocol),
       // and never substitute a hardcoded WETH/max guess.
-      const collateralPos = positions.find(
-        (p) =>
-          p.id === step.tokenOut.sourcePositionId ||
-          (p.chain === step.tokenOut.chain &&
+      const collateralPos =
+        positions.find((p) => p.id === step.tokenOut.sourcePositionId) ??
+        positions.find(
+          (p) =>
+            p.protocol === protocol &&
+            p.chain === step.tokenOut.chain &&
             p.asset === step.tokenOut.token &&
-            p.positionType === 'supply'),
-      );
+            p.positionType === 'supply',
+        );
       const withdrawProtocol = collateralPos?.protocol || protocol;
 
       const repayStepId = `repay-${idx}`;
@@ -253,7 +255,7 @@ export function builderStepsToSequencePlan(
       case 'withdraw': {
         const pos = positions.find((p) => p.id === step.sourcePositionId);
         const protocol = pos?.protocol || 'aave';
-        label = `Withdraw ${step.tokenIn.token} from ${getProtocolDisplayName(protocol)} on ${getChainDisplayName(step.tokenIn.chain)}`;
+        label = `Withdraw ${step.tokenIn.token} from ${pos ? getVenueName(pos) : getProtocolDisplayName(protocol)} on ${getChainDisplayName(step.tokenIn.chain)}`;
         pluginId = protocol;
         buildParams = {
           action: 'withdraw',

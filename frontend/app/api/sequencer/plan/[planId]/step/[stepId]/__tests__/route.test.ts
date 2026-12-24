@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { LISTED_VAULTS } from '@/constants/vaults';
 import { getSequencePlan, updateSequencePlanStep } from '@/lib/data/sequencePlans';
 import { getPublicClient } from '@/lib/server/rpc';
+import { checkVault } from '@/lib/server/vaultChecks';
 import type { SequencePlan, SequenceStep } from '@/types/sequencer';
 import { PATCH } from '../route';
 
@@ -10,6 +12,7 @@ vi.mock('@/lib/data/sequencePlans', () => ({
   updateSequencePlanStep: vi.fn(),
 }));
 vi.mock('@/lib/server/rpc', () => ({ getPublicClient: vi.fn() }));
+vi.mock('@/lib/server/vaultChecks', () => ({ checkVault: vi.fn() }));
 
 const WALLET = '0x1234567890123456789012345678901234567890';
 const chain = {
@@ -86,6 +89,38 @@ describe('PATCH /api/sequencer/plan/[planId]/step/[stepId]', () => {
     const res = await patch({ status: 'signing' });
     expect(res.status).toBe(409);
     expect(res.error).toContain('Simulation must be acknowledged');
+  });
+
+  describe('a vault step that was simulated a while ago', () => {
+    const [vault] = LISTED_VAULTS;
+    const vaultStep = (action: 'supply' | 'withdraw') =>
+      given({
+        pluginId: 'erc4626',
+        buildParams: {
+          action,
+          protocol: 'erc4626',
+          chain: 'ethereum',
+          asset: 'USDC',
+          amount: '1',
+          userAddress: WALLET,
+          extraParams: { vaultAddress: vault.address },
+        },
+      });
+    const sign = () => patch({ status: 'signing', acknowledged: true });
+
+    it('is not signed when the vault no longer passes', async () => {
+      vaultStep('supply');
+      vi.mocked(checkVault).mockResolvedValue({ ok: false, problem: 'It shrank.' });
+      expect(await sign()).toEqual({ status: 409, error: 'It shrank.' });
+      expect(step.status).toBe('ready');
+      expect(checkVault).toHaveBeenCalledWith(vault, { fresh: true });
+    });
+
+    it('is never held up when it takes money out', async () => {
+      vaultStep('withdraw');
+      expect((await sign()).status).toBe(200);
+      expect(checkVault).not.toHaveBeenCalled();
+    });
   });
 
   it('confirms a step only when its last transaction is mined', async () => {

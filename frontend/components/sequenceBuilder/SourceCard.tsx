@@ -3,7 +3,7 @@
 import type React from 'react';
 import { useEffect, useId, useState } from 'react';
 import { FieldError } from '@/components/ui/FieldError';
-import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
+import { getVenueName } from '@/lib/plugins/protocols/metadata';
 import { positionToken } from '@/lib/sequenceBuilder/canvas';
 import type { BuilderStep, TokenState } from '@/lib/sequenceBuilder/types';
 import { getChainDisplayName } from '@/lib/utils/chains';
@@ -101,7 +101,7 @@ export function SourceCard({ step, userPositions, onSelect }: SourceCardProps) {
                 chosen={pos.id === selectedPositionId}
                 onChoose={() => handlePositionClick(pos)}
                 name={pos.asset}
-                detail={`${getProtocolDisplayName(pos.protocol)}, ${getChainDisplayName(pos.chain)}`}
+                detail={`${getVenueName(pos)}, ${getChainDisplayName(pos.chain)}`}
                 value={formatUsd(pos.amountUsd)}
               />
             ))}

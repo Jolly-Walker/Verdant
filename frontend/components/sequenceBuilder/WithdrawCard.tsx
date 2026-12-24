@@ -1,6 +1,6 @@
 'use client';
 
-import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
+import { getVenueName } from '@/lib/plugins/protocols/metadata';
 import type { TokenState } from '@/lib/sequenceBuilder/types';
 import { getChainDisplayName } from '@/lib/utils/chains';
 import { formatToken, formatUsd } from '@/lib/utils/formatting';
@@ -14,7 +14,7 @@ interface WithdrawCardProps {
 }
 
 export function WithdrawCard({ tokenIn, position, onConfirm }: WithdrawCardProps) {
-  const protocolLabel = position ? getProtocolDisplayName(position.protocol) : 'the protocol';
+  const protocolLabel = position ? getVenueName(position) : 'the protocol';
 
   const handleConfirm = () => {
     onConfirm({

@@ -44,6 +44,8 @@ const MERKL_DISTRIBUTOR_ABI = parseAbi([
   'function claim(address[] users, address[] tokens, uint256[] amounts, bytes32[][] proofs) external',
 ]);
 
+const DEFILLAMA_SLUG = 'euler-v2';
+
 const EVM_CHAIN_IDS: Record<string, number> = {
   ethereum: 1,
   arbitrum: 42161,
@@ -55,7 +57,7 @@ export const eulerPlugin: ProtocolPlugin = {
   displayName: 'Euler',
   supportedChains: ['ethereum'],
   supportedPositionTypes: ['supply', 'borrow'],
-  defillamaSlug: 'euler-v2',
+  defillamaSlug: DEFILLAMA_SLUG,
   unavailableReason: PROTOCOL_DISPLAY_MAP.euler.unavailableReason,
   addresses: {
     ethereum: { poolAddress: '0x0C9a3dd6b8F28529d72d7f9cE918D493519EE383' }, // EVC address
@@ -88,7 +90,7 @@ export const eulerPlugin: ProtocolPlugin = {
           // directly (not the shared `findPoolApyByIds`) — euler is inside the
           // PROTOCOL_REGISTRY graph, so importing that helper would be circular.
           const poolData = await findPoolApy(
-            eulerPlugin.defillamaSlug,
+            DEFILLAMA_SLUG,
             CHAIN_REGISTRY[chain].defillamaChain,
             token.symbol,
           ).catch(() => null);
