@@ -228,11 +228,12 @@ export async function fetchDepositDestinations(
     if (!protocolId) continue; // protocol not registered
     const protocolPlugin = PROTOCOL_REGISTRY[protocolId];
 
+    if (protocolPlugin.unavailableReason) continue;
+
     // The Aave plugin deposits into each chain's main market. The feed names every
     // other one in `poolMeta` (Umbrella, Prime, Horizon), so offering them would
     // show a rate the deposit does not earn.
     if (protocolId === 'aave' && pool.poolMeta) continue;
-    if (protocolPlugin.unavailableReason) continue;
 
     // Ensure the protocol supports supply/deposit operations
     if (!protocolPlugin.supportedPositionTypes.includes('supply')) continue;

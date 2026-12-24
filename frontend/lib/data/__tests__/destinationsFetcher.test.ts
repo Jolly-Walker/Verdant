@@ -172,29 +172,27 @@ describe('fetchDepositDestinations', () => {
   });
 
   it('correctly parses lock period days from poolMeta', async () => {
-    const usdc = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
-    const names = ['ninetyUSDC', 'vestUSDC'];
-    given(
-      names.map((symbol, i) => ({
-        project: 'morpho-blue',
-        symbol,
-        underlyingTokens: [usdc],
-        poolMeta: ['90-day lock period', 'Vested / Locked duration'][i],
-      })),
-    );
-    vi.mocked(fetchListedMorphoVaults).mockResolvedValue(
-      names.map((symbol, i) => ({ address: `0x${i + 1}`, name: symbol, symbol, asset: usdc })),
-    );
+    const asset = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
+    const pool = { project: 'morpho-blue', underlyingTokens: [asset] };
+    given([
+      { ...pool, pool: 'pool-1', symbol: 'AUSDC', poolMeta: '90-day lock period' },
+      { ...pool, pool: 'pool-2', symbol: 'BUSDC', poolMeta: 'Vested / Locked duration' },
+    ]);
+    vi.mocked(fetchListedMorphoVaults).mockResolvedValue([
+      { address: '0x1', name: 'A', symbol: 'aUSDC', asset },
+      { address: '0x2', name: 'B', symbol: 'bUSDC', asset },
+    ]);
 
     const result = await fetchDepositDestinations('USDC', 'ethereum');
-    expect(result.find((r) => r.id === 'pool-0')).toMatchObject({
-      lockPeriodDays: 90,
-      lockDescription: '90-day lock period',
-    });
-    expect(result.find((r) => r.id === 'pool-1')).toMatchObject({
-      lockPeriodDays: null,
-      lockDescription: 'Vested / Locked duration',
-    });
+    expect(result.length).toBe(2);
+
+    const lock90 = result.find((r) => r.id === 'pool-1');
+    expect(lock90?.lockPeriodDays).toBe(90);
+    expect(lock90?.lockDescription).toBe('90-day lock period');
+
+    const lockUnknown = result.find((r) => r.id === 'pool-2');
+    expect(lockUnknown?.lockPeriodDays).toBeNull();
+    expect(lockUnknown?.lockDescription).toBe('Vested / Locked duration');
   });
 
   describe('Morpho vaults', () => {
