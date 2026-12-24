@@ -1,36 +1,31 @@
 import 'server-only';
 import { type NextRequest, NextResponse } from 'next/server';
 import { findPoolApyByIds } from '@/lib/data/poolApyLookup';
-import { CHAIN_REGISTRY } from '@/lib/plugins/chains';
 import { PROTOCOL_REGISTRY } from '@/lib/plugins/protocols';
-import type { ChainId, ProtocolId } from '@/types/shared';
+import { jsonError } from '@/lib/validation/http';
+import { chainSchema } from '@/lib/validation/primitives';
 
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
   const protocol = searchParams.get('protocol');
-  const chain = searchParams.get('chain');
+  const chainName = searchParams.get('chain');
   const asset = searchParams.get('asset');
 
-  if (!protocol || !chain || !asset) {
-    return NextResponse.json(
-      { error: 'Missing required params: protocol, chain, asset' },
-      { status: 400 },
-    );
+  if (!protocol || !chainName || !asset) {
+    return jsonError('Missing required params: protocol, chain, asset');
   }
 
-  // Validate the untrusted query params up front (400, not a 404 "no data").
-  if (!PROTOCOL_REGISTRY[protocol as ProtocolId] || !CHAIN_REGISTRY[chain as ChainId]) {
-    return NextResponse.json({ error: 'Unknown protocol or chain' }, { status: 400 });
+  const parsedChain = chainSchema.safeParse(chainName);
+  if (!PROTOCOL_REGISTRY[protocol] || !parsedChain.success) {
+    return jsonError('Unknown protocol or chain');
   }
+  const chain = parsedChain.data;
 
   try {
-    const result = await findPoolApyByIds(protocol as ProtocolId, chain as ChainId, asset);
+    const result = await findPoolApyByIds(protocol, chain, asset);
 
     if (!result) {
-      return NextResponse.json(
-        { error: `No APY data found for ${protocol}/${chain}/${asset}` },
-        { status: 404 },
-      );
+      return jsonError(`No APY data found for ${protocol}/${chain}/${asset}`, 404);
     }
 
     return NextResponse.json(result, {
@@ -40,6 +35,6 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     console.error('APY fetch error:', error);
-    return NextResponse.json({ error: 'Failed to fetch APY data' }, { status: 500 });
+    return jsonError('Failed to fetch APY data', 500);
   }
 }

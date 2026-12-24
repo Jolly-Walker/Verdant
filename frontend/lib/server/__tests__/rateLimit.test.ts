@@ -3,56 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
 import { NextRequest } from 'next/server';
-import { enforceRateLimit, getClientIp, rateLimit, resetRateLimits } from '../rateLimit';
-import { memoryHitsSize } from '../rateLimitStore';
+import { enforceRateLimit, getClientIp, RATE_LIMITS } from '../rateLimit';
+import { PerProcessRateLimitStore, resetRateLimitStore } from '../rateLimitStore';
 
-describe('rateLimit', () => {
-  beforeEach(() => {
-    resetRateLimits();
-    vi.useFakeTimers();
-    vi.setSystemTime(1_700_000_000_000);
-  });
-  afterEach(() => vi.useRealTimers());
+const NOW = 1_700_000_000_000;
 
-  it('allows up to the limit then blocks', () => {
-    for (let i = 0; i < 3; i++) {
-      expect(rateLimit('k', 3, 60_000).ok).toBe(true);
-    }
-    const blocked = rateLimit('k', 3, 60_000);
-    expect(blocked.ok).toBe(false);
-    expect(blocked.retryAfterSeconds).toBeGreaterThan(0);
-  });
-
-  it('isolates limits per key', () => {
-    expect(rateLimit('a', 1, 60_000).ok).toBe(true);
-    expect(rateLimit('a', 1, 60_000).ok).toBe(false);
-    expect(rateLimit('b', 1, 60_000).ok).toBe(true);
-  });
-
-  it('frees capacity once the window slides past old hits', () => {
-    expect(rateLimit('k', 1, 60_000).ok).toBe(true);
-    expect(rateLimit('k', 1, 60_000).ok).toBe(false);
-    vi.advanceTimersByTime(60_001);
-    expect(rateLimit('k', 1, 60_000).ok).toBe(true);
-  });
-
-  it('reports decreasing remaining capacity', () => {
-    expect(rateLimit('k', 2, 60_000).remaining).toBe(1);
-    expect(rateLimit('k', 2, 60_000).remaining).toBe(0);
-  });
-
-  it('evicts idle keys so the store does not grow unbounded', () => {
-    // Two keys hit once and never again.
-    rateLimit('idle-a', 5, 60_000);
-    rateLimit('idle-b', 5, 60_000);
-    expect(memoryHitsSize()).toBe(2);
-
-    // Advance well past the idle TTL, then a fresh hit triggers the sweep.
-    vi.advanceTimersByTime(10 * 60_000);
-    rateLimit('fresh', 5, 60_000);
-
-    // The two idle keys are evicted; only the fresh one remains.
-    expect(memoryHitsSize()).toBe(1);
+it('allows the requests a minute that SPECS §19 sets', () => {
+  expect(RATE_LIMITS).toEqual({
+    positions: { bucket: 'positions', limit: 60 },
+    createPlan: { bucket: 'sequencer-plan', limit: 10 },
+    simulate: { bucket: 'simulate', limit: 10 },
   });
 });
 
@@ -61,7 +21,6 @@ describe('getClientIp', () => {
     const req = new NextRequest(new URL('http://localhost/x'), {
       headers: { 'x-forwarded-for': '1.2.3.4, 5.6.7.8' },
     });
-    // 1.2.3.4 is client-supplied; 5.6.7.8 is appended by the closest trusted proxy.
     expect(getClientIp(req)).toBe('5.6.7.8');
   });
 
@@ -95,58 +54,60 @@ describe('getClientIp', () => {
   });
 });
 
-describe('enforceRateLimit (async, in-memory store)', () => {
+describe('enforceRateLimit', () => {
   beforeEach(() => {
-    // No UPSTASH_* env vars set in the test environment, so this exercises the
-    // in-memory backend with no live network.
-    delete process.env.UPSTASH_REDIS_REST_URL;
-    delete process.env.UPSTASH_REDIS_REST_TOKEN;
-    resetRateLimits();
-    vi.useFakeTimers();
-    vi.setSystemTime(1_700_000_000_000);
+    vi.stubEnv('UPSTASH_REDIS_REST_URL', '');
+    vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', '');
+    resetRateLimitStore();
+    vi.useFakeTimers({ now: NOW });
   });
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
 
-  const reqFromIp = (ip: string) =>
-    new NextRequest(new URL('http://localhost/x'), {
-      headers: { 'x-forwarded-for': ip },
-    });
+  const request = (ip: string, bucket: string, limit: number) =>
+    enforceRateLimit(
+      new NextRequest('http://localhost/x', { headers: { 'x-forwarded-for': ip } }),
+      { bucket, limit },
+    );
 
   it('returns null until the limit is hit, then a 429 with Retry-After', async () => {
-    const opts = { bucket: 'positions', limit: 2 };
-    expect(await enforceRateLimit(reqFromIp('9.9.9.9'), opts)).toBeNull();
-    expect(await enforceRateLimit(reqFromIp('9.9.9.9'), opts)).toBeNull();
+    expect(await request('9.9.9.9', 'positions', 2)).toBeNull();
+    vi.advanceTimersByTime(20_000);
+    expect(await request('9.9.9.9', 'positions', 2)).toBeNull();
 
-    const blocked = await enforceRateLimit(reqFromIp('9.9.9.9'), opts);
-    expect(blocked).not.toBeNull();
+    const blocked = await request('9.9.9.9', 'positions', 2);
     expect(blocked?.status).toBe(429);
-    const retryAfter = Number(blocked?.headers.get('Retry-After'));
-    expect(retryAfter).toBeGreaterThan(0);
+    expect(blocked?.headers.get('Retry-After')).toBe('40');
+    expect(await blocked?.json()).toEqual({
+      error: 'Rate limit exceeded. Please slow down and try again.',
+    });
   });
 
   it('isolates windows per IP and per bucket', async () => {
-    expect(
-      await enforceRateLimit(reqFromIp('1.1.1.1'), { bucket: 'simulate', limit: 1 }),
-    ).toBeNull();
-    // Same bucket, different IP — independent window.
-    expect(
-      await enforceRateLimit(reqFromIp('2.2.2.2'), { bucket: 'simulate', limit: 1 }),
-    ).toBeNull();
-    // Same IP, same bucket — now blocked.
-    expect(
-      await enforceRateLimit(reqFromIp('1.1.1.1'), { bucket: 'simulate', limit: 1 }),
-    ).not.toBeNull();
-    // Same IP, different bucket — independent window.
-    expect(
-      await enforceRateLimit(reqFromIp('1.1.1.1'), { bucket: 'positions', limit: 1 }),
-    ).toBeNull();
+    expect(await request('1.1.1.1', 'simulate', 1)).toBeNull();
+    expect(await request('2.2.2.2', 'simulate', 1)).toBeNull();
+    expect(await request('1.1.1.1', 'simulate', 1)).not.toBeNull();
+    expect(await request('1.1.1.1', 'positions', 1)).toBeNull();
   });
 
   it('frees capacity once the window slides past old hits', async () => {
-    const opts = { bucket: 'simulate', limit: 1, windowMs: 60_000 };
-    expect(await enforceRateLimit(reqFromIp('3.3.3.3'), opts)).toBeNull();
-    expect(await enforceRateLimit(reqFromIp('3.3.3.3'), opts)).not.toBeNull();
+    expect(await request('3.3.3.3', 'simulate', 1)).toBeNull();
+    expect(await request('3.3.3.3', 'simulate', 1)).not.toBeNull();
     vi.advanceTimersByTime(60_001);
-    expect(await enforceRateLimit(reqFromIp('3.3.3.3'), opts)).toBeNull();
+    expect(await request('3.3.3.3', 'simulate', 1)).toBeNull();
+  });
+
+  it('forgets idle keys, so memory does not grow with every address seen', async () => {
+    const hits = new Map<string, number[]>();
+    const store = new PerProcessRateLimitStore(hits);
+    await store.hit('idle-a', 5);
+    await store.hit('idle-b', 5);
+    expect(hits.size).toBe(2);
+
+    vi.advanceTimersByTime(60_001);
+    await store.hit('fresh', 5);
+    expect([...hits.keys()]).toEqual(['fresh']);
   });
 });

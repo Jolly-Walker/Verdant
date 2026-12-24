@@ -29,7 +29,6 @@ const VALID: TemplateParamValues = {
   toVault: '',
 };
 
-/** The demo loan: 42,000 USDC against 28.13 WETH ($95,000) at health factor 1.82. */
 const loanOf = (values: TemplateParamValues, positions: Position[] = DEMO_POSITIONS) =>
   readHeldLoan(positions, {
     protocol: values.fromProtocol,

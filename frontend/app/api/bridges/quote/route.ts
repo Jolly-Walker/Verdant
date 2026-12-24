@@ -4,11 +4,8 @@ import { cacheBridgeQuotes, getCachedBridgeQuotes } from '@/lib/data/bridgeQuote
 import { BRIDGE_REGISTRY } from '@/lib/plugins/bridges';
 import { isValidAddress } from '@/lib/utils/chains';
 import { sortBridgeQuotes } from '@/lib/utils/quotes';
-import { parse } from '@/lib/validation/http';
+import { jsonError, parse } from '@/lib/validation/http';
 import { chainSchema, slippagePercentSchema } from '@/lib/validation/primitives';
-import type { BridgeQuote } from '@/types/shared';
-
-const QUOTE_FETCH_TIMEOUT_MS = 10000;
 
 const BridgeQuoteQuerySchema = z
   .object({
@@ -22,8 +19,6 @@ const BridgeQuoteQuerySchema = z
       .optional()
       .default('0.5')
       .transform((v) => parseFloat(v))
-      // Reject NaN (e.g. `?slippagePercent=abc`), negatives, and out-of-range
-      // values before they poison the cache key or reach `applySlippageFloor`.
       .pipe(slippagePercentSchema),
   })
   .superRefine((data, ctx) => {
@@ -48,68 +43,35 @@ export async function GET(req: NextRequest) {
   });
   if (!parsed.ok) return parsed.response;
 
-  const { fromChain, toChain, token, amount, recipientAddress, slippagePercent } = parsed.data;
-  const cacheKey = { fromChain, toChain, token, amount, recipientAddress, slippagePercent };
+  const route = parsed.data;
 
   try {
-    // 1. Check cache first
-    const cached = await getCachedBridgeQuotes(cacheKey);
+    const cached = await getCachedBridgeQuotes(route);
     if (cached) {
       return NextResponse.json({ quotes: cached, recommended: cached[0] });
     }
 
-    // 2. Fetch new quotes if no cache hit
     const eligible = Object.values(BRIDGE_REGISTRY).filter(
       (b) =>
         !b.unavailableReason &&
-        b.supportedTokens.includes(token) &&
-        b.supportedRoutes.some((r) => r.from === fromChain && r.to === toChain),
+        b.supportedTokens.includes(route.token) &&
+        b.supportedRoutes.some((r) => r.from === route.fromChain && r.to === route.toChain),
     );
 
     if (eligible.length === 0) {
-      return NextResponse.json({ error: 'No bridge supports this route' }, { status: 404 });
+      return jsonError('No bridge supports this route', 404);
     }
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), QUOTE_FETCH_TIMEOUT_MS);
+    const results = await Promise.allSettled(eligible.map((b) => b.getQuote(route)));
+    const quotes = sortBridgeQuotes(
+      results.flatMap((r) => (r.status === 'fulfilled' && r.value ? [r.value] : [])),
+    );
+    if (quotes.length === 0) return jsonError('Failed to fetch quotes from any bridge', 502);
 
-    try {
-      const quotesResults = await Promise.allSettled(
-        eligible.map((b) =>
-          b.getQuote({ fromChain, toChain, token, amount, recipientAddress, slippagePercent }),
-        ),
-      );
-
-      clearTimeout(timeoutId);
-
-      const validQuotes = sortBridgeQuotes(
-        quotesResults
-          .filter(
-            (r): r is PromiseFulfilledResult<BridgeQuote> =>
-              r.status === 'fulfilled' && r.value !== null,
-          )
-          .map((r) => r.value),
-      );
-
-      if (validQuotes.length === 0) {
-        return NextResponse.json(
-          { error: 'Failed to fetch quotes from any bridge' },
-          { status: 502 },
-        );
-      }
-
-      // 3. Store in cache
-      await cacheBridgeQuotes(cacheKey, validQuotes);
-
-      return NextResponse.json({ quotes: validQuotes, recommended: validQuotes[0] });
-    } catch (err: unknown) {
-      if (err instanceof Error && err.name === 'AbortError') {
-        return NextResponse.json({ error: 'Bridge quote fetch timed out' }, { status: 504 });
-      }
-      throw err;
-    }
+    await cacheBridgeQuotes(route, quotes);
+    return NextResponse.json({ quotes, recommended: quotes[0] });
   } catch (err) {
     console.error('[bridges/quote] Failed to fetch quotes:', err);
-    return NextResponse.json({ error: 'Failed to fetch bridge quotes' }, { status: 502 });
+    return jsonError('Failed to fetch bridge quotes', 502);
   }
 }

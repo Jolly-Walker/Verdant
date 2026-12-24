@@ -3,7 +3,6 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { RawPosition } from '@/types/shared';
 
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/server/rateLimit', () => ({ enforceRateLimit: async () => null }));
 vi.mock('@/lib/data/zerion', () => ({ fetchZerionPositions: async () => [] }));
 vi.mock('@/lib/data/solana', () => ({ fetchSolanaTokenBalances: async () => [] }));
 

@@ -5,7 +5,7 @@ import {
   getAutoCompoundSettings,
   upsertAutoCompoundSetting,
 } from '@/lib/data/autoCompoundSettings';
-import { parseJson, parseQuery } from '@/lib/validation/http';
+import { jsonError, parseJson, parseQuery } from '@/lib/validation/http';
 import { chainSchema, evmAddressSchema } from '@/lib/validation/primitives';
 
 const GetQuerySchema = z.object({
@@ -21,11 +21,6 @@ const PostBodySchema = z.object({
   min_threshold_usd: z.number().min(0).optional(),
 });
 
-/**
- * GET /api/harvest/settings?address={address}
- *
- * Returns auto-compound settings for all positions belonging to the wallet.
- */
 export async function GET(req: NextRequest) {
   const parsed = parseQuery(new URL(req.url).searchParams, GetQuerySchema);
   if (!parsed.ok) return parsed.response;
@@ -35,15 +30,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ settings });
   } catch (err) {
     console.error('[harvest/settings] GET failed:', err);
-    return NextResponse.json({ error: 'Could not load settings' }, { status: 502 });
+    return jsonError('Could not load settings', 502);
   }
 }
 
-/**
- * POST /api/harvest/settings
- *
- * Upserts an auto-compound setting for a wallet+protocol+chain+asset combination.
- */
 export async function POST(req: NextRequest) {
   const parsed = await parseJson(req, PostBodySchema);
   if (!parsed.ok) return parsed.response;
@@ -62,6 +52,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('[harvest/settings] POST failed:', err);
-    return NextResponse.json({ error: 'Could not save settings' }, { status: 502 });
+    return jsonError('Could not save settings', 502);
   }
 }

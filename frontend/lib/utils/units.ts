@@ -1,11 +1,6 @@
 import { getTokenDecimals } from '@/constants/tokens';
 import { formatAtomicToken } from './formatting';
 
-/**
- * Converts token units ("1.5") to base units (1500000n for USDC) without going
- * through a float. Digits the token cannot hold are dropped, never rounded up:
- * an amount must not grow past what the user typed or holds.
- */
 export function toBaseUnits(amount: string | number, decimals: number): bigint {
   const text = typeof amount === 'number' ? decimalText(amount) : amount.trim();
   const match = /^(\d*)\.?(\d*)(?:e([+-]?\d+))?$/i.exec(text);
@@ -17,19 +12,17 @@ export function toBaseUnits(amount: string | number, decimals: number): bigint {
     : BigInt(digits) / 10n ** BigInt(scale - decimals);
 }
 
-/**
- * A float holds 15 decimal digits faithfully. Digits past those are either noise,
- * so that 42003.4 - 3.4 is 42000, or the rounding of a longer balance, which may
- * be above what is held and is cut off.
- */
+/** A float holds 15 decimal digits faithfully. Later ones are noise, or a rounding up of a longer balance. */
 function decimalText(amount: number): string {
   const [shortest] = String(Math.abs(amount)).split('e');
-  if (shortest.replace('.', '').replace(/^0+/, '').length <= 15) return String(amount);
+  const digits = shortest.replace('.', '').replace(/^0+/, '');
+  if (digits.length <= 15) return String(amount);
   const rounded = amount.toExponential(14);
-  return /0000e/.test(rounded) ? rounded : amount.toExponential(16).replace(/(\.\d{14})\d+/, '$1');
+  const cutOff = amount.toExponential(16).replace(/(\.\d{14})\d+/, '$1');
+  const isNoise = /0000e/.test(rounded);
+  return isNoise ? rounded : cutOff;
 }
 
-/** `toBaseUnits` for a token by symbol, as a string. Refuses a token whose decimals are unknown. */
 export function toTokenBaseUnits(amount: string | number, symbol: string): string {
   const decimals = getTokenDecimals(symbol);
   if (decimals === undefined) {
@@ -38,7 +31,6 @@ export function toTokenBaseUnits(amount: string | number, symbol: string): strin
   return toBaseUnits(amount, decimals).toString();
 }
 
-/** A build amount as people read it, whichever unit it came in. */
 export function readableAmount(amount: string, symbol: string, isWei: boolean): string {
   return isWei ? formatAtomicToken(amount, symbol) : amount;
 }

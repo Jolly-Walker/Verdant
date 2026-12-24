@@ -32,7 +32,6 @@ describe('formatUsd', () => {
   });
 
   it('puts the minus before the dollar sign for sub-cent negatives', () => {
-    // Regression: the small-value branch used to interpolate raw, yielding "$-0.0050".
     expect(formatUsd(-0.005)).toBe('-$0.0050');
     expect(formatUsd(-0.0001)).toBe('-$0.0001');
   });
@@ -91,7 +90,7 @@ describe('truncateAddress', () => {
 
   it('returns short strings unchanged', () => {
     expect(truncateAddress('0x123')).toBe('0x123');
-    expect(truncateAddress('123456789')).toBe('123456789'); // exactly one below the cutoff
+    expect(truncateAddress('123456789')).toBe('123456789');
     expect(truncateAddress('')).toBe('');
   });
 
@@ -123,7 +122,6 @@ describe('formatCompactUsd', () => {
   });
 
   it('does not abbreviate negatives — every tier check is a bare >= comparison', () => {
-    // Documents current behaviour, not desired behaviour: large losses render in full.
     expect(formatCompactUsd(-1_500_000)).toBe('-$1,500,000.00');
     expect(formatCompactUsd(-2_500)).toBe('-$2,500.00');
   });

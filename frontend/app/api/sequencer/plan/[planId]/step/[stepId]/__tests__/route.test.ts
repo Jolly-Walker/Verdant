@@ -26,7 +26,6 @@ const tx = (description: string) => ({
 });
 const approveThenSupply = () => [tx('Approve'), tx('Supply')];
 
-/** The one step on the server, updated by each PATCH as the database would be. */
 let step: SequenceStep;
 const given = (fields: Partial<SequenceStep>) => {
   step = {
@@ -132,7 +131,6 @@ describe('PATCH /api/sequencer/plan/[planId]/step/[stepId]', () => {
     await patch({ status: 'confirmed', txHash: '0xa' });
     expect(step.status).toBe('pending');
 
-    // The rest must pass the simulation gate before it can be signed.
     expect((await patch({ status: 'signing', acknowledged: true })).status).toBe(409);
     step = { ...step, status: 'ready', simulation: { success: true, simulatedAt: new Date() } };
     await patch({ status: 'signing', acknowledged: true });
@@ -144,7 +142,6 @@ describe('PATCH /api/sequencer/plan/[planId]/step/[stepId]', () => {
 
   it('never takes a mined report twice, or for the transaction after it', async () => {
     const approved = { ...tx('Approve'), txHash: '0xa', confirmed: true };
-    // Another tab is at the wallet with the second transaction.
     given({ status: 'signing', transactions: [approved, { ...tx('Supply'), nonce: 6 }] });
     expect((await patch({ status: 'confirmed', txHash: '0xa' })).status).toBe(200);
     expect(step.status).toBe('signing');
@@ -152,7 +149,7 @@ describe('PATCH /api/sequencer/plan/[planId]/step/[stepId]', () => {
 
     given({ status: 'bridging', txHash: '0xa', transactions: [approved] });
     expect((await patch({ status: 'confirmed', txHash: '0xa' })).status).toBe(200);
-    expect(step.status).toBe('bridging'); // mined, not arrived
+    expect(step.status).toBe('bridging');
     expect((await patch({ status: 'confirmed', txHash: '0xb' })).status).toBe(409);
   });
 
@@ -170,7 +167,6 @@ describe('PATCH /api/sequencer/plan/[planId]/step/[stepId]', () => {
     expect((await patch({ status: 'signing', acknowledged: true })).status).toBe(409);
     expect((await patch({ status: 'signing', txHash: '0xother' })).status).toBe(409);
     expect(step.transactions?.[0].txHash).toBe('0xa');
-    // Reverted on-chain, so it moved nothing.
     expect((await patch({ status: 'failed', txHash: '0xa' })).status).toBe(200);
     expect(step.status).toBe('failed');
   });
@@ -202,7 +198,7 @@ describe('PATCH /api/sequencer/plan/[planId]/step/[stepId]', () => {
     expect((await patch({ status: 'signing', acknowledged: true })).status).toBe(409);
     expect((await patch({ status: 'confirmed' })).status).toBe(200);
     expect(step).toMatchObject({ status: 'confirmed', txHash: '0xa' });
-    expect((await patch({ status: 'confirmed' })).status).toBe(200); // the answer was lost
+    expect((await patch({ status: 'confirmed' })).status).toBe(200);
   });
 
   describe('when the wallet’s answer was lost', () => {
@@ -214,7 +210,7 @@ describe('PATCH /api/sequencer/plan/[planId]/step/[stepId]', () => {
       chain.getTransactionCount.mockResolvedValue(6);
       expect((await patch({ status: 'pending' })).error).toContain('cannot rule out');
       chain.getTransactionCount.mockResolvedValue(5);
-      chain.getCode.mockResolvedValue('0x60'); // a smart account can act without its nonce
+      chain.getCode.mockResolvedValue('0x60');
       expect((await patch({ status: 'pending' })).status).toBe(409);
       chain.getCode.mockResolvedValue('0x');
       expect((await patch({ status: 'pending' })).status).toBe(200);
@@ -239,7 +235,7 @@ describe('PATCH /api/sequencer/plan/[planId]/step/[stepId]', () => {
       const release = () => patch({ status: 'signing', txHash: '0xc', verify: true });
       lost();
       chain.getTransaction.mockResolvedValue(cancel);
-      chain.getTransactionCount.mockResolvedValue(7); // the step's own could be the next one
+      chain.getTransactionCount.mockResolvedValue(7);
       expect((await release()).status).toBe(409);
       chain.getTransactionCount.mockResolvedValue(6);
       chain.getTransaction.mockResolvedValue({ ...cancel, blockNumber: null });

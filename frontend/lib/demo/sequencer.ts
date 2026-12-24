@@ -5,6 +5,7 @@ import {
   applyStepUpdate,
   computePlanStatus,
   deserializeSequencePlan,
+  isBridgeParams,
   serializeSequencePlan,
 } from '@/lib/sequencer/engine';
 import {
@@ -37,7 +38,6 @@ import { DEMO_WALLET_ADDRESS } from './wallet';
 
 const DEMO_SLIPPAGE_PERCENT = 0.5;
 
-/** Prices for template-form assets the demo portfolio does not hold. */
 const UNHELD_ASSET_PRICES: Record<string, number> = {
   USDT: 1,
   DAI: 1,
@@ -46,12 +46,11 @@ const UNHELD_ASSET_PRICES: Record<string, number> = {
   WBTC: 65_000,
 };
 
-/** `amount` is in base units, as in every plan. */
-function demoUsdValue(amount: string, asset: string): number {
+function demoUsdValue(baseUnits: string, asset: string): number {
   const price =
     DEMO_POSITIONS.find((p) => p.asset === asset)?.priceUsd ?? UNHELD_ASSET_PRICES[asset];
   if (price === undefined) throw new Error(`The demo has no price for ${asset}.`);
-  const usd = Number(formatUnits(BigInt(amount), demoDecimals(asset))) * price;
+  const usd = Number(formatUnits(BigInt(baseUnits), demoDecimals(asset))) * price;
   if (!(usd >= DEFAULT_MIN_USD_THRESHOLD)) {
     throw new Error(`Minimum transaction size of $${DEFAULT_MIN_USD_THRESHOLD} USD required.`);
   }
@@ -67,8 +66,6 @@ function demoDecimals(asset: string): number {
 function buildTemplatePlan(templateId: TemplateId, params: TemplateParams): SequencePlan {
   const walletAddress = DEMO_WALLET_ADDRESS;
 
-  // Each case casts to the params type its template is submitted with
-  // (`useTemplateParams.buildParams`, `LoopModal`, `SequenceBuilderModal`).
   switch (templateId) {
     case 'bridgeAndDeposit': {
       const p = params as BridgeAndDepositParams;
@@ -98,7 +95,6 @@ function buildTemplatePlan(templateId: TemplateId, params: TemplateParams): Sequ
     }
     case 'deleverageAave': {
       const p = params as DeleverageAaveParams;
-      // LoopModal sends USD values too; the template form sends only the amounts.
       if (p.totalDebtUsd !== undefined) return buildDeleverageAavePlan({ ...p, walletAddress });
       const totalDebtUsd = demoUsdValue(p.totalDebt, p.borrowAsset);
       return buildDeleverageAavePlan({
@@ -111,12 +107,11 @@ function buildTemplatePlan(templateId: TemplateId, params: TemplateParams): Sequ
     }
     case 'exitPendle': {
       const p = params as ExitPendleParams;
-      // Sample redemption at par, in place of Pendle's server-side quote.
-      const redeemed = parseUnits(
+      const redeemedAtPar = parseUnits(
         formatUnits(BigInt(p.amount), demoDecimals(p.ptAsset)),
         demoDecimals(p.underlyingAsset),
       ).toString();
-      const amountUsd = demoUsdValue(redeemed, p.underlyingAsset);
+      const amountUsd = demoUsdValue(redeemedAtPar, p.underlyingAsset);
       return buildExitPendlePlan(
         {
           ...p,
@@ -124,7 +119,7 @@ function buildTemplatePlan(templateId: TemplateId, params: TemplateParams): Sequ
           walletAddress,
           amountUsd,
         },
-        redeemed,
+        redeemedAtPar,
       );
     }
     case 'custom':
@@ -132,7 +127,6 @@ function buildTemplatePlan(templateId: TemplateId, params: TemplateParams): Sequ
   }
 }
 
-/** Builds the plan the user configured, with the same template builders as the live route. */
 export function buildDemoPlan(templateId: TemplateId, params: TemplateParams): SequencePlan {
   const plan: SequencePlan = {
     ...buildTemplatePlan(templateId, params),
@@ -145,7 +139,6 @@ export function buildDemoPlan(templateId: TemplateId, params: TemplateParams): S
   return { ...plan, totalCostUsd: demoPlanCost(plan).totalCostUsd };
 }
 
-/** Applies a step change and re-derives everything on the plan that depends on its steps. */
 export function updateDemoStep(
   plan: SequencePlan,
   stepId: string,
@@ -161,9 +154,8 @@ export function updateDemoStep(
 
 function demoStateChange(step: SequenceStep): StateChange {
   const p = step.buildParams;
-  const isBridge = 'fromChain' in p;
-  const asset = isBridge ? p.token : p.asset;
-  const isInflow = !isBridge && p.action === 'withdraw';
+  const asset = isBridgeParams(p) ? p.token : p.asset;
+  const isInflow = !isBridgeParams(p) && p.action === 'withdraw';
   return {
     type: 'balance',
     asset,
@@ -185,9 +177,8 @@ export function demoSimulation(step: SequenceStep): SimulationResult {
   };
 }
 
-/** The route a bridge step was simulated with, as the live server would record it. */
 export function demoRoute(step: SequenceStep, bridgeId?: BridgeId): BridgeRoute | undefined {
-  if (!('fromChain' in step.buildParams)) return undefined;
+  if (!isBridgeParams(step.buildParams)) return undefined;
   const { toChain, feeUsd } = step.buildParams;
   const routes = demoBridgeRoutes(toChain, step.pluginId, feeUsd);
   const route = routes.find((r) => r.bridgeId === bridgeId) ?? routes[0];
@@ -206,21 +197,18 @@ export function saveDemoPlan(plan: SequencePlan): void {
   writeSession(planKey(plan.id), serializeSequencePlan(plan));
 }
 
-/**
- * Restores a plan after a refresh. A step caught mid-simulation or mid-signature
- * lost the timer that would have finished it, so it goes back to where the user
- * can start that action again.
- */
 export function loadDemoPlan(planId: string): SequencePlan | null {
   const saved = readSession<SerializedSequencePlan>(planKey(planId));
   if (!saved) return null;
   const plan = deserializeSequencePlan(saved);
   return {
     ...plan,
-    steps: plan.steps.map((step) => {
-      if (step.status === 'simulating') return { ...step, status: 'pending' };
-      if (step.status === 'signing') return { ...step, status: 'ready' };
-      return step;
-    }),
+    steps: plan.steps.map(undoUnfinishedAction),
   };
+}
+
+function undoUnfinishedAction(step: SequenceStep): SequenceStep {
+  if (step.status === 'simulating') return { ...step, status: 'pending' };
+  if (step.status === 'signing') return { ...step, status: 'ready' };
+  return step;
 }

@@ -50,7 +50,6 @@ const reverted = (returnData: Hex) => ({
   error: { code: 3, message: 'execution reverted' },
 });
 
-/** What the node answers. The viem client in between is the real one. */
 let calls: unknown[] | Error;
 let code: Hex;
 const request = vi.fn(async ({ method }: { method: string; params?: unknown }) => {
@@ -84,7 +83,6 @@ describe('simulateTransactions', () => {
     calls = [ok([], 46000), ok([transfer(USDC, WALLET, POOL, 100_000_000n)], 210000)];
     const result = await simulateTransactions(both);
     expect(result).toMatchObject({ success: true, gasEstimate: 256000n });
-    // Base units: only the screen divides by the decimals.
     expect(result.stateChanges).toEqual([
       {
         asset: 'USDC',
