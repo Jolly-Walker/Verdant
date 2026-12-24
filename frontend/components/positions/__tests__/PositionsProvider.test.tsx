@@ -100,3 +100,21 @@ it('keeps what is shown when a refresh of the same wallet fails', async () => {
   expect(result.current.positions.map((p) => p.id)).toEqual(['A']);
   expect(result.current.error).not.toBeNull();
 });
+
+it('says which venues were not read, and still shows the rest', async () => {
+  vi.stubGlobal('fetch', async () => ({
+    ok: true,
+    json: async () => ({
+      positions: [{ id: 'A', amountUsd: 100, positionType: 'supply', claimableRewards: [] }],
+      unread: ['Morpho on Base', 'Aave on Ethereum'],
+    }),
+  }));
+  connect('A');
+  const { result } = renderHook(() => usePositions(), { wrapper: PositionsProvider });
+  await waitFor(() =>
+    expect(result.current.error).toBe(
+      'Verdant could not read Morpho on Base and Aave on Ethereum. Anything you hold there is missing here.',
+    ),
+  );
+  expect(result.current.positions.map((p) => p.id)).toEqual(['A']);
+});

@@ -229,7 +229,7 @@ export const pendlePlugin: ProtocolPlugin = {
             assetAddress: ytAddress,
             amount: ytBalance,
             amountUsd: Number(b.pendingYield?.amountUsd ?? 0),
-            currentApy: 0,
+            currentApy: null,
             positionType: 'pendle-yt',
             claimableRewards: [],
             metadata: { marketAddress, ytAddress },

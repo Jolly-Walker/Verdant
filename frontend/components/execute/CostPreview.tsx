@@ -187,7 +187,7 @@ function YieldChange({ result }: { result: CostPreviewResult }) {
       </p>
     );
   }
-  if (!(currentApyDecimal > 0 || targetApyDecimal > 0)) return null;
+  if (currentApyDecimal === null || targetApyDecimal === null) return null;
   const uplift = result.netUpliftDecimal ?? 0;
   const daily = result.dailyYieldGainUsd;
   return (
@@ -217,10 +217,9 @@ const Sum = ({ children }: { children: string }) => (
 /** Stays out of the receipt: it is what the cost is weighed against. */
 function Outlook({ result }: { result: CostPreviewResult }) {
   const saved = result.deleverageBreakEven;
-  // The live calculator writes a rate it was not given as 0.
-  const isKnown = saved || result.targetApyDecimal > 0;
   const daily = saved ? saved.netAnnualUpliftUsd / 365 : result.dailyYieldGainUsd;
-  if (!isKnown || daily === null) return null;
+  const lacksCurrentRate = result.currentApyDecimal === null && result.targetApyDecimal !== null;
+  if (daily === null && !lacksCurrentRate) return null;
   return (
     <div className="mb-4">
       <MoveOutlook dailyGainUsd={daily} costUsd={result.totalCostUsd} />

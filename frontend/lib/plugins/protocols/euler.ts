@@ -85,8 +85,8 @@ export const eulerPlugin: ProtocolPlugin = {
           const tokenPositions: RawPosition[] = [];
           const price = priceMap[`coingecko:${token.coingeckoId}`] || 0;
 
-          // Real APYs from Defillama (the app's canonical yield source), with a
-          // safe fallback to 0 if the pool can't be matched. Uses its own slug
+          // Real APYs from Defillama (the app's canonical yield source), or null
+          // if the pool can't be matched. Uses its own slug
           // directly (not the shared `findPoolApyByIds`) — euler is inside the
           // PROTOCOL_REGISTRY graph, so importing that helper would be circular.
           const poolData = await findPoolApy(
@@ -94,8 +94,8 @@ export const eulerPlugin: ProtocolPlugin = {
             CHAIN_REGISTRY[chain].defillamaChain,
             token.symbol,
           ).catch(() => null);
-          const supplyApy = poolData?.apy ?? 0;
-          const borrowApy = poolData?.borrowApyDecimal ?? 0;
+          const supplyApy = poolData?.apy ?? null;
+          const borrowApy = poolData?.borrowApyDecimal ?? null;
 
           try {
             // 1. Check supply balance (balanceOf on vault shares)
