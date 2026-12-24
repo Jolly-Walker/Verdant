@@ -8,7 +8,7 @@ import { useWallet } from '@/hooks/useWallet';
 import HarvestPage from '../page';
 
 vi.mock('@/hooks/useWallet', () => ({ useWallet: vi.fn() }));
-vi.mock('@/hooks/useMediaQuery', () => ({ useMediaQuery: () => true }));
+vi.mock('@/hooks/useMediaQuery', () => ({ LG_UP: '', useMediaQuery: () => true }));
 vi.mock('@/components/layout/AppHeader', () => ({ AppHeader: () => null }));
 vi.mock('@/components/moss/MossGround', () => ({
   MossGround: ({ children }: { children: React.ReactNode }) => children,

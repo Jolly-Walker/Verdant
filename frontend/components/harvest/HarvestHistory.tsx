@@ -9,13 +9,12 @@ import { WarningBanner } from '@/components/ui/WarningBanner';
 import { useHarvestHistory } from '@/hooks/useHarvestHistory';
 import { isChainId, place } from './place';
 
-/** Enough to recognise the last few claims without pushing the settings off the page. */
-const SHOWN = 4;
+const SHOWN_AT_FIRST = 4;
 
 export function HarvestHistory({ address }: { address: string }) {
   const { history, isLoading, error } = useHarvestHistory(address);
   const [showAll, setShowAll] = useState(false);
-  const shown = showAll ? history : history.slice(0, SHOWN);
+  const shown = showAll ? history : history.slice(0, SHOWN_AT_FIRST);
 
   return (
     <section aria-labelledby="harvest-history">

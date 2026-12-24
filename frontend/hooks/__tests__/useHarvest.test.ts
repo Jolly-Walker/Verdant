@@ -27,13 +27,10 @@ beforeEach(() => {
   wallet.evmAddress = '0xme';
 });
 
-const harvest = async (refusal?: string) => {
+const harvest = async () => {
   const { result } = renderHook(() => useHarvest());
-  await act(async () => {
-    const done = result.current.harvest('aave', 'base');
-    if (refusal === undefined) await done;
-    else await expect(done).rejects.toThrow(refusal);
-  });
+  const isClaimed = await act(() => result.current.harvest('aave', 'base'));
+  expect(isClaimed).toBe(result.current.error === null);
   expect(result.current).toMatchObject({ isSimulating: false, isSigning: false });
   return result.current;
 };
@@ -61,7 +58,7 @@ it('simulates every claim before it signs any of them', async () => {
 
 it('signs nothing when one claim would revert', async () => {
   answer({ txs: CLAIMS }, passed, { success: false, revertReason: 'paused' });
-  expect((await harvest('Simulation failed: paused')).error).toBe('Simulation failed: paused');
+  expect((await harvest()).error).toBe('Simulation failed: paused');
   expect(sendTransactionAsync).not.toHaveBeenCalled();
 });
 
@@ -69,7 +66,7 @@ it('signs nothing when there is nothing to claim, or no wallet', async () => {
   answer({ txs: [] });
   expect((await harvest()).error).toBeNull();
   wallet.evmAddress = undefined;
-  expect((await harvest('Wallet not connected')).error).toBe('Wallet not connected');
+  expect((await harvest()).error).toBe('Wallet not connected');
   expect(fetchWithTimeout).toHaveBeenCalledTimes(1);
   expect(sendTransactionAsync).not.toHaveBeenCalled();
 });
@@ -81,6 +78,6 @@ it.each([
 ])('says what became of a claim that was not signed', async (reason, message) => {
   answer({ txs: CLAIMS }, passed, passed);
   sendTransactionAsync.mockRejectedValueOnce(reason);
-  expect((await harvest(reason.message)).error).toBe(message);
+  expect((await harvest()).error).toBe(message);
   expect(sendTransactionAsync).toHaveBeenCalledTimes(1);
 });
