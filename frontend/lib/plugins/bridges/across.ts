@@ -174,6 +174,10 @@ export const acrossBridgePlugin: BridgePlugin = {
         feeUsd,
         estimatedTimeSeconds: data.expectedFillTimeSec ?? 120,
         expectedOutputAmount,
+        minOutputAmount: applySlippageFloor(
+          BigInt(expectedOutputAmount),
+          params.slippagePercent,
+        ).toString(),
         slippagePercent: params.slippagePercent,
         expiresAt: new Date(Date.now() + BRIDGE_QUOTE_TTL_MS),
         rawQuote: {

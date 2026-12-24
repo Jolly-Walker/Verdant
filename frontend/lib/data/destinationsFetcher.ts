@@ -1,9 +1,11 @@
 import 'server-only';
+import { SUPPORTED_TOKENS } from '@/constants/tokens';
 import { CHAIN_REGISTRY } from '@/lib/plugins/chains';
 import { PROTOCOL_REGISTRY } from '@/lib/plugins/protocols';
 import type { DepositDestination } from '@/lib/sequenceBuilder/types';
 import type { ChainId, ProtocolId } from '@/types/shared';
 import { type DefillamaPool, fetchPoolApys } from './defillama';
+import { fetchListedMorphoVaults, type ListedMorphoVault } from './morphoApi';
 
 const MIN_TVL_USD = 1_000_000;
 const EXCLUDED_CATEGORIES = ['Liquidity Pool', 'LP'];
@@ -132,6 +134,52 @@ function isEligible(pool: DefillamaPool): boolean {
   return true;
 }
 
+/** A vault's symbol as DefiLlama writes it (`formatSymbol` in its yield-server). */
+const llamaSymbol = (symbol: string) =>
+  symbol
+    .replace(/[_+:/]/g, '-')
+    .replace(/\s/g, '')
+    .toUpperCase();
+
+/**
+ * Finds the vault behind each Morpho pool, by pool id. DefiLlama names a pool after
+ * its vault and gives the token, but not the vault's address. A pool is left out
+ * unless exactly one listed vault fits it and no other pool fits that vault.
+ */
+async function matchMorphoVaults(
+  pools: DefillamaPool[],
+  chainId: ChainId,
+): Promise<Map<string, ListedMorphoVault>> {
+  const matches = new Map<string, ListedMorphoVault>();
+  const evmChainId = CHAIN_REGISTRY[chainId].chainIdOrNetwork;
+  if (pools.length === 0 || typeof evmChainId !== 'number') return matches;
+
+  let vaults: ListedMorphoVault[];
+  try {
+    vaults = await fetchListedMorphoVaults(evmChainId);
+  } catch (err) {
+    console.error('Morpho vaults are left out, because their list did not load:', err);
+    return matches;
+  }
+
+  const keyOf = (symbol: string, asset?: string) =>
+    `${llamaSymbol(symbol)}:${asset?.toLowerCase()}`;
+  const poolKey = (p: DefillamaPool) => keyOf(p.symbol, p.underlyingTokens?.[0]);
+  for (const pool of pools) {
+    const fits = vaults.filter((v) => keyOf(v.symbol, v.asset) === poolKey(pool));
+    const isOnlyPool = pools.filter((p) => poolKey(p) === poolKey(pool)).length === 1;
+    if (fits.length === 1 && isOnlyPool) matches.set(pool.pool, fits[0]);
+  }
+  return matches;
+}
+
+function tokenByAddress(address: string, chain: ChainId): string | null {
+  const token = Object.values(SUPPORTED_TOKENS).find(
+    (t) => t.addresses[chain]?.toLowerCase() === address.toLowerCase(),
+  );
+  return token?.symbol ?? null;
+}
+
 /**
  * Fetches all deposit destinations across all registered protocols and chains.
  * Cached at the DeFi Llama fetch layer (15 min).
@@ -149,6 +197,22 @@ export async function fetchDepositDestinations(
 
   const destinations: DepositDestination[] = [];
 
+  // Before the size filter: a small pool with the same name still makes a match unsure.
+  const morphoVaults = new Map<string, ListedMorphoVault>();
+  await Promise.all(
+    Object.values(CHAIN_REGISTRY)
+      .filter((c) => !filterChain || c.id === filterChain)
+      .map(async (c) => {
+        const chainPools = pools.filter(
+          (p) =>
+            protocolLookup[p.project.toLowerCase()] === 'morpho' &&
+            chainLookup[p.chain.toLowerCase()] === c.id,
+        );
+        const matches = await matchMorphoVaults(chainPools, c.id);
+        for (const [poolId, vault] of matches) morphoVaults.set(poolId, vault);
+      }),
+  );
+
   for (const pool of pools) {
     if (!isEligible(pool)) continue;
 
@@ -162,6 +226,8 @@ export async function fetchDepositDestinations(
     if (!protocolId) continue; // protocol not registered
     const protocolPlugin = PROTOCOL_REGISTRY[protocolId];
 
+    if (protocolPlugin.unavailableReason) continue;
+
     // The Aave plugin deposits into each chain's main market. The feed names every
     // other one in `poolMeta` (Umbrella, Prime, Horizon), so offering them would
     // show a rate the deposit does not earn.
@@ -171,15 +237,19 @@ export async function fetchDepositDestinations(
     if (!protocolPlugin.supportedPositionTypes.includes('supply')) continue;
 
     // Match token
-    const token = extractInputToken(pool.symbol);
+    const vault = morphoVaults.get(pool.pool);
+    if (protocolId === 'morpho' && !vault) continue;
+    const token = vault ? tokenByAddress(vault.asset, chainId) : extractInputToken(pool.symbol);
     if (!token) continue;
-    if (filterToken && token !== filterToken.toUpperCase()) continue;
+    if (filterToken && token.toUpperCase() !== filterToken.toUpperCase()) continue;
 
     const { lockPeriodDays, lockDescription } = extractLockInfo(pool);
 
     // Derive receipt token outputTokenSymbol (e.g. aUSDC, eUSDC)
     const receiptPrefix = RECEIPT_TOKEN_PREFIX[protocolId];
-    const outputTokenSymbol = receiptPrefix ? `${receiptPrefix}${token}` : pool.symbol;
+    const outputTokenSymbol = receiptPrefix
+      ? `${receiptPrefix}${token}`
+      : (vault?.symbol ?? pool.symbol);
 
     destinations.push({
       id: pool.pool, // DeFi Llama UUID — stable
@@ -190,7 +260,10 @@ export async function fetchDepositDestinations(
       apyMean30d: pool.apyMean30d != null ? pool.apyMean30d / 100 : null,
       apyBase: pool.apyBase != null ? pool.apyBase / 100 : null,
       apyReward: pool.apyReward != null ? pool.apyReward / 100 : null,
-      displayName: buildDisplayName(pool, protocolPlugin.displayName, token),
+      displayName: vault
+        ? `${protocolPlugin.displayName} — ${vault.name || vault.symbol}`
+        : buildDisplayName(pool, protocolPlugin.displayName, token),
+      vaultAddress: vault?.address,
       outputTokenSymbol,
       apyType: 'variable',
       tvlUsd: pool.tvlUsd,

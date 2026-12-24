@@ -36,7 +36,7 @@ export function buildBridgeAndDepositPlan(params: BridgeAndDepositParams): Seque
         asset: params.asset,
         amount: params.amount,
         userAddress: params.walletAddress,
-        extraParams: { isWei: true },
+        extraParams: { isWei: true, vaultAddress: params.toVaultAddress },
       },
     });
   } else {
@@ -71,7 +71,7 @@ export function buildBridgeAndDepositPlan(params: BridgeAndDepositParams): Seque
         asset: params.asset,
         amount: params.amount,
         userAddress: params.walletAddress,
-        extraParams: { isWei: true },
+        extraParams: { isWei: true, vaultAddress: params.toVaultAddress },
       },
     });
   }

@@ -184,6 +184,31 @@ export function recordVoided(step: SequenceStep): Partial<SequenceStep> {
   };
 }
 
+/**
+ * The step's params with its amount held to what the bridge before it delivered:
+ * a bridge takes its fee out of the transfer. `null` when that amount is unknown.
+ */
+export function withDeliveredAmount(
+  plan: SequencePlan,
+  step: SequenceStep,
+): SequenceStep['buildParams'] | null {
+  const params = step.buildParams;
+  const [token, chain, spends] =
+    'fromChain' in params
+      ? [params.token, params.fromChain, true]
+      : [params.asset, params.chain, params.action === 'supply' || params.action === 'repay'];
+  if (!spends || params.amount === 'max') return params;
+
+  const bridge = plan.steps.find(
+    ({ id, buildParams: b }) =>
+      step.dependsOn.includes(id) && 'fromChain' in b && b.token === token && b.toChain === chain,
+  );
+  if (!bridge) return params;
+  const delivered = bridge.route?.outputAmount;
+  if (!delivered) return null;
+  return BigInt(delivered) < BigInt(params.amount) ? { ...params, amount: delivered } : params;
+}
+
 export function applyStepUpdate(
   plan: SequencePlan,
   stepId: string,

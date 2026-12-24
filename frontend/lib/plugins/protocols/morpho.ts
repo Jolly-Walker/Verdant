@@ -2,7 +2,8 @@ import 'server-only';
 import { encodeFunctionData, parseAbi } from 'viem';
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
 import { fetchMerklClaims, MERKL_DISTRIBUTOR_ADDRESS, type MerklClaim } from '@/lib/data/merkl';
-import { fetchMorphoVaultPositions } from '@/lib/data/morphoApi';
+import { fetchListedMorphoVaults, fetchMorphoVaultPositions } from '@/lib/data/morphoApi';
+import { BuildRefusal } from '@/lib/plugins/errors';
 import { readableAmount, toBaseUnits } from '@/lib/utils/units';
 import type { ChainId, RawPosition, Reward, TxBuildParams, UnsignedTx } from '@/types/shared';
 import type { ClaimParams, ProtocolPlugin, RewardFetcher } from '../types/protocol-plugin';
@@ -85,6 +86,27 @@ async function merklClaimsToRewards(claims: MerklClaim[], chain: string): Promis
       amountUsd: amount * price,
     };
   });
+}
+
+/**
+ * A deposit goes only to a vault Morpho lists for that token. Simulation is no help
+ * with a wrong address: a call to one without code succeeds.
+ */
+async function assertListedVault(chainId: number, vaultAddress: string, assetAddress: string) {
+  const vaults = await fetchListedMorphoVaults(chainId).catch((err) => {
+    console.error('[morpho] could not read the vault list:', err);
+    throw new BuildRefusal(
+      'Verdant could not check this vault with Morpho. Nothing was sent. Please try again.',
+    );
+  });
+  const isListed = vaults.some(
+    (v) =>
+      v.address.toLowerCase() === vaultAddress.toLowerCase() &&
+      v.asset.toLowerCase() === assetAddress.toLowerCase(),
+  );
+  if (!isListed) {
+    throw new BuildRefusal('Morpho does not list this vault for this token. Choose another vault.');
+  }
 }
 
 /**
@@ -213,6 +235,7 @@ export const morphoPlugin: ProtocolPlugin = {
       const txs: UnsignedTx[] = [];
 
       if (action === 'supply') {
+        await assertListedVault(chainId, vaultAddress, assetAddress);
         txs.push({
           chainId,
           to: assetAddress,

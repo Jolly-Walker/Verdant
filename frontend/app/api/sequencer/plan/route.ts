@@ -6,6 +6,7 @@ import { fetchTokenPrices } from '@/lib/data/prices';
 import { createSequencePlan } from '@/lib/data/sequencePlans';
 import { previewPendleRedemption } from '@/lib/plugins/protocols/pendle';
 import { serializeSequencePlan } from '@/lib/sequencer/engine';
+import { unsupportedStepReason } from '@/lib/sequencer/stepSupport';
 import { buildBridgeAndDepositPlan } from '@/lib/sequencer/templates/bridgeAndDeposit';
 import { buildCrossChainRebalancePlan } from '@/lib/sequencer/templates/crossChainRebalance';
 import { buildDeleverageAavePlan } from '@/lib/sequencer/templates/deleverageAave';
@@ -14,6 +15,7 @@ import { buildRepayAndWithdrawPlan } from '@/lib/sequencer/templates/repayAndWit
 import { enforceRateLimit } from '@/lib/server/rateLimit';
 import { isValidAddress } from '@/lib/utils/chains';
 import { parseJson } from '@/lib/validation/http';
+import { evmAddressSchema } from '@/lib/validation/primitives';
 import type { SequencePlan, StepStatus } from '@/types/sequencer';
 import {
   ALL_BRIDGES,
@@ -33,6 +35,7 @@ const BridgeAndDepositParamsSchema = z.object({
   toChain: z.enum(ALL_CHAINS),
   fromProtocol: z.string(),
   toProtocol: z.string(),
+  toVaultAddress: evmAddressSchema.optional(),
   preferredBridgeId: z.enum(ALL_BRIDGES).optional(),
   slippagePercent: z.number().min(0).max(100).default(0.5),
 });
@@ -52,6 +55,8 @@ const CrossChainRebalanceParamsSchema = z.object({
   fromProtocol: z.string(),
   fromChain: z.enum(ALL_CHAINS),
   toProtocol: z.string(),
+  fromVaultAddress: evmAddressSchema.optional(),
+  toVaultAddress: evmAddressSchema.optional(),
   toChain: z.enum(ALL_CHAINS),
   preferredBridgeId: z.enum(ALL_BRIDGES).optional(),
   slippagePercent: z.number().min(0).max(100).default(0.5),
@@ -355,6 +360,11 @@ export async function POST(req: Request) {
 
     if (!plan) {
       return NextResponse.json({ error: 'Failed to construct sequence plan' }, { status: 400 });
+    }
+
+    for (const step of plan.steps) {
+      const reason = unsupportedStepReason(step);
+      if (reason) return NextResponse.json({ error: reason }, { status: 400 });
     }
 
     const savedPlan = await createSequencePlan(plan, templateId);

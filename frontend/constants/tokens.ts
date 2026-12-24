@@ -88,24 +88,20 @@ export const SUPPORTED_TOKENS: Record<string, TokenConfig> = {
       base: '0x88Fb150BDc53A65fe94Dea0c9BA0a6dAf8C6e196',
     },
   },
+  // Every maturity is its own contract, so the address comes from the position.
   'PT-eETH': {
     symbol: 'PT-eETH',
     name: 'Pendle PT eETH',
     decimals: 18,
     coingeckoId: 'pendle-pt-eeth',
-    addresses: {
-      ethereum: '0x35d1A6FD38F0839E3f9329C356391D4e0258b0A8', // Mock address (not a real Pendle market)
-    },
+    addresses: {},
   },
   'PT-USDC': {
     symbol: 'PT-USDC',
     name: 'Pendle PT USDC',
     decimals: 6,
     coingeckoId: 'pendle-pt-usdc',
-    addresses: {
-      ethereum: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', // Using real USDC address as mock
-      arbitrum: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831', // Using real USDC address as mock
-    },
+    addresses: {},
   },
 };
 

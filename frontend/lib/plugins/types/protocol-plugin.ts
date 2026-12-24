@@ -42,5 +42,7 @@ export interface ProtocolPlugin {
   addresses: Partial<Record<ChainId, ProtocolAddresses>>;
   fetcher: PositionFetcher;
   builder: TxBuilder;
+  /** Why live mode cannot use it yet, from `PROTOCOL_DISPLAY_MAP`. */
+  unavailableReason?: string;
   rewards?: RewardFetcher;
 }

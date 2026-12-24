@@ -1,12 +1,17 @@
 'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import { SUPPORTED_TOKENS } from '@/constants/tokens';
+import { useDestinations } from '@/hooks/useDestinations';
 import { usePositions } from '@/hooks/usePositions';
+import { isDemoMode } from '@/lib/demo/wallet';
 import { readHeldLoan } from '@/lib/sequencer/loanSafety';
 import { computeOptimalCycles } from '@/lib/sequencer/templates/deleverageAave';
 import { toTokenBaseUnits } from '@/lib/utils/units';
-import type { TemplateParamValues } from '@/lib/validation/templateParams';
+import {
+  pickVault,
+  type TemplateParamValues,
+  type VaultChoices,
+} from '@/lib/validation/templateParams';
 import type { TemplateId, TemplateParams } from '@/types/sequencer';
 import type { ChainId, ProtocolId } from '@/types/shared';
 
@@ -30,6 +35,8 @@ const DEFAULTS: TemplateParamValues = {
   fromProtocol: 'aave',
   toProtocol: 'aave',
   ptAddress: '',
+  fromVault: '',
+  toVault: '',
 };
 
 /**
@@ -70,6 +77,48 @@ export function useTemplateParams() {
       values.collateralAsset,
     ],
   );
+
+  const { asset, fromChain, toChain, toProtocol } = values;
+  const needsVaultList = !isDemoMode() && toProtocol === 'morpho';
+  const {
+    destinations,
+    isLoading: isLoadingVaults,
+    error: vaultError,
+  } = useDestinations(needsVaultList ? asset : '', toChain);
+
+  /** The Morpho vaults to choose from. The demo names no vaults, so it has none. */
+  const vaults = useMemo<VaultChoices | undefined>(() => {
+    if (isDemoMode()) return undefined;
+    // Until the new list arrives, the last one may be for another token or chain.
+    const isStale = destinations.some((d) => d.token !== asset || d.chain !== toChain);
+    return {
+      from: isLoading
+        ? null
+        : positions.flatMap((p) =>
+            p.protocol === 'morpho' &&
+            p.positionType === 'supply' &&
+            p.chain === fromChain &&
+            p.asset === asset &&
+            typeof p.metadata.vaultAddress === 'string'
+              ? [
+                  {
+                    address: p.metadata.vaultAddress,
+                    name: String(p.metadata.vaultName ?? p.metadata.vaultAddress),
+                  },
+                ]
+              : [],
+          ),
+      to:
+        isLoadingVaults || isStale
+          ? null
+          : destinations.flatMap((d) =>
+              d.protocol === 'morpho' && d.vaultAddress
+                ? [{ address: d.vaultAddress, name: d.displayName.replace(/^Morpho — /, '') }]
+                : [],
+            ),
+      toFailed: !!vaultError,
+    };
+  }, [isLoading, positions, asset, fromChain, toChain, destinations, isLoadingVaults, vaultError]);
 
   const setValue = useCallback<SetTemplateParam>((key, value) => {
     setValues((prev) => ({ ...prev, [key]: value }));
@@ -140,6 +189,8 @@ export function useTemplateParams() {
         toProtocol,
         ptAddress,
       } = values;
+      const toVaultAddress =
+        toProtocol === 'morpho' ? pickVault(values.toVault, vaults?.to ?? null) : undefined;
 
       if (templateId === 'bridgeAndDeposit') {
         return {
@@ -149,6 +200,7 @@ export function useTemplateParams() {
           toChain,
           fromProtocol: 'wallet',
           toProtocol,
+          toVaultAddress,
         };
       }
 
@@ -168,8 +220,13 @@ export function useTemplateParams() {
           asset,
           amount: toTokenBaseUnits(amount, asset),
           fromProtocol,
+          fromVaultAddress:
+            fromProtocol === 'morpho'
+              ? pickVault(values.fromVault, vaults?.from ?? null)
+              : undefined,
           fromChain,
           toProtocol,
+          toVaultAddress,
           toChain,
         };
       }
@@ -194,11 +251,10 @@ export function useTemplateParams() {
         const isPt = asset.startsWith('PT-');
         const underlyingAsset = isPt ? asset.slice('PT-'.length) : asset;
         const ptAsset = isPt ? asset : asset === 'ETH' ? 'PT-eETH' : 'PT-USDC';
-        const dynamicPtAddress = SUPPORTED_TOKENS[ptAsset]?.addresses[fromChain] || '';
 
         return {
           ptAsset,
-          ptAddress: ptAddress || dynamicPtAddress,
+          ptAddress,
           amount: toTokenBaseUnits(amount, ptAsset),
           underlyingAsset,
           fromChain,
@@ -209,8 +265,8 @@ export function useTemplateParams() {
 
       return {};
     },
-    [values, loan],
+    [values, loan, vaults],
   );
 
-  return { values, setValue, hydrate, buildParams, loan };
+  return { values, setValue, hydrate, buildParams, loan, vaults };
 }
