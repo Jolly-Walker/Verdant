@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { enforceRateLimit, resetRateLimits } from '../rateLimit';
+import { enforceRateLimit } from '../rateLimit';
+import { resetRateLimitStore } from '../rateLimitStore';
 
 vi.mock('server-only', () => ({}));
 
@@ -18,7 +19,7 @@ describe('enforceRateLimit with a shared store', () => {
     vi.stubGlobal('fetch', redis);
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.useFakeTimers({ now: NOW });
-    resetRateLimits();
+    resetRateLimitStore();
   });
   afterEach(() => {
     vi.useRealTimers();

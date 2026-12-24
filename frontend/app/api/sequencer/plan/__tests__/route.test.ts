@@ -48,11 +48,11 @@ describe('Plan API Route', () => {
     vi.clearAllMocks();
   });
 
-  const createMockRequest = (body: unknown) => {
-    return {
-      json: async () => body,
-    } as Request;
-  };
+  const createMockRequest = (body: unknown) =>
+    new Request('http://localhost/api/sequencer/plan', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
 
   it('should save a custom plan successfully', async () => {
     const { createSequencePlan } = await import('@/lib/data/sequencePlans');

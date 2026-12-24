@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { enforceRateLimit } from '@/lib/server/rateLimit';
+import { enforceRateLimit, RATE_LIMITS } from '@/lib/server/rateLimit';
 import { simulateTransaction } from '@/lib/simulation/simulate';
 import { parseJson } from '@/lib/validation/http';
 import { chainSchema } from '@/lib/validation/primitives';
@@ -14,8 +14,7 @@ const SimulateSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
-  // SPECS §19: 10 req/min per IP for simulation.
-  const limited = await enforceRateLimit(request, { bucket: 'simulate', limit: 10 });
+  const limited = await enforceRateLimit(request, RATE_LIMITS.simulate);
   if (limited) return limited;
 
   const parsed = await parseJson(request, SimulateSchema);

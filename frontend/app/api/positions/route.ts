@@ -4,7 +4,7 @@ import { deduplicatePositions } from '@/lib/data/aggregation';
 import { fetchSolanaTokenBalances } from '@/lib/data/solana';
 import { fetchZerionPositions } from '@/lib/data/zerion';
 import { PROTOCOL_REGISTRY } from '@/lib/plugins/protocols';
-import { enforceRateLimit } from '@/lib/server/rateLimit';
+import { enforceRateLimit, RATE_LIMITS } from '@/lib/server/rateLimit';
 import { isValidAddress } from '@/lib/utils/chains';
 import { parse } from '@/lib/validation/http';
 import { evmAddressSchema } from '@/lib/validation/primitives';
@@ -19,8 +19,7 @@ const PositionsQuerySchema = z.object({
 });
 
 export async function GET(req: NextRequest) {
-  // SPECS §19: 60 req/min per IP for position fetches.
-  const limited = await enforceRateLimit(req, { bucket: 'positions', limit: 60 });
+  const limited = await enforceRateLimit(req, RATE_LIMITS.positions);
   if (limited) return limited;
 
   const { searchParams } = new URL(req.url);
