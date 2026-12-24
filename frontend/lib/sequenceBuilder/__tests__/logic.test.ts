@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { demoPlanCost } from '@/lib/demo/cost';
 import { DEPOSIT_DESTINATIONS } from '@/lib/sequenceBuilder/destinations.mock';
+import { validatePlan } from '@/lib/sequencer/engine';
 import type { Position } from '@/types/position';
 import type { ChainId } from '@/types/shared';
 import {
@@ -11,7 +12,17 @@ import {
   movePayback,
 } from '../logic';
 import type { BuilderStep, DepositDestination, TokenState } from '../types';
-import { mockPositions, readySequence } from './fixtures';
+import {
+  bridge,
+  deposit,
+  mockPositions,
+  readySequence,
+  repay,
+  repayAndWithdraw,
+  source,
+  swap,
+  withdraw,
+} from './fixtures';
 
 describe('Sequence Builder Logic', () => {
   describe('getEligibleActions', () => {
@@ -152,6 +163,16 @@ describe('Sequence Builder Logic', () => {
   });
 
   describe('buildSequencePlan', () => {
+    it.each<[string, BuilderStep[]]>([
+      ['a deposit alone', [deposit]],
+      ['a repayment alone', [repay]],
+      ['every kind of step', [withdraw, repayAndWithdraw, bridge, swap, deposit]],
+      ['the same steps twice', [withdraw, repayAndWithdraw, withdraw, repayAndWithdraw, repay]],
+    ])('makes a plan that passes validatePlan from %s', (_, steps) => {
+      const plan = buildSequencePlan(readySequence([source, ...steps]), '0xwallet', mockPositions);
+      expect(validatePlan(plan)).toEqual({ valid: true, errors: [] });
+    });
+
     it('carries the Morpho vaults to withdraw from and deposit into', () => {
       const held = {
         ...mockPositions[0],

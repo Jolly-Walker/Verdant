@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createSequencePlan } from '@/lib/data/sequencePlans';
-import { serializeSequencePlan } from '@/lib/sequencer/engine';
+import { serializeSequencePlan, validatePlan } from '@/lib/sequencer/engine';
 import { unsupportedStepReason } from '@/lib/sequencer/stepSupport';
 import { enforceRateLimit, RATE_LIMITS } from '@/lib/server/rateLimit';
 import { PlanRefusal, TEMPLATE_PLANS } from '@/lib/server/templatePlans';
@@ -71,6 +71,9 @@ export async function POST(req: Request) {
 
   try {
     const plan = await planFor(parsed.data);
+    const { valid, errors } = validatePlan(plan);
+    if (!valid) return jsonError(errors.join('. '));
+
     for (const step of plan.steps) {
       const reason = unsupportedStepReason(step);
       if (reason) return jsonError(reason);
