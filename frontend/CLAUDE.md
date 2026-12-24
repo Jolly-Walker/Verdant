@@ -77,7 +77,6 @@ The page is a forest floor. Content sits on calm ground, some of it pressed in a
 - Content: `Figure` (inside a `<dl>`, `owed` for debt and cost), `Row` (an `<li>`), `HealthMeter` and `HealthFactor`, `Badge`, `FilterChip`, `TxLink`, `Spinner`.
 - Trouble: `WarningBanner` (`warning` for a risk, `error` for a failure), `FieldError`.
 
-React Flow is themed through its `--xy-*-default` properties in `canvas.module.css`, not colour props.
 
 ### Moss
 `components/moss/`. The ground is bare unless you plant it.
