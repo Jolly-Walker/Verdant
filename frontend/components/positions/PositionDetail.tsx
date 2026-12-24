@@ -1,7 +1,7 @@
 import { AlertIcon } from '@/components/ui/AlertIcon';
 import { BigFigure } from '@/components/ui/BigFigure';
 import { Figure } from '@/components/ui/Figure';
-import { HealthMeter } from '@/components/ui/HealthFactor';
+import { CAUTION_BELOW, DANGER_BELOW, HealthMeter } from '@/components/ui/HealthFactor';
 import { WarningBanner } from '@/components/ui/WarningBanner';
 import { DEFAULT_MIN_USD_THRESHOLD } from '@/constants/settings';
 import type { UseHarvestReturn } from '@/hooks/useHarvest';
@@ -12,7 +12,6 @@ import {
   canDeleverage,
   canHarvest,
   describe,
-  HF_WATCH,
   isDebt,
   money,
   rewardsUsd,
@@ -23,8 +22,6 @@ import {
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** A maturity closer than this needs a decision soon. */
 const MATURES_SOON_DAYS = 30;
-/** Below this it is said in words too, with the same mark HealthFactor uses. */
-const HF_CRITICAL = 1.2;
 
 const sumUsd = (positions: Position[]) => positions.reduce((sum, p) => sum + p.amountUsd, 0);
 
@@ -201,7 +198,7 @@ function Health({
       <div className="shrink-0">
         <p className="text-[15px] text-lichen-soft">Health factor</p>
         <p
-          className={`font-display text-[56px] font-black leading-none tracking-[-0.01em] sm:text-[68px] ${value < HF_WATCH ? 'text-primrose' : ''}`}
+          className={`font-display text-[56px] font-black leading-none tracking-[-0.01em] sm:text-[68px] ${value < CAUTION_BELOW ? 'text-primrose' : ''}`}
         >
           {inDebt ? value.toFixed(2) : 'No debt'}
         </p>
@@ -212,7 +209,7 @@ function Health({
           <span>1.00, liquidated</span>
           <span>3.00 or more</span>
         </div>
-        {value < HF_CRITICAL && (
+        {value < DANGER_BELOW && (
           <p className="mt-2 flex items-center gap-1.5 text-[15px] font-semibold text-primrose">
             <AlertIcon kind="warning" />
             Close to liquidation

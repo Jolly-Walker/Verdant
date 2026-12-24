@@ -5,12 +5,10 @@ import { Suspense, useEffect } from 'react';
 import { LoopModal } from '@/components/loop/LoopModal';
 import { PositionsProvider } from '@/components/positions/PositionsProvider';
 import { Workspace } from '@/components/positions/Workspace';
-import { SequenceModal } from '@/components/sequence/SequenceModal';
 import { SequenceBuilderModal } from '@/components/sequenceBuilder/SequenceBuilderModal';
 import { useLoopModal } from '@/hooks/useLoopModal';
 import { usePositions } from '@/hooks/usePositions';
 import { useSequenceBuilderModal } from '@/hooks/useSequenceBuilderModal';
-import { useSequenceModal } from '@/hooks/useSequenceModal';
 import { useWallet } from '@/hooks/useWallet';
 
 /**
@@ -33,7 +31,6 @@ function DashboardView() {
   const { isConnected, isMounted } = useWallet();
   const router = useRouter();
   const { positions, isLoading, error, refetch, totals } = usePositions();
-  const { isOpen, options, closeModal } = useSequenceModal();
   const {
     isOpen: isBuilderOpen,
     builderPositionId,
@@ -62,13 +59,6 @@ function DashboardView() {
         onRefresh={refetch}
         onOpenBuilder={(positionId) => openBuilder(positionId ? { positionId } : undefined)}
         onOpenLoop={openLoop}
-      />
-
-      <SequenceModal
-        isOpen={isOpen}
-        onClose={closeModal}
-        initialTemplate={options.template}
-        initialParams={options.params}
       />
 
       <SequenceBuilderModal

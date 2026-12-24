@@ -48,9 +48,6 @@ export function money(value: number): string {
   return formatUsd(value).replace(/\.00$/, '').replace('-', '\u2212');
 }
 
-/** Below this a health factor is a risk worth colouring. */
-export const HF_WATCH = 2;
-
 /** What a position is worth to you: a debt is negative. */
 export const worth = (p: Position) => `${isDebt(p) ? '\u2212' : ''}${money(p.amountUsd)}`;
 

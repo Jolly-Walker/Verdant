@@ -13,8 +13,9 @@ import { TemplateSelector, templateRowId } from '@/components/sequence/TemplateS
 import { Clearing } from '@/components/ui/Clearing';
 import { WarningBanner } from '@/components/ui/WarningBanner';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { TEMPLATE_REGISTRY, useSequencer } from '@/hooks/useSequencer';
+import { useSequencer } from '@/hooks/useSequencer';
 import { useTemplateParams } from '@/hooks/useTemplateParams';
+import { TEMPLATE_REGISTRY } from '@/lib/sequencer/templates';
 import { validateTemplateParams } from '@/lib/validation/templateParams';
 import type { TemplateId } from '@/types/sequencer';
 
@@ -97,7 +98,6 @@ function SequenceTemplatePicker() {
                 );
               }
             }}
-            filter={['exitPendle']}
           />
         </div>
         <DemoNotice className="px-4 pt-6" />

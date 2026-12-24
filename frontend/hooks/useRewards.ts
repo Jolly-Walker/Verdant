@@ -18,8 +18,6 @@ interface UseRewardsReturn {
   isLoading: boolean;
   error: string | null;
   refetch: () => void;
-  /** Rewards grouped by protocol */
-  byProtocol: Record<string, AggregatedReward[]>;
 }
 
 type RewardsSource = Pick<UseRewardsReturn, 'rewards' | 'isLoading' | 'error' | 'refetch'>;
@@ -34,13 +32,7 @@ export function useRewards(): UseRewardsReturn {
 
   const totalRewardsUsd = rewards.reduce((sum, r) => sum + r.amountUsd, 0);
 
-  const byProtocol = rewards.reduce<Record<string, AggregatedReward[]>>((acc, r) => {
-    if (!acc[r.protocol]) acc[r.protocol] = [];
-    acc[r.protocol].push(r);
-    return acc;
-  }, {});
-
-  return { ...source, totalRewardsUsd, byProtocol };
+  return { ...source, totalRewardsUsd };
 }
 
 function useFetchedRewards(): RewardsSource {

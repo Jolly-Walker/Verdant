@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { FilterChip } from '@/components/ui/FilterChip';
+import { CAUTION_BELOW } from '@/components/ui/HealthFactor';
 import { Row } from '@/components/ui/Row';
 import { CHAIN_DISPLAY_MAP } from '@/lib/plugins/chains/metadata';
 import { formatPercent, formatToken } from '@/lib/utils/formatting';
@@ -9,7 +10,6 @@ import type { ChainId } from '@/types/shared';
 import {
   canHarvest,
   describe,
-  HF_WATCH,
   isDebt,
   KIND_LABELS,
   type Kind,
@@ -107,7 +107,7 @@ export function PositionIndex({ positions, chosen, onChoose, action }: PositionI
                         <>
                           ,{' '}
                           <span
-                            className={`whitespace-nowrap ${(p.healthFactor ?? 0) < HF_WATCH ? 'text-primrose' : ''}`}
+                            className={`whitespace-nowrap ${(p.healthFactor ?? 0) < CAUTION_BELOW ? 'text-primrose' : ''}`}
                           >
                             health {healthOf(p)}
                           </span>

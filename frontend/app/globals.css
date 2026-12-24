@@ -222,15 +222,6 @@
   }
 }
 
-@layer utilities {
-  .scrollbar-hide {
-    scrollbar-width: none;
-  }
-  .scrollbar-hide::-webkit-scrollbar {
-    display: none;
-  }
-}
-
 /* Touch devices get full 44px hit targets on every button recipe. */
 @media (pointer: coarse) {
   .btn {

@@ -219,7 +219,7 @@ export function LoopModal({ isOpen, onClose, position, collateralPosition }: Loo
         {typeof healthFactor === 'number' && (
           <div className="flex items-center justify-between gap-4">
             <p className="text-[15px] font-medium">Health factor now</p>
-            <HealthFactor value={healthFactor} showLabel={false} />
+            <HealthFactor value={healthFactor} />
           </div>
         )}
 
