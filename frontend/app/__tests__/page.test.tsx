@@ -21,7 +21,6 @@ const walletIs = (isConnected: boolean) =>
   vi.mocked(useWallet).mockReturnValue({
     isConnected,
     isMounted: true,
-    enableDebug: vi.fn(),
   } as Partial<ReturnType<typeof useWallet>> as ReturnType<typeof useWallet>);
 
 beforeEach(() => push.mockClear());
