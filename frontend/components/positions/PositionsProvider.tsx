@@ -92,6 +92,12 @@ function usePositionsFetch(): PositionsState {
         (p) => p.amountUsd >= DEFAULT_MIN_USD_THRESHOLD,
       );
       setLoaded({ owner, positions: filteredPositions });
+      const unread: string[] = data.unread ?? [];
+      if (unread.length > 0) {
+        setError(
+          `Verdant could not read ${new Intl.ListFormat('en').format(unread)}. Anything you hold there is missing here.`,
+        );
+      }
     } catch (err) {
       if (request !== latestRequest.current) return;
       setError('Could not load positions. Using cached data.');

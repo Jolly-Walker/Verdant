@@ -95,7 +95,7 @@ export function PositionDetail({
           <Figure
             label={owed ? 'Costs' : p.positionType === 'pendle-pt' ? 'Earns, fixed' : 'Earns'}
           >
-            {formatPercent(p.currentApy)} a year
+            {p.currentApy === null ? 'Rate not available' : `${formatPercent(p.currentApy)} a year`}
           </Figure>
         )}
         {backing.length > 0 && (
