@@ -1,6 +1,12 @@
 import 'server-only';
 import type { RawPosition } from '@/types/shared';
 
+const marketKey = (pos: RawPosition) =>
+  `${pos.protocol}-${pos.chain}-${(pos.assetAddress || pos.asset).toLowerCase()}-${pos.positionType}`;
+
+const vaultOf = ({ metadata }: RawPosition) =>
+  typeof metadata?.vaultAddress === 'string' ? metadata.vaultAddress.toLowerCase() : '';
+
 /**
  * Deduplicates positions, preferring those from protocol-specific SDKs over Zerion.
  * Currently, positions from Zerion have protocol IDs like 'aave', 'morpho', etc.
@@ -9,10 +15,26 @@ import type { RawPosition } from '@/types/shared';
 export function deduplicatePositions<T extends RawPosition>(positions: T[]): T[] {
   const seen = new Map<string, T>();
 
+  // Zerion does not say which vault it means, and may list the vault's shares as a
+  // token in the wallet. Both are the same money as the position read from the vault.
+  const inVaults = positions.filter(vaultOf);
+  const namedMarkets = new Set(inVaults.map(marketKey));
+  const vaults = new Set(inVaults.map((p) => `${p.chain}-${vaultOf(p)}`));
+
   for (const pos of positions) {
     // Construct a unique key for the position
     // protocol + chain + assetAddress + positionType
-    const key = `${pos.protocol}-${pos.chain}-${pos.assetAddress || pos.asset}-${pos.positionType}`;
+    // + the vault, for a protocol with many vaults per token
+    const market = marketKey(pos);
+    const vault = vaultOf(pos);
+    if (!vault && namedMarkets.has(market)) continue;
+    if (
+      pos.positionType === 'wallet' &&
+      vaults.has(`${pos.chain}-${pos.assetAddress.toLowerCase()}`)
+    ) {
+      continue;
+    }
+    const key = `${market}-${vault}`;
 
     const existing = seen.get(key);
     if (!existing) {

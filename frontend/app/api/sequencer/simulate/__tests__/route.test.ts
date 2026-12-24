@@ -279,6 +279,15 @@ describe('a step that spends what a bridge delivered', () => {
   });
 });
 
+it('refuses a step that acts for a wallet other than the plan owner', async () => {
+  given();
+  given({ buildParams: { ...step.buildParams, userAddress: `0x${'9'.repeat(40)}` } as never });
+  const res = await simulate();
+  expect(res.status).toBe(400);
+  expect(res.body.error).toContain('wallet that owns this plan');
+  expect(PROTOCOL_REGISTRY.aave.builder.buildTx).not.toHaveBeenCalled();
+});
+
 it('refuses a protocol that is withheld', async () => {
   given({ pluginId: 'euler' });
   const res = await simulate();
