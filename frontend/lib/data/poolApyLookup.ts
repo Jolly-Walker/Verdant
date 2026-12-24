@@ -3,7 +3,6 @@ import { PROTOCOL_REGISTRY } from '@/lib/plugins/protocols';
 import type { ChainId, ProtocolId } from '@/types/shared';
 import { findPoolApy } from './defillama';
 
-/** `findPoolApy` for a plugin. Null when it has no project in the feed of its own. */
 export function findPoolApyByIds(
   protocol: ProtocolId,
   chain: ChainId,

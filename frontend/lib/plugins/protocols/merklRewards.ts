@@ -9,7 +9,6 @@ const DISTRIBUTOR_ABI = parseAbi([
   'function claim(address[] users, address[] tokens, uint256[] amounts, bytes32[][] proofs)',
 ]);
 
-/** By lower-case token address. A token without a price is missing. */
 async function fetchPrices(tokens: string[], chain: ChainId): Promise<Record<string, number>> {
   const ids = tokens.map((token) => `${chain}:${token.toLowerCase()}`).join(',');
   try {
@@ -27,7 +26,6 @@ async function fetchPrices(tokens: string[], chain: ChainId): Promise<Record<str
   }
 }
 
-/** Rewards for a protocol that pays them out through Merkl. */
 export function merklRewards(protocolName: string): RewardFetcher {
   return {
     async fetchRewards(address, chain) {

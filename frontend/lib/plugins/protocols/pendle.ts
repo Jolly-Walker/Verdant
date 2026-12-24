@@ -89,7 +89,7 @@ async function fetchPositions(address: string, chain: ChainId): Promise<RawPosit
     }));
 }
 
-/** The part of the Convert API's answer Verdant reads. The best route comes first. */
+/** The best route comes first. */
 interface PendleConvertResponse {
   routes?: {
     tx?: { to?: string; data?: string; value?: string };
@@ -97,7 +97,6 @@ interface PendleConvertResponse {
   }[];
 }
 
-/** Asks Pendle's Convert API for a transaction that turns one token into another. */
 async function fetchPendleConvert(opts: {
   chainId: number;
   receiver: string;

@@ -27,7 +27,6 @@ interface Holding {
   assets: bigint;
 }
 
-/** The ones of `vaults` the user has money in. All of them must be on `chain`. */
 async function readHoldings(
   vaults: ListedVault[],
   chain: ChainId,

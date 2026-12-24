@@ -10,7 +10,6 @@ const SYSTEM_PROGRAM = '11111111111111111111111111111111';
 const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 const RPC_TIMEOUT_MS = 10_000;
 
-/** By mint. Verdant shows these but has no other use for them. */
 const DISPLAY_ONLY_TOKENS: Record<string, { symbol: string; coingeckoId: string }> = {
   So11111111111111111111111111111111111111112: { symbol: 'wSOL', coingeckoId: 'solana' },
   J1toso9zYvRGbHcvY9PrpCfMmcQykSreSsiS6UvvS8hH: {

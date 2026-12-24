@@ -39,12 +39,10 @@ export const PROTOCOL_DISPLAY_MAP: Record<ProtocolId, ProtocolDisplayMetadata> =
   },
 };
 
-/** Falls back to the id itself for a protocol without metadata (`wallet`, an unknown fetcher). */
 export function getProtocolDisplayName(protocol: ProtocolId): string {
   return PROTOCOL_DISPLAY_MAP[protocol]?.displayName ?? protocol;
 }
 
-/** Where a position is held: the vault's own name for one of the listed vaults, else the protocol. */
 export function getVenueName({
   protocol,
   metadata,

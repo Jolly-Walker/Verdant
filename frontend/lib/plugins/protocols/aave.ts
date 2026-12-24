@@ -91,7 +91,6 @@ export function healthFactorAfter(
   );
 }
 
-/** Refuses a withdrawal or borrow that would leave the user too close to liquidation. */
 async function assertStaysHealthy(
   action: RiskyAction,
   { chain, userAddress }: TxBuildParams,
@@ -404,7 +403,6 @@ async function buildTx(params: TxBuildParams): Promise<UnsignedTx[]> {
   }
 }
 
-/** The aTokens the user holds. A token without a reserve on this chain is left out. */
 async function readHeldATokens(
   client: PublicClient,
   pool: Hex,

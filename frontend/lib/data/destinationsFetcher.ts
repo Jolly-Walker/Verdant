@@ -29,7 +29,6 @@ function lockOf({ poolMeta }: DefillamaPool) {
   return { lockPeriodDays: days && Number(days[1]), lockDescription: poolMeta };
 }
 
-/** DefiLlama returns percentages; Verdant counts in decimals. */
 function ratesOf(pool: DefillamaPool) {
   const decimal = (percent: number | null) => (percent === null ? null : percent / 100);
   return {
@@ -79,7 +78,6 @@ async function fetchProtocolDestinations(
     ]);
 }
 
-/** The listed vaults that pass their checks now. One without a known rate is left out. */
 async function fetchVaultDestinations(
   pools: DefillamaPool[],
   filterToken?: string,
