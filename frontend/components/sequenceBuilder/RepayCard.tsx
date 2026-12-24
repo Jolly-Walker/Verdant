@@ -1,6 +1,7 @@
 'use client';
 
 import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
+import { loansPayableWith } from '@/lib/sequenceBuilder/logic';
 import type { TokenState } from '@/lib/sequenceBuilder/types';
 import { getChainDisplayName } from '@/lib/utils/chains';
 import { formatPercent, formatUsd } from '@/lib/utils/formatting';
@@ -20,11 +21,9 @@ export function RepayCard({
   selectedPositionId,
   onSelect,
 }: RepayCardProps) {
-  const matchingBorrows = userPositions.filter(
-    (p) => p.positionType === 'borrow' && p.chain === tokenIn.chain && p.asset === tokenIn.token,
-  );
+  const loans = loansPayableWith(tokenIn, userPositions);
 
-  if (matchingBorrows.length === 0) {
+  if (loans.length === 0) {
     return (
       <p className="text-lichen-soft">
         You owe no {tokenIn.token} on {getChainDisplayName(tokenIn.chain)}.
@@ -34,7 +33,7 @@ export function RepayCard({
 
   return (
     <Options>
-      {matchingBorrows.map((pos) => {
+      {loans.map((pos) => {
         const rate = pos.currentApy ?? pos.borrowApy;
         return (
           <Option

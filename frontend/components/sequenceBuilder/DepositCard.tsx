@@ -13,14 +13,12 @@ interface DepositCardProps {
   onSelect: (dest: DepositDestination) => void;
 }
 
-/** "up 0.40%", "down 72%", or "unchanged" when it rounds to nothing. */
-function moved(change: number, digits: number): string {
+function describeChange(change: number, digits: number): string {
   const size = Math.abs(change * 100).toFixed(digits);
   if (Number(size) === 0) return 'unchanged';
   return `${change > 0 ? 'up' : 'down'} ${size}%`;
 }
 
-/** What a depositor gives up or gains beyond the rate. */
 function terms(dest: DepositDestination) {
   const isLocked = dest.lockPeriodDays != null || dest.lockDescription;
   const rewards = dest.rewardTokens.length;
@@ -38,10 +36,10 @@ function terms(dest: DepositDestination) {
       {vaultHistory && (
         <>
           <span className="block text-lichen-soft">
-            {`Share value ${moved(vaultHistory.shareValueChange30d, 2)} in 30 days`}
+            {`Share value ${describeChange(vaultHistory.shareValueChange30d, 2)} in 30 days`}
           </span>
           <span className="block text-lichen-soft">
-            {`Deposits ${moved(vaultHistory.depositsChange90d, 0)} in 90 days`}
+            {`Deposits ${describeChange(vaultHistory.depositsChange90d, 0)} in 90 days`}
           </span>
         </>
       )}
