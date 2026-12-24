@@ -22,7 +22,6 @@ describe('SUPPORTED_TOKENS address integrity', () => {
     }
   });
 
-  // Canonical mints verified against Solscan/Circle/Wormhole (2026-07).
   it('pins the canonical Solana mints', () => {
     expect(SUPPORTED_TOKENS.USDC.addresses.solana).toBe(
       'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',

@@ -6,7 +6,6 @@ interface FilterChipProps {
   children: React.ReactNode;
 }
 
-/** Toggle-style filter chip (`aria-pressed`) shared by the positions and palette filter rows. */
 export function FilterChip({ pressed, onClick, children }: FilterChipProps) {
   return (
     <button

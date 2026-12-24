@@ -59,7 +59,6 @@ export type ActionType = ActionStep['kind'];
 
 export type SourceStep = { kind: 'source'; tokenOut: TokenState | null };
 
-/** An action the user has added and not filled in. */
 export type UnsetStep = { kind: 'unset'; action: ActionType; tokenIn: TokenState };
 
 export type BuilderStep =
@@ -68,7 +67,6 @@ export type BuilderStep =
   | UnsetStep
   | ActionStep;
 
-/** A sequence with every step filled in, as `checkSteps` returns it. */
 export interface ReadySequence {
   source: TokenState;
   transit: TransitStep[];

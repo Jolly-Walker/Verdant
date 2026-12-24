@@ -20,23 +20,14 @@ import type { TemplateId } from '@/types/sequencer';
 import type { ChainId, ProtocolId } from '@/types/shared';
 
 interface TemplateParamsFormProps {
-  /** Which template's fields to show — drives every conditional below. */
   templateId: TemplateId;
   values: TemplateParamValues;
-  /** Problems to show under their fields, from `validateTemplateParams`. */
   errors: TemplateParamErrors;
-  /** The held loan the values name, whose health the debt templates show. */
   loan: HeldLoan | null;
-  /** The Morpho vaults to choose from. Left out in the demo. */
   vaults?: VaultChoices;
   setValue: SetTemplateParam;
 }
 
-/**
- * The template parameter fields, shared verbatim by the sequence modal and the
- * standalone /sequence page. Purely presentational: state lives in
- * `useTemplateParams`, which also owns the state -> `TemplateParams` mapping.
- */
 export function TemplateParamsForm({
   templateId,
   values,
@@ -58,7 +49,6 @@ export function TemplateParamsForm({
       errors[field] && <FieldError id={`seq-${field}-error`}>{errors[field]}</FieldError>
     );
 
-  // Debt-unwind templates swap the single asset picker for a borrow/collateral pair.
   const isDebt = isDebtTemplate(templateId);
   const healthAfter =
     Object.keys(errors).length === 0

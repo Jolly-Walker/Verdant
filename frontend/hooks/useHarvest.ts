@@ -1,18 +1,17 @@
 'use client';
 
 import { useCallback, useState } from 'react';
+import type { Hex } from 'viem';
 import { useSendTransaction } from 'wagmi';
 import { useDemoHarvest } from '@/hooks/useDemoHarvest';
 import { useWallet } from '@/hooks/useWallet';
 import { isDemoMode } from '@/lib/demo/wallet';
+import { evmChainId } from '@/lib/plugins/chains/metadata';
 import { fetchWithTimeout } from '@/lib/utils/fetch';
-import type { ChainId, UnsignedTx } from '@/types/shared';
+import type { SerializedUnsignedTx } from '@/types/sequencer';
+import type { ChainId } from '@/types/shared';
 
-const CHAIN_ID_MAP: Partial<Record<ChainId, number>> = {
-  ethereum: 1,
-  arbitrum: 42161,
-  base: 8453,
-};
+const TIMEOUT_MS = 12_000;
 
 interface HarvestState {
   isSimulating: boolean;
@@ -22,21 +21,52 @@ interface HarvestState {
 }
 
 export interface UseHarvestReturn extends HarvestState {
-  /** Calls /api/rewards/claim to build UnsignedTx[], simulates, then signs. */
-  harvest: (protocol: string, chain: ChainId) => Promise<void>;
+  /** Resolves to whether it went through. If not, `error` says why. */
+  harvest: (protocol: string, chain: ChainId) => Promise<boolean>;
 }
 
 export const useHarvest: () => UseHarvestReturn = isDemoMode() ? useDemoHarvest : useRealHarvest;
 
+const post = (url: string, body: unknown) =>
+  fetchWithTimeout(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    timeout: TIMEOUT_MS,
+  });
+
+async function buildClaims(
+  protocol: string,
+  chain: ChainId,
+  address: string,
+): Promise<SerializedUnsignedTx[]> {
+  const res = await post('/api/rewards/claim', { protocol, chain, address });
+  if (!res.ok) {
+    const refusal: { error?: string } = await res.json().catch(() => ({}));
+    throw new Error(refusal.error ?? 'Failed to build claim transactions');
+  }
+  const { txs } = await res.json();
+  return txs ?? [];
+}
+
+async function assertSimulates(chain: ChainId, from: string, tx: SerializedUnsignedTx) {
+  const { to, data, value } = tx;
+  const res = await post('/api/simulate', { chain, to, from, data, value });
+  if (!res.ok) {
+    throw new Error(`Simulation request failed: ${res.statusText || 'unknown error'}`);
+  }
+  const { success, revertReason } = await res.json();
+  if (!success) throw new Error(`Simulation failed: ${revertReason ?? 'unknown error'}`);
+}
+
+function isUserRejection(err: unknown): boolean {
+  if (err instanceof Error && err.message.toLowerCase().includes('user rejected')) return true;
+  return typeof err === 'object' && err !== null && 'code' in err && err.code === 4001;
+}
+
 function useRealHarvest(): UseHarvestReturn {
   const { evmAddress } = useWallet();
-
-  // NOTE: This uses sendTransactionAsync directly outside of useSequencer.ts.
-  // This is a known exception for the pre-M10 legacy harvest flow
-  // that exists alongside the sequencer.
-  // TODO: Consolidate by routing all harvest flows through the sequencer as a single-step plan.
   const { sendTransactionAsync } = useSendTransaction();
-
   const [state, setState] = useState<HarvestState>({
     isSimulating: false,
     isSigning: false,
@@ -46,110 +76,52 @@ function useRealHarvest(): UseHarvestReturn {
 
   const harvest = useCallback(
     async (protocol: string, chain: ChainId) => {
+      const update = (change: Partial<HarvestState>) => setState((s) => ({ ...s, ...change }));
+
       if (!evmAddress) {
-        const message = 'Wallet not connected';
-        setState((s) => ({ ...s, error: message }));
-        throw new Error(message);
+        update({ error: 'Wallet not connected' });
+        return false;
       }
 
-      setState((s) => ({ ...s, isSimulating: true, error: null, lastTxHash: null }));
-
-      let txs: UnsignedTx[] = [];
+      update({ isSimulating: true, error: null, lastTxHash: null });
+      let txs: SerializedUnsignedTx[];
       try {
-        // 1. Build claim transactions via the API route
-        const buildRes = await fetchWithTimeout('/api/rewards/claim', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ protocol, chain, address: evmAddress }),
-          timeout: 12000,
-        });
-
-        if (!buildRes.ok) {
-          const err = await buildRes.json().catch(() => ({}));
-          throw new Error(err.error ?? 'Failed to build claim transactions');
-        }
-
-        const data = await buildRes.json();
-        txs = data.txs ?? [];
-
-        if (txs.length === 0) {
-          setState((s) => ({ ...s, isSimulating: false }));
-          return;
-        }
-
-        // 2. Simulate each transaction (per-step simulation via /api/simulate)
-        for (const tx of txs) {
-          const simRes = await fetchWithTimeout('/api/simulate', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              chain,
-              to: tx.to,
-              from: evmAddress,
-              data: tx.data,
-              value: tx.value.toString(),
-            }),
-            timeout: 12000,
-          });
-
-          if (!simRes.ok) {
-            throw new Error(`Simulation request failed: ${simRes.statusText || 'unknown error'}`);
-          }
-
-          const simData = await simRes.json();
-          if (!simData.success) {
-            throw new Error(`Simulation failed: ${simData.revertReason ?? 'unknown error'}`);
-          }
-        }
+        txs = await buildClaims(protocol, chain, evmAddress);
+        for (const tx of txs) await assertSimulates(chain, evmAddress, tx);
       } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : 'Simulation failed';
-        setState((s) => ({ ...s, error: message }));
-        throw err;
+        update({ error: err instanceof Error ? err.message : 'Simulation failed' });
+        return false;
       } finally {
-        setState((s) => ({ ...s, isSimulating: false }));
+        update({ isSimulating: false });
       }
+      if (txs.length === 0) return true;
 
-      // 3. Sign and broadcast each transaction
-      setState((s) => ({ ...s, isSigning: true }));
-      const numericChainId = CHAIN_ID_MAP[chain];
-
+      update({ isSigning: true });
       try {
         let lastTxHash = '';
         for (const tx of txs) {
-          const txHash = await sendTransactionAsync({
-            to: tx.to as `0x${string}`,
-            data: tx.data as `0x${string}`,
+          lastTxHash = await sendTransactionAsync({
+            to: tx.to as Hex,
+            data: tx.data as Hex,
             value: BigInt(tx.value),
-            chainId: numericChainId,
+            chainId: evmChainId(chain),
           });
-          lastTxHash = txHash;
         }
-
-        setState((s) => ({ ...s, isSigning: false, lastTxHash }));
+        update({ lastTxHash });
+        return true;
       } catch (err: unknown) {
-        const isUserRejection =
-          (err instanceof Error && err.message.toLowerCase().includes('user rejected')) ||
-          (typeof err === 'object' &&
-            err !== null &&
-            'code' in err &&
-            (err as { code: number }).code === 4001);
-
-        setState((s) => ({
-          ...s,
-          isSigning: false,
-          error: isUserRejection ? 'Transaction cancelled' : 'Signing failed. Please try again.',
-        }));
-        throw err;
+        update({
+          error: isUserRejection(err)
+            ? 'Transaction cancelled'
+            : 'Signing failed. Please try again.',
+        });
+        return false;
+      } finally {
+        update({ isSigning: false });
       }
     },
     [evmAddress, sendTransactionAsync],
   );
 
-  return {
-    harvest,
-    isSimulating: state.isSimulating,
-    isSigning: state.isSigning,
-    error: state.error,
-    lastTxHash: state.lastTxHash,
-  };
+  return { harvest, ...state };
 }

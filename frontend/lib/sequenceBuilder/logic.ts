@@ -51,9 +51,10 @@ function actionKinds({ transit, end }: ReadySequence): SingleAction['kind'][] {
   return [...transit, end].flatMap(toSingleActions).map(({ kind }) => kind);
 }
 
-/** The sample bridge fee is all-in, so a bridge adds no gas. */
+const paysGasOnTopOfItsFee = (kind: SingleAction['kind']) => kind !== 'bridge';
+
 export function estimateGasUsd(sequence: ReadySequence): number {
-  return actionKinds(sequence).filter((kind) => kind !== 'bridge').length * SAMPLE_GAS_PER_STEP_USD;
+  return actionKinds(sequence).filter(paysGasOnTopOfItsFee).length * SAMPLE_GAS_PER_STEP_USD;
 }
 
 /**

@@ -37,3 +37,16 @@ it.each(ends)('takes every step the sequence builder makes, up to a $kind, uncha
     expect(buildParamsSchema.parse(posted)).toEqual(posted);
   }
 });
+
+it.each([-1, 51])('refuses a bridge step that tolerates %d percent slippage', (slippagePercent) => {
+  const step = {
+    fromChain: 'arbitrum',
+    toChain: 'base',
+    token: 'USDC',
+    amount: '1000000',
+    recipientAddress: '0x8ab71ad4037a06002fdcfbef051f2fa9799df240',
+    slippagePercent: 0.5,
+  };
+  expect(buildParamsSchema.safeParse(step).success).toBe(true);
+  expect(buildParamsSchema.safeParse({ ...step, slippagePercent }).success).toBe(false);
+});

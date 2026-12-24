@@ -2,16 +2,9 @@ import { Connection, VersionedTransaction } from '@solana/web3.js';
 import type { Hex } from 'viem';
 import type { Config } from 'wagmi';
 import { getAccount, getPublicClient } from 'wagmi/actions';
+import { EVM_CHAIN_IDS, type EvmChain } from '@/lib/plugins/chains/metadata';
 import { getChainDisplayName } from '@/lib/utils/chains';
 import type { ChainId, UnsignedTx } from '@/types/shared';
-
-type EvmChain = Exclude<ChainId, 'solana'>;
-
-export const EVM_CHAIN_IDS = {
-  ethereum: 1,
-  arbitrum: 42161,
-  base: 8453,
-} as const satisfies Record<EvmChain, number>;
 
 type EvmChainId = (typeof EVM_CHAIN_IDS)[EvmChain];
 

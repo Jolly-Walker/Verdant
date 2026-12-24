@@ -9,30 +9,25 @@ import { ConnectButton } from '@/components/wallet/ConnectButton';
 import { useWallet } from '@/hooks/useWallet';
 import { isDemoMode } from '@/lib/demo/wallet';
 
-/** One sequence, start to finish. The figures are the sample portfolio's. */
 const EXAMPLE = [
   { id: 'withdraw', name: 'Withdraw', what: 'USDC from Aave on Arbitrum, where it earns 4.20%' },
   { id: 'bridge', name: 'Bridge', what: 'The USDC from Arbitrum to Base' },
   { id: 'supply', name: 'Supply', what: 'USDC to Morpho on Base, where it earns 6.80%' },
 ];
 
-/** Stacked on a phone, the steps need moss of their own to walk between. Side by side they stand in it. */
 const BANK = { top: 84, bottom: 170 };
-/** The trail climbs as it goes. */
 const RISE = ['lg:mt-[68px]', 'lg:mt-[34px]', ''];
 
 export default function Home() {
   const { isConnected, isMounted, enableDebug } = useWallet();
   const router = useRouter();
 
-  // The demo wallet is always connected, so redirecting on it would skip this page.
   const isDemo = isDemoMode();
+  const hasOwnWallet = !isDemo && isMounted && isConnected;
 
   useEffect(() => {
-    if (!isDemo && isMounted && isConnected) {
-      router.push('/dashboard');
-    }
-  }, [isDemo, isConnected, isMounted, router]);
+    if (hasOwnWallet) router.push('/dashboard');
+  }, [hasOwnWallet, router]);
 
   if (!isMounted) return null;
 

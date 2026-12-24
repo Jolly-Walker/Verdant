@@ -9,19 +9,14 @@ interface BridgeQuoteSelectorProps {
   quotes: BridgeQuote[];
   selectedId: BridgeId | null;
   onSelect: (quote: BridgeQuote) => void;
-  /** While the chosen route is being checked or signed. */
-  isLocked?: boolean;
-  /** Transfer value, for the high-fee flag; without it no quote is flagged. */
-  amountUsd?: number;
+  isLocked: boolean;
 }
 
-/** The routes a bridge step can take. The chosen one is pressed into darker ground and ticked. */
 export function BridgeQuoteSelector({
   quotes,
   selectedId,
   onSelect,
   isLocked,
-  amountUsd,
 }: BridgeQuoteSelectorProps) {
   return (
     <section aria-labelledby="bridge-routes">
@@ -32,7 +27,6 @@ export function BridgeQuoteSelector({
         {quotes.map((quote) => {
           const { displayName, description } = BRIDGE_DISPLAY_MAP[quote.bridgeId];
           const isSelected = selectedId === quote.bridgeId;
-          const feePercent = amountUsd ? (quote.feeUsd / amountUsd) * 100 : 0;
 
           return (
             <li key={quote.bridgeId}>
@@ -56,11 +50,6 @@ export function BridgeQuoteSelector({
                   <span className="block text-[15px] text-lichen-soft">
                     {formatDuration(quote.estimatedTimeSeconds)}
                   </span>
-                  {feePercent > 0.5 && (
-                    <span className="block text-[15px] font-semibold text-primrose">
-                      High fee: {feePercent.toFixed(2)}%
-                    </span>
-                  )}
                 </span>
                 <span className="w-6 shrink-0">{isSelected && <DoneMark />}</span>
               </button>

@@ -73,7 +73,7 @@ The page is a forest floor. Content sits on calm ground, some of it pressed in a
 
 **Primitives.** Use these instead of restyling inline.
 - Page: `layout/Page` (ground, header, `<main>`, demo notice; `wide` for two columns), `layout/AppHeader`, `layout/DemoNotice`.
-- Ground: `ui/Clearing`, `ui/Modal` (`md|lg|xl|2xl`, `subtitle`, `footer`). A dialog is already a hollow, so no panels in it.
+- Ground: `ui/Clearing`, `ui/Modal` (`md|2xl`, `subtitle`, `footer`). A dialog is already a hollow, so no panels in it.
 - Content: `Figure` (inside a `<dl>`, `owed` for debt and cost), `Row` (an `<li>`), `HealthMeter` and `HealthFactor`, `Badge`, `FilterChip`, `TxLink`, `Spinner`.
 - Trouble: `WarningBanner` (`warning` for a risk, `error` for a failure), `FieldError`.
 

@@ -1,17 +1,21 @@
 'use client';
 
-import { type PositionsState, usePositionsContext } from '@/components/positions/PositionsProvider';
+import { createContext, useContext } from 'react';
+import type { PortfolioTotals } from '@/lib/utils/portfolio';
+import type { Position } from '@/types/position';
 
-/**
- * Reads portfolio positions.
- *
- * The data itself is owned by `PositionsProvider` (see
- * `components/positions/PositionsProvider.tsx`), so any number of consumers
- * under one provider share a single `/api/positions` request. The provider is
- * required — a consumer rendered outside one is a wiring bug, surfaced here.
- */
+export interface PositionsState {
+  positions: Position[];
+  isLoading: boolean;
+  error: string | null;
+  refetch: () => void;
+  totals: PortfolioTotals;
+}
+
+export const PositionsContext = createContext<PositionsState | null>(null);
+
 export function usePositions(): PositionsState {
-  const shared = usePositionsContext();
+  const shared = useContext(PositionsContext);
   if (shared === null) {
     throw new Error('usePositions must be rendered inside a PositionsProvider');
   }

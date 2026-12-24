@@ -13,12 +13,18 @@ import { TemplateSelector, templateRowId } from '@/components/sequence/TemplateS
 import { Clearing } from '@/components/ui/Clearing';
 import { WarningBanner } from '@/components/ui/WarningBanner';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { TEMPLATE_REGISTRY, useSequencer } from '@/hooks/useSequencer';
+import { useSequencer } from '@/hooks/useSequencer';
 import { useTemplateParams } from '@/hooks/useTemplateParams';
+import { TEMPLATE_REGISTRY } from '@/lib/sequencer/templates';
 import { validateTemplateParams } from '@/lib/validation/templateParams';
 import type { TemplateId } from '@/types/sequencer';
 
 const SETUP = 'sequence-setup-clearing';
+
+const isTemplateId = (id = ''): id is TemplateId => Object.hasOwn(TEMPLATE_REGISTRY, id);
+
+const scrollToSetup = (still: boolean) =>
+  document.getElementById(SETUP)?.scrollIntoView({ behavior: still ? 'auto' : 'smooth' });
 
 function SequenceTemplatePicker() {
   const still = useReducedMotion() ?? false;
@@ -34,19 +40,11 @@ function SequenceTemplatePicker() {
     ? validateTemplateParams(selectedTemplate, values, loan, vaults)
     : {};
 
-  // Hydrate from the deep link (position cards link here with pre-filled params).
   useEffect(() => {
-    const raw: Record<string, string> = {};
-    searchParams.forEach((value, key) => {
-      raw[key] = value;
-    });
-
-    // Cast to the named TemplateId union: an own key of TEMPLATE_REGISTRY is one.
-    const template = Object.hasOwn(TEMPLATE_REGISTRY, raw.template ?? '')
-      ? (raw.template as TemplateId)
-      : null;
+    const link = Object.fromEntries(searchParams);
+    const template = isTemplateId(link.template) ? link.template : null;
     if (template) setSelectedTemplate(template);
-    hydrate(raw, template);
+    hydrate(link, template);
   }, [searchParams, hydrate]);
 
   const handleSubmit = async () => {
@@ -56,13 +54,9 @@ function SequenceTemplatePicker() {
 
     try {
       const plan = await createPlan(selectedTemplate, buildParams(selectedTemplate));
-      if (plan) {
-        router.push(`/sequence/${plan.id}`);
-      }
+      router.push(`/sequence/${plan.id}`);
     } catch (err) {
       console.error(err);
-      // createPlan rethrows the server's message — surface it instead of a
-      // native alert(), which reads as phishing inside a wallet app.
       setError(err instanceof Error ? err.message : 'Failed to create plan');
     } finally {
       setIsSubmitting(false);
@@ -88,16 +82,8 @@ function SequenceTemplatePicker() {
             onSelect={(templateId) => {
               setSelectedTemplate(templateId);
               setError(null);
-              // Below the list the form can open out of sight.
-              if (isStacked) {
-                requestAnimationFrame(() =>
-                  document
-                    .getElementById(SETUP)
-                    ?.scrollIntoView({ behavior: still ? 'auto' : 'smooth' }),
-                );
-              }
+              if (isStacked) requestAnimationFrame(() => scrollToSetup(still));
             }}
-            filter={['exitPendle']}
           />
         </div>
         <DemoNotice className="px-4 pt-6" />
@@ -173,8 +159,6 @@ export default function SequencePage() {
   return (
     <MossGround edges={{ bottom: 90, 'bottom right': 440 }} className="min-h-dvh">
       <AppHeader />
-      {/* useSearchParams() needs a Suspense boundary or the whole route
-            deopts to client-side rendering and `next build` fails. */}
       <Suspense fallback={null}>
         <PositionsProvider>
           <SequenceTemplatePicker />

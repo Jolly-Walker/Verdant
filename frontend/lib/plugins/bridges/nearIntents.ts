@@ -17,12 +17,6 @@ import type { BridgePlugin, BridgeStatusContext } from '../types/bridge-plugin';
 const DEFUSE_RPC_URL = 'https://bridge.chaindefuser.com/rpc';
 const ONECLICK_API = 'https://1click.chaindefuser.com';
 
-const DEFUSE_CHAINS: Partial<Record<ChainId, string>> = {
-  ethereum: 'eth:1',
-  arbitrum: 'eth:42161',
-  base: 'eth:8453',
-};
-
 /** An estimate, because the service does not say what it charges. */
 const ESTIMATED_FEE_BPS = 30n;
 
@@ -55,8 +49,8 @@ export const nearIntentsBridgePlugin: BridgePlugin = {
 
     if (!this.supportedTokens.includes(token)) return null;
     if (toChain !== 'solana') return null;
-    const defuseChain = DEFUSE_CHAINS[fromChain];
-    if (!defuseChain) return null;
+    const chainId = evmChainId(fromChain);
+    if (!chainId) return null;
 
     try {
       const response = await fetchWithTimeout(DEFUSE_RPC_URL, {
@@ -66,7 +60,7 @@ export const nearIntentsBridgePlugin: BridgePlugin = {
           jsonrpc: '2.0',
           id: 1,
           method: 'deposit_address',
-          params: [{ account_id: recipientAddress, chain: defuseChain }],
+          params: [{ account_id: recipientAddress, chain: `eth:${chainId}` }],
         }),
         timeout: 8000,
       });

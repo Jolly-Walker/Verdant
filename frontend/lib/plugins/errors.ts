@@ -1,2 +1,2 @@
-/** Why a plugin will not build a step, in words for the user. Any other error stays on the server. */
+/** Its message is shown to the user. */
 export class BuildRefusal extends Error {}

@@ -12,62 +12,55 @@ interface UseDestinationsResult {
   refetch: () => void;
 }
 
-export function useDestinations(token: string, chain: ChainId): UseDestinationsResult {
-  const [destinations, setDestinations] = useState<DepositDestination[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [refetchIndex, setRefetchIndex] = useState(0);
+type LoadDestinations = (token: string, chain: ChainId) => Promise<DepositDestination[]>;
 
-  const refetch = () => setRefetchIndex((prev) => prev + 1);
+const loadSampleDestinations: LoadDestinations = async (token, chain) => {
+  const { getDepositDestinations } = await import('@/lib/sequenceBuilder/destinations.mock');
+  return getDepositDestinations(token, chain);
+};
+
+const fetchDestinations: LoadDestinations = async (token, chain) => {
+  const res = await fetch(`/api/destinations?${new URLSearchParams({ token, chain })}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const body = await res.json();
+  return body.destinations ?? [];
+};
+
+const loadDestinations = isDemoMode() ? loadSampleDestinations : fetchDestinations;
+
+const NONE: DepositDestination[] = [];
+
+interface Answer {
+  request: string;
+  destinations: DepositDestination[];
+  error: string | null;
+}
+
+export function useDestinations(token: string, chain: ChainId): UseDestinationsResult {
+  const [attempt, setAttempt] = useState(0);
+  const [latest, setLatest] = useState<Answer | null>(null);
+  const request = `${token} ${chain} ${attempt}`;
+  const answer = latest?.request === request ? latest : null;
 
   useEffect(() => {
-    if (!token || !chain) return;
-
-    let cancelled = false;
-    setIsLoading(true);
-    setError(null);
-
-    if (isDemoMode()) {
-      // Fall back to static fixture destinations from the old DEPOSIT_DESTINATIONS
-      import('@/lib/sequenceBuilder/destinations.mock')
-        .then((m) => {
-          if (!cancelled) {
-            setDestinations(m.getDepositDestinations(token, chain));
-            setIsLoading(false);
-          }
-        })
-        .catch((err) => {
-          if (!cancelled) {
-            setError(err.message);
-            setIsLoading(false);
-          }
-        });
-      return;
-    }
-
-    const params = new URLSearchParams({ token, chain });
-    fetch(`/api/destinations?${params.toString()}`)
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.json();
-      })
-      .then((data) => {
-        if (!cancelled) {
-          setDestinations(data.destinations ?? []);
-          setIsLoading(false);
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setError(err.message);
-          setIsLoading(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
+    if (!token) return;
+    let isCancelled = false;
+    const settle = (destinations: DepositDestination[], error: string | null) => {
+      if (!isCancelled) setLatest({ request, destinations, error });
     };
-  }, [token, chain, refetchIndex]);
+    loadDestinations(token, chain).then(
+      (destinations) => settle(destinations, null),
+      (err: Error) => settle(NONE, err.message),
+    );
+    return () => {
+      isCancelled = true;
+    };
+  }, [token, chain, request]);
 
-  return { destinations, isLoading, error, refetch };
+  return {
+    destinations: answer?.destinations ?? NONE,
+    isLoading: answer === null,
+    error: answer?.error ?? null,
+    refetch: () => setAttempt((n) => n + 1),
+  };
 }

@@ -2,11 +2,8 @@
 
 import { useCallback, useSyncExternalStore } from 'react';
 
-/**
- * Tracks a CSS media query, re-rendering when it flips (e.g. on resize).
- * Reads `window.matchMedia` synchronously, so callers must be client-only —
- * during SSR the server snapshot reports `false`.
- */
+export const LG_UP = '(min-width: 1024px)';
+
 export function useMediaQuery(query: string): boolean {
   const subscribe = useCallback(
     (onStoreChange: () => void) => {

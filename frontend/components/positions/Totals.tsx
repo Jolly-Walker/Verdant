@@ -9,9 +9,7 @@ import { canHarvest, isDebt, money, rewardsUsd } from './describe';
 interface TotalsProps {
   positions: Position[];
   totals: PortfolioTotals;
-  /** `unknown` when nothing has ever loaded. Only `known` may print a figure. */
   state: 'loading' | 'unknown' | 'known';
-  /** On screen next to the totals with its own buttons, so they are not repeated here. */
   shown?: Position;
   isClaiming: boolean;
   onClaim: (position: Position) => void;
@@ -19,7 +17,6 @@ interface TotalsProps {
   onShowDebts: () => void;
 }
 
-/** What it all comes to, and the two jobs that should never need hunting for. */
 export function Totals({
   positions,
   totals,
@@ -77,7 +74,7 @@ export function Totals({
         <h1 className="text-[15px] font-medium text-lichen-soft">Net value</h1>
         {state === 'known' ? (
           <>
-            <BigFigure max={60}>{money(totals.netUsd)}</BigFigure>
+            <BigFigure maxPx={60}>{money(totals.netUsd)}</BigFigure>
             <p className="mt-1 text-[15px] text-lichen-soft">
               <Amount>{totals.assetsUsd}</Amount> in assets
               {totals.debtUsd > 0 && (
@@ -95,7 +92,6 @@ export function Totals({
         ) : (
           <div
             role="status"
-            // Loading holds the room the figure and its buttons will need.
             className={`flex items-start gap-3 pt-3 text-[19px] font-semibold ${state === 'loading' ? 'min-h-[160px] lg:min-h-[109px] min-[1440px]:min-h-[87px]' : ''}`}
           >
             {state === 'loading' && <Spinner size="sm" />}

@@ -2,7 +2,7 @@ import { Geometry, Mesh, Program, Renderer, Triangle } from 'ogl';
 import { palette } from '@/tailwind.config';
 import {
   type Box,
-  type canvasFor,
+  canvasFor,
   type Lay,
   MAX_CLEARINGS,
   MAX_PLANTS,
@@ -11,15 +11,12 @@ import {
 } from './geometry';
 import { growBed, SPACING, settle, sprigMesh, stalkMesh } from './growBed';
 
-/** Fewer, larger sprigs where the device is slower. */
 const SPACING_BY_TIER = { full: SPACING, lite: 11 };
 
 const rgb = (hex: string) =>
   [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
 
-// The shape of the pressed ground. Both the floor and the sprigs read it, so
-// the moss always ends where the floor begins.
-const LAY = /* glsl */ `
+const LAY = `
   precision highp float;
   uniform vec2 uSize;
   uniform float uCut;
@@ -56,7 +53,7 @@ const LAY = /* glsl */ `
     float h = max(k - abs(a - b), 0.) / k;
     return min(a, b) - h * h * k * .25;
   }
-  // Distance to the cleared fern floor, to the hollows and to the trails, negative inside.
+  // Distances in px, negative inside: open floor, hollows, trails.
   vec3 ground(vec2 p) {
     vec3 d = vec3(1e4);
     for (int i = 0; i < ${MAX_CLEARINGS}; i++) {
@@ -77,36 +74,32 @@ const LAY = /* glsl */ `
     }
     return d;
   }
-  // Distance to planted moss, negative inside.
   float planted(vec2 p) {
     float d = 1e4;
     for (int i = 0; i < ${MAX_PLANTS}; i++) {
       if (i >= uPlants) break;
       d = merge(d, box(p, uPlant[i], uPlantRound[i]), 150.);
     }
-    // Growth swells and thins along its length, so a strip is a bank and not a hedge.
     return d + (noise(p / 170.) - .5) * 58. * uRough;
   }
   float ragged(vec2 p) {
     return uRough *
       ((noise(p / 118.) - .5) * 40. + (noise(p / 37.) - .5) * 17. + (noise(p / 13.) - .5) * 7.);
   }
-  // How bare the ground is: negative where it is open, rising into the moss.
   float open(vec2 p, vec3 d, float moss) {
     float clear = merge(d.x, merge(d.y, d.z, 46.), 34.);
-    // On a page longer than the canvas the moss ends before the canvas does.
     clear = merge(clear, uCut - p.y, 60.);
     return merge(clear, -moss, 50.) + ragged(p);
   }
   float open(vec2 p) { return open(p, ground(p), planted(p)); }
 `;
 
-const FLOOR_VERTEX = /* glsl */ `
+const FLOOR_VERTEX = `
   attribute vec2 position;
   void main() { gl_Position = vec4(position, 1., 1.); }
 `;
 
-const FLOOR_FRAGMENT = /* glsl */ `
+const FLOOR_FRAGMENT = `
   ${LAY}
   uniform float uRatio;
   uniform vec3 uFern;
@@ -122,12 +115,10 @@ const FLOOR_FRAGMENT = /* glsl */ `
       if (i >= uTrails) break;
       if (uTread[i].z > 0.) tread = min(tread, box(p, uTread[i], 16.) + (1. - uTrod[i].y) * 60.);
     }
-    // On open floor the wet ground ends at its own edge; under moss it runs on past it.
     float under = smoothstep(-20., 34., -moss);
     float hollow = near.y + ragged(p) * .35 * (1. - under);
     float wet = merge(tread, merge(hollow, near.z, 46.) - 30. * under, 22.);
     vec3 c = mix(uWet, uFern, smoothstep(-.7, .7, wet));
-    // The bank stands above the floor and the light comes from the upper left.
     float shade = smoothstep(-16., 12., open(p - vec2(15., 20.)));
     float close = smoothstep(-26., 4., d);
     vec2 up = p - vec2(9., 13.);
@@ -140,7 +131,7 @@ const FLOOR_FRAGMENT = /* glsl */ `
   }
 `;
 
-const SPRIG_VERTEX = /* glsl */ `
+const SPRIG_VERTEX = `
   ${LAY}
   attribute vec3 position;
   attribute float along;
@@ -171,7 +162,6 @@ const SPRIG_VERTEX = /* glsl */ `
     float spin = lie.z;
     vec2 leaf = mat2(cos(spin), sin(spin), -sin(spin), cos(spin)) * position.xy;
     vec3 local = vec3(leaf * (1. + .35 * press), position.z * (1. - .8 * press)) * size * grow;
-    // Sprigs lean with the cushion they grow on.
     local.xy += slope * position.z * size * .34 * grow;
 
     float z = ground * stand + local.z;
@@ -180,7 +170,6 @@ const SPRIG_VERTEX = /* glsl */ `
       1. - 2. * (z * .84 + (p.y + local.y) * .55 + 90.) / (uSize.y + 320.), 1.);
     if (grow < .03) gl_Position = vec4(2., 2., 2., 1.);
 
-    // Light: the cushion's form first, then which way each leaf faces.
     vec3 n = normalize(vec3(slope * .95, 1.));
     vec3 sun = normalize(vec3(-.58, -.62, .62));
     float form = clamp(dot(n, sun), 0., 1.);
@@ -200,14 +189,13 @@ const SPRIG_VERTEX = /* glsl */ `
   }
 `;
 
-const SPRIG_FRAGMENT = /* glsl */ `
+const SPRIG_FRAGMENT = `
   precision highp float;
   varying vec3 vColor;
   void main() { gl_FragColor = vec4(vColor, 1.); }
 `;
 
-// Spore stalks. They stand on the moss and go down with it when it is pressed.
-const STALK_VERTEX = /* glsl */ `
+const STALK_VERTEX = `
   ${LAY}
   attribute vec3 position;
   attribute vec4 root;
@@ -247,7 +235,7 @@ const STALK_VERTEX = /* glsl */ `
 
 const zeros = (n: number) => new Array<number>(n).fill(0);
 
-/** `values` of each item in one flat array, padded to the shader's `size`. ogl takes only plain arrays. */
+/** Pads to the shader's array size. ogl takes only plain arrays, not typed ones. */
 function pack<T>(items: readonly T[], size: number, each: number, values: (item: T) => number[]) {
   const out = zeros(size * each);
   items.slice(0, size).forEach((item, i) => {
@@ -256,7 +244,6 @@ function pack<T>(items: readonly T[], size: number, each: number, values: (item:
   return out;
 }
 
-/** The part of a box on the canvas, in whole tiles so that a small move needs no new moss. */
 function plotAround([x, y, w, h]: Box, width: number, height: number): Box {
   const TILE = 160;
   const spill = 60;
@@ -275,7 +262,6 @@ function plotAround([x, y, w, h]: Box, width: number, height: number): Box {
 const holds = (a: Box, b: Box) =>
   a[0] <= b[0] && a[1] <= b[1] && a[0] + a[2] >= b[0] + b[2] && a[1] + a[3] >= b[1] + b[3];
 
-/** The moss, drawn only when something about it has changed and only while it can be seen. */
 export class MossScene {
   private renderer: Renderer;
   private uniforms: Record<string, { value: unknown }>;
@@ -294,7 +280,7 @@ export class MossScene {
     canvas: HTMLCanvasElement,
     private tier: Exclude<Tier, 'flat'>,
   ) {
-    // The first call for a context decides its attributes; ogl then gets this same one.
+    // The first getContext call on a canvas fixes the attributes, and ogl reuses that context.
     const context = canvas.getContext('webgl2', {
       alpha: false,
       antialias: true,
@@ -350,7 +336,13 @@ export class MossScene {
     });
   }
 
-  resize({ width, height, dpr, cut, rough }: ReturnType<typeof canvasFor>) {
+  resize(groundWidth: number, groundHeight: number) {
+    const { width, height, dpr, cut, rough } = canvasFor(
+      groundWidth,
+      groundHeight,
+      window.devicePixelRatio,
+      this.tier,
+    );
     this.renderer.dpr = dpr;
     this.renderer.setSize(width, height);
     this.size = [width, height];
@@ -361,7 +353,6 @@ export class MossScene {
     this.queue();
   }
 
-  /** Make sure there is moss to show wherever `lay` wants some. Grown moss is kept. */
   plant({ plants }: Lay) {
     const [width, height] = this.size;
     const plots = plants
@@ -424,19 +415,16 @@ export class MossScene {
     this.queue();
   }
 
-  /** 0 bare ground, 1 fully grown. */
   growTo(amount: number) {
     this.uniforms.uGrown.value = amount;
     this.queue();
   }
 
-  /** Press the moss down around a point. */
   touch(x: number, y: number, strength: number) {
     this.uniforms.uTouch.value = [x, y, strength];
     this.queue();
   }
 
-  /** Off screen, changes are kept and drawn once on return. */
   show(seen: boolean) {
     this.seen = seen;
     if (seen && this.stale) this.queue();
