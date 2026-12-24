@@ -8,7 +8,6 @@ import {
   zeroAddress,
 } from 'viem';
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
-import { fetchAaveUserData } from '@/lib/data/aaveSubgraph';
 import type { DefillamaPool } from '@/lib/data/defillama';
 import { fetchTokenPrices } from '@/lib/data/prices';
 import { getPublicClient } from '@/lib/server/rpc';
@@ -20,7 +19,9 @@ import { readAmount, resolveToken } from './stepParams';
 
 const POOL_ABI = parseAbi([
   'function getUserAccountData(address user) view returns (uint256 totalCollateralBase, uint256 totalDebtBase, uint256 availableBorrowsBase, uint256 currentLiquidationThreshold, uint256 ltv, uint256 healthFactor)',
-  'function getReserveData(address asset) view returns (uint256 configuration, uint128 liquidityIndex, uint128 currentLiquidationThreshold, uint128 variableBorrowIndex, uint128 currentLiquidityRate, uint128 currentVariableBorrowRate, uint128 currentStableBorrowRate, uint40 lastUpdateTimestamp, uint16 id, address aTokenAddress, address stableDebtTokenAddress, address variableDebtTokenAddress, address interestRateStrategyAddress)',
+  'struct Reserve { uint256 configuration; uint128 liquidityIndex; uint128 currentLiquidityRate; uint128 variableBorrowIndex; uint128 currentVariableBorrowRate; uint128 currentStableBorrowRate; uint40 lastUpdateTimestamp; uint16 id; address aTokenAddress; address stableDebtTokenAddress; address variableDebtTokenAddress; address interestRateStrategyAddress; uint128 accruedToTreasury; uint128 unbacked; uint128 isolationModeTotalDebt; }',
+  'function getReserveData(address asset) view returns (Reserve)',
+  'function getUserConfiguration(address user) view returns (uint256)',
   'function supply(address asset, uint256 amount, address onBehalfOf, uint16 referralCode)',
   'function withdraw(address asset, uint256 amount, address to) returns (uint256)',
   'function borrow(address asset, uint256 amount, uint256 interestRateMode, uint16 referralCode, address onBehalfOf)',
@@ -152,20 +153,20 @@ const fetchPrices = (ids: string[]) =>
 
 const fractionOfRay = (rate: bigint) => Number(rate) / 1e27;
 
+/** `null` when the market does not list the asset. */
 async function readReserve(client: PublicClient, pool: Hex, asset: string) {
-  const data = await client.readContract({
+  const reserve = await client.readContract({
     address: pool,
     abi: POOL_ABI,
     functionName: 'getReserveData',
     args: [asset as Hex],
   });
-  return {
-    supplyApy: fractionOfRay(data[4]),
-    borrowApy: fractionOfRay(data[5]),
-    aToken: data[9],
-    variableDebtToken: data[11],
-  };
+  return reserve.aTokenAddress === zeroAddress ? null : reserve;
 }
+
+/** Aave keeps two bits per reserve: the lower says it is borrowed, the upper that it is collateral. */
+const isCollateral = (userConfiguration: bigint, reserveId: number) =>
+  ((userConfiguration >> BigInt(2 * reserveId + 1)) & 1n) === 1n;
 
 const readBalance = (client: PublicClient, token: Hex, owner: string) =>
   client.readContract({
@@ -200,71 +201,27 @@ function toPosition(
   };
 }
 
-/** The subgraph also says which reserves the user has as collateral, but its rates lag. */
-async function fetchFromSubgraph(
+async function readPositions(
   client: PublicClient,
   pool: Hex,
   address: string,
   chain: ChainId,
 ): Promise<RawPosition[]> {
-  const user = (await fetchAaveUserData(address, chain))?.user;
-  if (!user) return [];
-
-  const healthFactor = Number(user.healthFactor) / 1e18;
-  const tokens = tokensOn(chain);
-  const prices = await fetchPrices(tokens.map(priceId));
-  const positions: RawPosition[] = [];
-
-  for (const held of user.userReserves) {
-    const asset = held.reserve.underlyingAsset.toLowerCase();
-    const token = tokens.find((t) => t.addresses[chain]?.toLowerCase() === asset);
-    if (!token) continue;
-
-    const { supplyApy, borrowApy, aToken, variableDebtToken } = await readReserve(
-      client,
-      pool,
-      asset,
-    ).catch((e) => {
-      console.error(`Failed to get Aave rates for ${token.symbol} on ${chain}:`, e);
-      return { supplyApy: null, borrowApy: null, aToken: '', variableDebtToken: '' };
-    });
-    const price = prices[priceId(token)] ?? 0;
-    const supplied = BigInt(held.currentATokenBalance);
-    const owed = BigInt(held.currentVariableDebt);
-
-    if (supplied > 0n) {
-      positions.push(
-        toPosition('supply', token, chain, supplied, price, supplyApy, {
-          aTokenAddress: aToken,
-          healthFactor,
-          isCollateral: held.usageAsCollateralEnabledOnUser,
-        }),
-      );
-    }
-    if (owed > 0n) {
-      positions.push(
-        toPosition('borrow', token, chain, owed, price, borrowApy, {
-          variableDebtTokenAddress: variableDebtToken,
-          healthFactor,
-        }),
-      );
-    }
-  }
-  return positions;
-}
-
-async function fetchFromChain(
-  client: PublicClient,
-  pool: Hex,
-  address: string,
-  chain: ChainId,
-): Promise<RawPosition[]> {
-  const [collateral, debt, , , , healthFactorWad] = await client.readContract({
-    address: pool,
-    abi: POOL_ABI,
-    functionName: 'getUserAccountData',
-    args: [address as Hex],
-  });
+  const user = address as Hex;
+  const [[collateral, debt, , , , healthFactorWad], userConfiguration] = await Promise.all([
+    client.readContract({
+      address: pool,
+      abi: POOL_ABI,
+      functionName: 'getUserAccountData',
+      args: [user],
+    }),
+    client.readContract({
+      address: pool,
+      abi: POOL_ABI,
+      functionName: 'getUserConfiguration',
+      args: [user],
+    }),
+  ]);
   if (collateral === 0n && debt === 0n) return [];
 
   const healthFactor = Number(healthFactorWad) / 1e18;
@@ -276,22 +233,28 @@ async function fetchFromChain(
       const positions: RawPosition[] = [];
       try {
         const reserve = await readReserve(client, pool, token.addresses[chain]!);
+        if (!reserve) return [];
+        const { aTokenAddress, variableDebtTokenAddress } = reserve;
         const price = prices[priceId(token)] ?? 0;
-
-        const supplied = await readBalance(client, reserve.aToken, address);
+        const [supplied, owed] = await Promise.all([
+          readBalance(client, aTokenAddress, address),
+          readBalance(client, variableDebtTokenAddress, address),
+        ]);
         if (supplied > 0n) {
+          const supplyApy = fractionOfRay(reserve.currentLiquidityRate);
           positions.push(
-            toPosition('supply', token, chain, supplied, price, reserve.supplyApy, {
-              aTokenAddress: reserve.aToken,
+            toPosition('supply', token, chain, supplied, price, supplyApy, {
+              aTokenAddress,
               healthFactor,
+              isCollateral: isCollateral(userConfiguration, reserve.id),
             }),
           );
         }
-        const owed = await readBalance(client, reserve.variableDebtToken, address);
         if (owed > 0n) {
+          const borrowApy = fractionOfRay(reserve.currentVariableBorrowRate);
           positions.push(
-            toPosition('borrow', token, chain, owed, price, reserve.borrowApy, {
-              variableDebtTokenAddress: reserve.variableDebtToken,
+            toPosition('borrow', token, chain, owed, price, borrowApy, {
+              variableDebtTokenAddress,
               healthFactor,
             }),
           );
@@ -309,12 +272,8 @@ async function fetchPositions(address: string, chain: ChainId): Promise<RawPosit
   const market = MARKETS[chain];
   if (!market) return [];
 
-  const client = getPublicClient(chain);
   try {
-    const positions = await fetchFromSubgraph(client, market.pool, address, chain);
-    return positions.length > 0
-      ? positions
-      : await fetchFromChain(client, market.pool, address, chain);
+    return await readPositions(getPublicClient(chain), market.pool, address, chain);
   } catch (e) {
     console.error('Error fetching Aave positions:', e);
     return [];
@@ -412,9 +371,10 @@ async function readHeldATokens(
   const held = await Promise.all(
     tokensOn(chain).map(async (token) => {
       try {
-        const { aToken } = await readReserve(client, pool, token.addresses[chain]!);
-        if (!aToken || aToken === zeroAddress) return [];
-        return (await readBalance(client, aToken, address)) > 0n ? [aToken] : [];
+        const reserve = await readReserve(client, pool, token.addresses[chain]!);
+        if (!reserve) return [];
+        const { aTokenAddress } = reserve;
+        return (await readBalance(client, aTokenAddress, address)) > 0n ? [aTokenAddress] : [];
       } catch {
         return [];
       }

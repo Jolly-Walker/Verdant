@@ -1,7 +1,7 @@
 import 'server-only';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { PROTOCOL_REGISTRY } from '@/lib/plugins/protocols';
+import { REWARD_SOURCES } from '@/lib/plugins/rewards';
 import { parseQuery } from '@/lib/validation/http';
 import { chainSchema, evmAddressSchema } from '@/lib/validation/primitives';
 import type { ChainId, Reward } from '@/types/shared';
@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
 
   const rewardPromises: Promise<AggregatedReward[]>[] = [];
 
-  for (const [pluginId, plugin] of Object.entries(PROTOCOL_REGISTRY)) {
+  for (const [pluginId, plugin] of Object.entries(REWARD_SOURCES)) {
     if (!plugin.rewards) continue;
 
     const chains = plugin.supportedChains.filter((c) =>

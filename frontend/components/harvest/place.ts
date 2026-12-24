@@ -10,5 +10,6 @@ export function isChainId(chain: string): chain is ChainId {
 /** "Euler on Base". */
 export function place(protocol: string, chain: string): string {
   const on = isChainId(chain) ? CHAIN_DISPLAY_MAP[chain].displayName : chain;
-  return `${getProtocolDisplayName(protocol)} on ${on}`;
+  const payer = protocol === 'merkl' ? 'Merkl' : getProtocolDisplayName(protocol);
+  return `${payer} on ${on}`;
 }

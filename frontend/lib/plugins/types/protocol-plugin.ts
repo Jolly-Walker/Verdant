@@ -31,10 +31,14 @@ export interface DepositTarget {
   vaultAddress?: string;
 }
 
-export interface ProtocolPlugin {
+export interface RewardSource {
+  supportedChains: ChainId[];
+  rewards?: RewardFetcher;
+}
+
+export interface ProtocolPlugin extends RewardSource {
   id: ProtocolId;
   displayName: string;
-  supportedChains: ChainId[];
   /** Its project in DefiLlama's feed. Left out when each vault is looked up by its own pool. */
   defillamaSlug?: string;
   /**
@@ -46,5 +50,4 @@ export interface ProtocolPlugin {
   builder: TxBuilder;
   /** Why live mode cannot use it yet, from `PROTOCOL_DISPLAY_MAP`. */
   unavailableReason?: string;
-  rewards?: RewardFetcher;
 }
