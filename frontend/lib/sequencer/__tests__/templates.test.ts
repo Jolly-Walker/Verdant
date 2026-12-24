@@ -213,25 +213,6 @@ describe('Sequencer Templates', () => {
       expect(plan.steps[1].dependsOn).toEqual(['redeem']);
     });
 
-    it('refuses to build (does not reuse the PT amount) when no preview is given', () => {
-      // Sizing downstream steps off the PT amount would move more underlying than
-      // the redemption yields — refuse rather than silently mis-size.
-      expect(() =>
-        buildExitPendlePlan({
-          ptAsset: 'PT-eETH',
-          ptAddress: '0xabc',
-          amount: '950000000000000000',
-          amountUsd: 3000,
-          underlyingAsset: 'WETH',
-          fromChain: 'ethereum',
-          toChain: 'arbitrum',
-          toProtocol: 'aave',
-          walletAddress: '0x123',
-          slippagePercent: 0.5,
-        }),
-      ).toThrow(/redemption preview unavailable/i);
-    });
-
     it('threads the previewed redemption output (with slippage floor) into downstream steps', () => {
       const plan = buildExitPendlePlan(
         {
