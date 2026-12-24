@@ -209,8 +209,8 @@ export interface ProtocolPlugin {
   supportedChains: ChainId[]
   /** Position types this protocol supports */
   supportedPositionTypes: PositionType[]
-  /** Defillama slug for APY lookups */
-  defillamaSlug: string
+  /** Defillama slug for APY lookups. Left out when each vault has its own pool */
+  defillamaSlug?: string
   /** Pool/vault addresses per chain */
   addresses: Partial<Record<ChainId, ProtocolAddresses>>
   fetcher: PositionFetcher
@@ -468,6 +468,7 @@ is a stretch goal. Stake and farm are future.
 | Morpho | Ethereum, Arbitrum, Base | supply | `@morpho-org/morpho-ts`, subgraph | Add Base |
 | Pendle | Ethereum, Arbitrum | pendle-pt, pendle-yt | Pendle Hosted SDK (`api-v2.pendle.finance`) | Unchanged |
 | Euler | Ethereum | supply, borrow | Euler EVK SDK, official ABIs | Withheld in live mode until its vaults can be verified |
+| Checked vaults | Ethereum, Base | supply | One connector for standard ERC-4626 vaults, official ABI | Fluid, Spark and Yearn USDC. See 6.4 |
 
 ### 6.2 Borrow Position Requirements (new in v3)
 
@@ -492,6 +493,26 @@ minimum number of repay/withdraw cycles to fully exit. The sequencer:
 3. Emits a `SequencePlan` listing each step: `[repay USDC, withdraw ETH, repay USDC, ...]`
 4. User reviews the plan
 5. Each step is simulated and signed individually
+
+### 6.4 Checked Vaults
+
+Verdant can deposit into a third-party ERC-4626 vault only if it is on the fixed list in
+`constants/vaults.ts`. A person checks a vault's address, token and history before adding it. A listed
+vault is offered only while all of these hold (`lib/server/vaultChecks.ts`):
+
+- its `asset()` is the token Verdant expects
+- a simulated deposit of $10K succeeds, which covers deposit caps and pauses
+- a simulated withdrawal by a large existing holder pays out in full. A call that succeeds but sends
+  nothing, as with a queue, does not count
+- it holds at least $5M and has a full year of history
+- its deposits have not fallen by more than 25% in 30 days
+- its share value has not fallen between any two of the past year's 30-day samples
+
+A check that cannot run counts as failed. The checks run again when a deposit is simulated, before it
+is signed. They never hold up a withdrawal.
+
+Vaults are listed by name after the lending markets, never ranked or recommended. Each shows how its
+share value (30 days) and deposits (90 days) moved, beside its rate.
 
 ---
 
@@ -1131,6 +1152,7 @@ Defillama pool APY lookup via the protocol/chain registries. Unchanged.
 **`GET /api/destinations?token={token}&chain={chain}`**
 
 Candidate deposit destinations (protocol/chain/APY) for the sequence builder. Both params optional.
+Vaults that fail their checks (6.4) are left out.
 CDN-cached (5 min, stale-while-revalidate 15 min).
 
 ### 15.2 Bridge Routes
@@ -1709,7 +1731,8 @@ templates. Replace existing execute flow with sequencer.
 
 The following are explicitly out of scope for this phase:
 
-- Vault smart contracts, LP deposit infrastructure, or ERC-4626 vaults
+- Vault smart contracts of Verdant's own, or LP deposit infrastructure
+- Deposits into ERC-4626 vaults that are not on the checked list (6.4)
 - Autonomous rebalancing without user confirmation
 - Social features or copy trading
 - Token launch or governance
