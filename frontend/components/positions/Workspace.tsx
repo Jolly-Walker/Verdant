@@ -43,7 +43,7 @@ interface WorkspaceProps {
   positions: Position[];
   totals: PortfolioTotals;
   isRefreshing: boolean;
-  /** Set when the last load failed. Whatever was loaded before it is still shown. */
+  /** Set when the last load failed, or missed a venue. Whatever did load is still shown. */
   error: string | null;
   onRefresh: () => void;
   onOpenBuilder: (positionId?: string) => void;
