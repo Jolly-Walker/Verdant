@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback } from 'react';
 import { useDemoAutoCompoundSettings } from '@/hooks/useDemoHarvest';
+import { useFetchedList } from '@/hooks/useFetchedList';
 import type { AutoCompoundSetting } from '@/lib/data/autoCompoundSettings';
 import { isDemoMode } from '@/lib/demo/wallet';
 
@@ -9,37 +10,24 @@ export interface UseAutoCompoundSettingsReturn {
   settings: AutoCompoundSetting[];
   isLoading: boolean;
   error: string | null;
-  /** Rejects when the change was not saved, so the caller can revert its switch. */
+  /** Rejects when the change was not saved. */
   setEnabled: (setting: AutoCompoundSetting, enabled: boolean) => Promise<void>;
 }
 
-export const useAutoCompoundSettings: (
-  address: string | undefined,
-) => UseAutoCompoundSettingsReturn = isDemoMode()
-  ? useDemoAutoCompoundSettings
-  : useRealAutoCompoundSettings;
+export const useAutoCompoundSettings: (address: string) => UseAutoCompoundSettingsReturn =
+  isDemoMode() ? useDemoAutoCompoundSettings : useRealAutoCompoundSettings;
 
-function useRealAutoCompoundSettings(address: string | undefined): UseAutoCompoundSettingsReturn {
-  const [settings, setSettings] = useState<AutoCompoundSetting[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!address) return;
-    setIsLoading(true);
-    setError(null);
-    fetch(`/api/harvest/settings?address=${address}`)
-      .then((r) => {
-        if (!r.ok) throw new Error(`Harvest settings API error: ${r.status}`);
-        return r.json();
-      })
-      .then((d) => setSettings(d.settings ?? []))
-      .catch((err) => {
-        console.error(err);
-        setError('Could not load auto-compound settings. Please try again.');
-      })
-      .finally(() => setIsLoading(false));
-  }, [address]);
+function useRealAutoCompoundSettings(address: string): UseAutoCompoundSettingsReturn {
+  const {
+    items: settings,
+    setItems: setSettings,
+    isLoading,
+    error,
+  } = useFetchedList<AutoCompoundSetting>({
+    url: `/api/harvest/settings?address=${address}`,
+    field: 'settings',
+    failureMessage: 'Could not load auto-compound settings. Please try again.',
+  });
 
   const setEnabled = useCallback(
     async (setting: AutoCompoundSetting, enabled: boolean) => {
@@ -56,7 +44,7 @@ function useRealAutoCompoundSettings(address: string | undefined): UseAutoCompou
         ),
       );
     },
-    [address],
+    [address, setSettings],
   );
 
   return { settings, isLoading, error, setEnabled };

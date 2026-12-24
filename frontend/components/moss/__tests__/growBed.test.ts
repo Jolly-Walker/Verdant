@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Box } from '../geometry';
-import { type Bed, growBed } from '../growBed';
+import { type Bed, growBed, sprigMesh } from '../growBed';
 
 const PLOT: Box = [0, 700, 600, 200];
 const roots = (bed: Bed) =>
@@ -34,4 +34,15 @@ describe('growBed', () => {
     expect(growBed([]).count).toBe(0);
     expect(growBed([PLOT], 11).count).toBeLessThan(growBed([PLOT]).count / 2 + 50);
   });
+});
+
+it('gives a sprig many narrow leaflets, so that it does not read as one broad leaf', () => {
+  const { position, along } = sprigMesh();
+  const tips = [...along.keys()].filter((i) => along[i] === 1);
+  expect(tips.length / 2).toBeGreaterThanOrEqual(20);
+  for (let i = 0; i < tips.length; i += 2) {
+    const [a, b] = [tips[i] * 3, tips[i + 1] * 3];
+    const width = Math.hypot(position[a] - position[b], position[a + 1] - position[b + 1]);
+    expect(width).toBeLessThan(0.08);
+  }
 });

@@ -1,50 +1,22 @@
 'use client';
 
-import {
-  createContext,
-  type ReactNode,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_MIN_USD_THRESHOLD } from '@/constants/settings';
 import { useDemoPositions } from '@/hooks/useDemoPositions';
+import { PositionsContext, type PositionsState } from '@/hooks/usePositions';
 import { useWallet } from '@/hooks/useWallet';
 import { isDemoMode } from '@/lib/demo/wallet';
-import { computePortfolioTotals, type PortfolioTotals } from '@/lib/utils/portfolio';
+import { computePortfolioTotals } from '@/lib/utils/portfolio';
 import type { Position } from '@/types/position';
 
-/** The value shared by `PositionsProvider` and returned by `usePositions()`. */
-export interface PositionsState {
-  positions: Position[];
-  isLoading: boolean;
-  error: string | null;
-  refetch: () => void;
-  totals: PortfolioTotals;
-}
-
-const PositionsContext = createContext<PositionsState | null>(null);
-
-/**
- * Reads the shared positions state; `null` when no `PositionsProvider` is
- * mounted above the caller (`usePositions()` treats that as a wiring bug).
- */
-export function usePositionsContext(): PositionsState | null {
-  return useContext(PositionsContext);
+interface PositionsResponse {
+  positions: Position[] | null;
+  unread?: string[];
 }
 
 const NONE: Position[] = [];
 
-/**
- * The `/api/positions` fetch itself. Exactly one instance should exist per
- * tree — `PositionsProvider` owns it. `/api/positions` is rate-limited to
- * 60 req/min (SPECS §19), so an un-deduped fetch-per-consumer self-inflicts
- * a 429 on dashboards with many positions.
- */
-function usePositionsFetch(): PositionsState {
+function useRealPositions(): PositionsState {
   const { evmAddress, solanaAddress, isConnected, isMounted } = useWallet();
   const owner =
     isMounted && isConnected && (evmAddress || solanaAddress)
@@ -59,9 +31,9 @@ function usePositionsFetch(): PositionsState {
 
   const latestRequest = useRef(0);
 
-  // One wallet's positions are never shown, or acted on, as another's.
-  const positions = loaded.owner === owner ? loaded.positions : NONE;
-  const isLoading = isFetching || (owner !== null && loaded.owner !== owner && error === null);
+  const isLoadedForOwner = loaded.owner === owner;
+  const positions = isLoadedForOwner ? loaded.positions : NONE;
+  const isLoading = isFetching || (!isLoadedForOwner && owner !== null && error === null);
 
   const fetchData = useCallback(async () => {
     latestRequest.current += 1;
@@ -82,17 +54,12 @@ function usePositionsFetch(): PositionsState {
 
       const res = await fetch(url.toString());
       if (!res.ok) throw new Error(`API error: ${res.status}`);
-      const data = await res.json();
+      const { positions: held, unread = [] }: PositionsResponse = await res.json();
       if (request !== latestRequest.current) return;
-      const allPositions = (data.positions || []) as Position[];
-
-      // Filter out small balances based on threshold
-      // This is currently hardcoded to a default constant but will eventually be a user setting
-      const filteredPositions = allPositions.filter(
-        (p) => p.amountUsd >= DEFAULT_MIN_USD_THRESHOLD,
-      );
-      setLoaded({ owner, positions: filteredPositions });
-      const unread: string[] = data.unread ?? [];
+      setLoaded({
+        owner,
+        positions: (held ?? []).filter((p) => p.amountUsd >= DEFAULT_MIN_USD_THRESHOLD),
+      });
       if (unread.length > 0) {
         setError(
           `Verdant could not read ${new Intl.ListFormat('en').format(unread)}. Anything you hold there is missing here.`,
@@ -102,7 +69,6 @@ function usePositionsFetch(): PositionsState {
       if (request !== latestRequest.current) return;
       setError('Could not load positions. Using cached data.');
       console.error(err);
-      // Keep previous positions as stale data
     } finally {
       if (request === latestRequest.current) setIsFetching(false);
     }
@@ -124,14 +90,10 @@ function usePositionsFetch(): PositionsState {
   );
 }
 
-function RealPositionsProvider({ children }: { children: ReactNode }) {
-  const value = usePositionsFetch();
-  return <PositionsContext.Provider value={value}>{children}</PositionsContext.Provider>;
-}
+const usePositionsSource = isDemoMode() ? useDemoPositions : useRealPositions;
 
-function DemoPositionsProvider({ children }: { children: ReactNode }) {
-  const value = useDemoPositions();
-  return <PositionsContext.Provider value={value}>{children}</PositionsContext.Provider>;
+export function PositionsProvider({ children }: { children: ReactNode }) {
+  return (
+    <PositionsContext.Provider value={usePositionsSource()}>{children}</PositionsContext.Provider>
+  );
 }
-
-export const PositionsProvider = isDemoMode() ? DemoPositionsProvider : RealPositionsProvider;

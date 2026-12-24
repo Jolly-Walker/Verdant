@@ -9,7 +9,6 @@ import { formatToken } from '@/lib/utils/formatting';
 import type { ChainId } from '@/types/shared';
 import { place } from './place';
 
-/** Everything one transaction claims: all that a protocol owes on a chain. */
 interface Claim {
   protocol: string;
   chain: ChainId;
@@ -53,7 +52,6 @@ export function Claims({ rewards, onClaimed }: ClaimsProps) {
 
 interface ClaimItemProps {
   claim: Claim;
-  /** The one claim there is gets the filled button, and the page's figure is already its value. */
   only: boolean;
   onClaimed: () => void;
 }
@@ -64,12 +62,8 @@ function ClaimItem({ claim: { protocol, chain, usd, rewards }, only, onClaimed }
   const from = place(protocol, chain);
 
   const handleClick = async () => {
-    try {
-      await harvest(protocol, chain);
-      onClaimed();
-    } catch {
-      // useHarvest keeps the message; it renders under the button.
-    }
+    const isClaimed = await harvest(protocol, chain);
+    if (isClaimed) onClaimed();
   };
 
   return (

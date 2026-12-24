@@ -5,21 +5,16 @@ import type { CostPreviewResult, StepCost } from '@/types/quote';
 import { MoveOutlook } from './MoveOutlook';
 
 interface CostPreviewProps {
-  /** `null` until the first estimate arrives. */
   result: CostPreviewResult | null;
   /** What the plan was estimated to cost when it was made. 0 if that is not known. */
   plannedTotalUsd: number;
   isLoading: boolean;
-  /** Why the current costs did not load, or could not be refreshed. */
   error: string | null;
-  /** Steps whose bridge quote is over 30 seconds old. Includes the expired ones. */
   staleStepIds: Set<string>;
-  /** Steps whose bridge quote can no longer be signed. */
   expiredStepIds: Set<string>;
   onRefetch: () => void;
 }
 
-/** What the whole plan costs: one line, with a receipt folded under it. */
 export function CostPreview({
   result,
   plannedTotalUsd,
@@ -82,7 +77,6 @@ export function CostPreview({
   );
 }
 
-/** The stored total is only an estimate, and an old one, so it never stands alone. */
 function CostNotLoaded({
   plannedTotalUsd,
   onRetry,
@@ -163,7 +157,6 @@ const stepTotal = (s: StepCost) =>
 
 function partsOf(step: StepCost): string {
   const parts: string[] = [];
-  // A bridge fee can cover the gas as well.
   if (step.gasCostUsd > 0 || !step.bridgeFeeUsd) parts.push(`${formatUsd(step.gasCostUsd)} gas`);
   if (step.bridgeFeeUsd) parts.push(`${formatUsd(step.bridgeFeeUsd)} bridge fee`);
   if (step.swapFeeUsd) parts.push(`${formatUsd(step.swapFeeUsd)} swap fee`);
@@ -174,7 +167,6 @@ function partsOf(step: StepCost): string {
 const listOf = (parts: string[]) =>
   parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
 
-/** The rates or interest behind the break-even time. */
 function YieldChange({ result }: { result: CostPreviewResult }) {
   const { deleverageBreakEven: saved, currentApyDecimal, targetApyDecimal } = result;
   if (saved) {
@@ -214,7 +206,6 @@ const Sum = ({ children }: { children: string }) => (
   <span className="font-semibold text-lichen">{children}</span>
 );
 
-/** Stays out of the receipt: it is what the cost is weighed against. */
 function Outlook({ result }: { result: CostPreviewResult }) {
   const saved = result.deleverageBreakEven;
   const daily = saved ? saved.netAnnualUpliftUsd / 365 : result.dailyYieldGainUsd;

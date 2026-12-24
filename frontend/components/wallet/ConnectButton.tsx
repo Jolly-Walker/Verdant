@@ -4,7 +4,6 @@ import { ConnectButton as RainbowConnectButton } from '@rainbow-me/rainbowkit';
 import { isDemoMode } from '@/lib/demo/wallet';
 import { SolanaConnectButton } from './SolanaConnectButton';
 
-/** The demo has one fixed wallet, so it gets a label and nothing that opens a real one. */
 export function ConnectButton() {
   if (isDemoMode()) {
     return (

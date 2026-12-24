@@ -3,6 +3,7 @@
  */
 
 import { renderHook } from '@testing-library/react';
+import { decodeAbiParameters, parseAbiParameters } from 'viem';
 import { expect, it, vi } from 'vitest';
 import { PROTOCOL_REGISTRY } from '@/lib/plugins/protocols';
 import { buildBridgeAndDepositPlan } from '@/lib/sequencer/templates/bridgeAndDeposit';
@@ -33,6 +34,9 @@ it('carries the 100 USDC of the form to a deposit of 100 USDC', async () => {
   const [, supply] = await PROTOCOL_REGISTRY.aave.builder.buildTx(
     plan.steps[1].buildParams as TxBuildParams,
   );
-  // supply(asset, amount, ...): the amount is the second word.
-  expect(BigInt(`0x${supply.data.slice(74, 138)}`)).toBe(100_000_000n);
+  const [, amount] = decodeAbiParameters(
+    parseAbiParameters('address asset, uint256 amount'),
+    `0x${supply.data.slice(10)}`,
+  );
+  expect(amount).toBe(100_000_000n);
 });

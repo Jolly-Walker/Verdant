@@ -6,47 +6,34 @@ import { isDemoMode } from '@/lib/demo/wallet';
 import type { CostPreviewResult, StepCost } from '@/types/quote';
 import type { SequencePlan } from '@/types/sequencer';
 
-export const STALE_WARN_MS = 30_000; // 30s → orange warning
-export const STALE_EXPIRE_MS = 60_000; // 60s → disable execution
+export const STALE_WARN_MS = 30_000;
+export const STALE_EXPIRE_MS = 60_000;
+const STALENESS_CHECK_MS = 5_000;
 
-/**
- * Pure staleness computation, extracted for testability. Pairs each plan step to
- * its cost entry BY ID (never array index — the cost API may reorder or return
- * fewer steps), and treats an unverifiable quote age (NaN) as expired so a
- * malformed timestamp can never present a stale quote as executable.
- */
+export interface QuoteStaleness {
+  stale: Set<string>;
+  expired: Set<string>;
+}
+
+const ALL_FRESH: QuoteStaleness = { stale: new Set(), expired: new Set() };
+
+/** Step ids by quote age. Every expired step is in `stale` too. */
 export function computeQuoteStaleness(
-  steps: ReadonlyArray<{ id: string }>,
   costSteps: ReadonlyArray<StepCost>,
   quoteFetchedAtMs: number,
   nowMs: number,
-): { stale: Set<string>; expired: Set<string> } {
+): QuoteStaleness {
   const stale = new Set<string>();
   const expired = new Set<string>();
-  // NaN age (malformed fetch timestamp) → treat as expired so a quote whose
-  // freshness we can't verify is never executable. The fetch-time guard in
-  // useRealSequenceCost already rejects a NaN timestamp before we get here; this
-  // keeps the pure function correct in isolation (and under test).
-  const age = Number.isNaN(quoteFetchedAtMs) ? Infinity : nowMs - quoteFetchedAtMs;
+  const age = nowMs - quoteFetchedAtMs;
+  const isAgeUnknown = Number.isNaN(age);
 
-  for (const step of steps) {
-    const stepCost = costSteps.find((sc) => sc.stepId === step.id);
-    if (!stepCost?.quoteExpiresAt) continue;
-
-    // Respect the bridge's own expiresAt too (skip if malformed → NaN).
-    const ownExpiresAt = new Date(stepCost.quoteExpiresAt).getTime();
-    const ownExpired = !Number.isNaN(ownExpiresAt) && nowMs >= ownExpiresAt;
-
-    if (age > STALE_EXPIRE_MS || ownExpired) {
-      expired.add(step.id);
-    } else if (age > STALE_WARN_MS) {
-      stale.add(step.id);
-    }
+  for (const { stepId, quoteExpiresAt } of costSteps) {
+    if (!stepId || !quoteExpiresAt) continue;
+    const isExpired = isAgeUnknown || age > STALE_EXPIRE_MS || nowMs >= Date.parse(quoteExpiresAt);
+    if (isExpired) expired.add(stepId);
+    if (isExpired || age > STALE_WARN_MS) stale.add(stepId);
   }
-
-  // Expired always implies stale; derive the superset once rather than
-  // double-adding to both sets in every branch above.
-  for (const id of expired) stale.add(id);
 
   return { stale, expired };
 }
@@ -54,22 +41,14 @@ export function computeQuoteStaleness(
 interface UseSequenceCostOptions {
   plan: SequencePlan | null;
   walletAddress?: string;
-  currentApy?: number;
-  targetApy?: number;
-  borrowApy?: number;
-  supplyApy?: number;
 }
 
 interface UseSequenceCostReturn {
   result: CostPreviewResult | null;
   isLoading: boolean;
   error: string | null;
-  /** Step IDs whose bridge quotes are stale (>30s old) */
   staleStepIds: Set<string>;
-  /** Step IDs whose bridge quotes are expired (>60s old) — blocks execution */
   expiredStepIds: Set<string>;
-  /** Any bridge quote is expired — caller should disable "Begin Sequence" */
-  hasExpiredQuotes: boolean;
   refetch: () => void;
 }
 
@@ -79,33 +58,18 @@ export const useSequenceCost: (options: UseSequenceCostOptions) => UseSequenceCo
 function useRealSequenceCost({
   plan,
   walletAddress,
-  currentApy,
-  targetApy,
-  borrowApy,
-  supplyApy,
 }: UseSequenceCostOptions): UseSequenceCostReturn {
   const [result, setResult] = useState<CostPreviewResult | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [staleStepIds, setStaleStepIds] = useState<Set<string>>(new Set());
-  const [expiredStepIds, setExpiredStepIds] = useState<Set<string>>(new Set());
+  const [staleness, setStaleness] = useState(ALL_FRESH);
+  const latestFetchId = useRef(0);
+  const planId = plan?.id;
 
-  const fetchIdRef = useRef(0);
-  const resultRef = useRef<CostPreviewResult | null>(null);
+  const refetch = useCallback(async () => {
+    if (!planId || !walletAddress) return;
 
-  // useSequencer recreates the plan OBJECT on every status transition while the
-  // plan's identity (id) and step ids are unchanged. Key effects on `planId` and
-  // read the latest plan through a ref so a mid-execution status change does not
-  // refetch and wipe a legitimate expired-quote block.
-  const planRef = useRef(plan);
-  planRef.current = plan;
-  const planId = plan?.id ?? null;
-
-  const fetchCost = useCallback(async () => {
-    const plan = planRef.current;
-    if (!plan || !walletAddress) return;
-
-    const fetchId = ++fetchIdRef.current;
+    const fetchId = ++latestFetchId.current;
     setIsLoading(true);
     setError(null);
 
@@ -113,91 +77,54 @@ function useRealSequenceCost({
       const res = await fetch('/api/sequencer/cost', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          planId: plan.id,
-          walletAddress,
-          currentApy,
-          targetApy,
-          borrowApy,
-          supplyApy,
-        }),
+        body: JSON.stringify({ planId, walletAddress }),
       });
 
-      if (fetchId !== fetchIdRef.current) return;
+      if (fetchId !== latestFetchId.current) return;
 
       if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        setError((errData as { error?: string }).error || `Cost fetch failed: ${res.status}`);
+        const refusal: { error?: string } = await res.json().catch(() => ({}));
+        setError(refusal.error || `Cost fetch failed: ${res.status}`);
         return;
       }
 
       const data = await res.json();
-      const fetchedAt = new Date(data.quoteFetchedAt);
-      if (Number.isNaN(fetchedAt.getTime())) {
-        // A malformed timestamp would make every age comparison NaN (always
-        // false), silently disabling expiry. Refuse it rather than present a
-        // potentially-stale quote as executable.
+      const quoteFetchedAt = new Date(data.quoteFetchedAt);
+      if (Number.isNaN(quoteFetchedAt.getTime())) {
         setError('Cost preview returned an invalid quote timestamp. Please retry.');
         return;
       }
-      const parsed: CostPreviewResult = {
-        ...data,
-        quoteFetchedAt: fetchedAt,
-      };
-      setResult(parsed);
-      resultRef.current = parsed;
-      // Reset staleness on new fetch
-      setStaleStepIds(new Set());
-      setExpiredStepIds(new Set());
+      setResult({ ...data, quoteFetchedAt });
+      setStaleness(ALL_FRESH);
     } catch (err) {
-      if (fetchId !== fetchIdRef.current) return;
+      if (fetchId !== latestFetchId.current) return;
       console.error('useSequenceCost fetch error:', err);
       setError('Could not load cost preview. Please retry.');
     } finally {
-      if (fetchId === fetchIdRef.current) {
-        setIsLoading(false);
-      }
+      if (fetchId === latestFetchId.current) setIsLoading(false);
     }
-    // planId (not the plan object) keeps this stable across status transitions.
-  }, [planId, walletAddress, currentApy, targetApy, borrowApy, supplyApy]);
+  }, [planId, walletAddress]);
 
-  // Fetch on plan change
   useEffect(() => {
-    fetchCost();
-  }, [fetchCost]);
+    refetch();
+  }, [refetch]);
 
-  // Staleness ticker — check every 5 seconds
   useEffect(() => {
-    const interval = setInterval(() => {
-      const current = resultRef.current;
-      const plan = planRef.current;
-      if (!current || !plan) return;
-
-      const { stale, expired } = computeQuoteStaleness(
-        plan.steps,
-        current.steps,
-        current.quoteFetchedAt.getTime(),
-        Date.now(),
+    if (!result) return;
+    const checkStaleness = () =>
+      setStaleness(
+        computeQuoteStaleness(result.steps, result.quoteFetchedAt.getTime(), Date.now()),
       );
-
-      setStaleStepIds(stale);
-      setExpiredStepIds(expired);
-    }, 5000);
-
+    const interval = setInterval(checkStaleness, STALENESS_CHECK_MS);
     return () => clearInterval(interval);
-  }, [planId]);
-
-  const refetch = useCallback(() => {
-    fetchCost();
-  }, [fetchCost]);
+  }, [result]);
 
   return {
     result,
     isLoading,
     error,
-    staleStepIds,
-    expiredStepIds,
-    hasExpiredQuotes: expiredStepIds.size > 0,
+    staleStepIds: staleness.stale,
+    expiredStepIds: staleness.expired,
     refetch,
   };
 }

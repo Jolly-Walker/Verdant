@@ -5,7 +5,8 @@ import { useEffect, useState } from 'react';
 import { useAccount, useDisconnect } from 'wagmi';
 import { DEMO_WALLET_ADDRESS, isDemoMode } from '@/lib/demo/wallet';
 
-const SPOOF_ADDRESS = '0x3a6e410eb151673c3746ef073f1b475d10376e72' as `0x${string}`;
+const DEBUG_KEY = 'verdant_debug';
+const SPOOF_ADDRESS = '0x3a6e410eb151673c3746ef073f1b475d10376e72';
 
 export const useWallet = isDemoMode() ? useDemoWallet : useRealWallet;
 
@@ -38,19 +39,19 @@ function useRealWallet() {
   const [isMounted, setIsMounted] = useState(false);
 
   useEffect(() => {
-    setIsDebug(localStorage.getItem('verdant_debug') === 'true');
+    setIsDebug(localStorage.getItem(DEBUG_KEY) === 'true');
     setIsMounted(true);
   }, []);
 
   const enableDebug = () => {
-    localStorage.setItem('verdant_debug', 'true');
+    localStorage.setItem(DEBUG_KEY, 'true');
     setIsDebug(true);
     window.location.href = '/dashboard';
   };
 
   const disconnect = () => {
     if (isDebug) {
-      localStorage.removeItem('verdant_debug');
+      localStorage.removeItem(DEBUG_KEY);
       setIsDebug(false);
       window.location.href = '/';
     } else {
@@ -60,10 +61,8 @@ function useRealWallet() {
   };
 
   const solanaAddress = publicKey?.toBase58();
-  const isConnected = isMounted && isDebug ? true : isEvmConnected || isSolanaConnected;
-
-  // Primary address is EVM if connected, else Solana
-  const address = isMounted && isDebug ? SPOOF_ADDRESS : evmAddress || solanaAddress;
+  const isConnected = isDebug || isEvmConnected || isSolanaConnected;
+  const address = isDebug ? SPOOF_ADDRESS : evmAddress || solanaAddress;
 
   return {
     address,

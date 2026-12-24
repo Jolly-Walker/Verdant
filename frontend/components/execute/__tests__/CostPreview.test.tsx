@@ -96,6 +96,6 @@ it('says a stored total is an estimate from when the plan was made', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Load costs again' }));
   expect(onRefetch).toHaveBeenCalledTimes(1);
 
-  rerender(notLoaded(0)); // no estimate was stored, so there is no figure to show
+  rerender(notLoaded(0));
   expect(screen.getByRole('status').textContent).not.toContain('$');
 });

@@ -1,6 +1,4 @@
-/* Understory for the Solana wallet adapter. The package ignores the `className`
-   passed to its button, so it is restyled through a parent class, which also
-   outranks the package stylesheet whatever order the two load in. */
+/* The package ignores a `className` on its button, so a parent class restyles it. */
 
 .button :global(.wallet-adapter-button) {
   height: 40px;

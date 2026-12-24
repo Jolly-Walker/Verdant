@@ -1,4 +1,3 @@
-/** Points at where a row or a link goes. Takes the colour of the text around it. */
 export function Chevron({ back = false, className = '' }: { back?: boolean; className?: string }) {
   return (
     <svg

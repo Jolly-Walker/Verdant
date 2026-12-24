@@ -2,6 +2,7 @@ import { darkTheme, type Theme } from '@rainbow-me/rainbowkit';
 import { palette } from '@/tailwind.config';
 
 const { floor, foxglove, lichen, rowan } = palette;
+const ALPHA_80 = 'cc';
 const base = darkTheme({
   accentColor: foxglove.DEFAULT,
   accentColorForeground: foxglove.ink,
@@ -9,7 +10,6 @@ const base = darkTheme({
   overlayBlur: 'none',
 });
 
-/** RainbowKit in Understory: connecting is the flower, everything around it is floor. */
 export const walletTheme: Theme = {
   ...base,
   colors: {
@@ -29,7 +29,7 @@ export const walletTheme: Theme = {
     generalBorder: floor.step,
     generalBorderDim: floor.step,
     menuItemBackground: floor.step,
-    modalBackdrop: `${floor.bank}cc`, // 80%, like Modal
+    modalBackdrop: `${floor.bank}${ALPHA_80}`,
     modalBackground: floor.wet,
     modalBorder: 'transparent',
     modalText: lichen.DEFAULT,

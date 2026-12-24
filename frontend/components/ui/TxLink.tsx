@@ -10,10 +10,6 @@ interface TxLinkProps {
   className?: string;
 }
 
-/**
- * Block-explorer link for a transaction. Demo hashes exist on no chain, so demo
- * mode renders plain text instead of a link to a missing page.
- */
 export function TxLink({ chain, txHash, children, className }: TxLinkProps) {
   if (isDemoMode()) {
     return <span className="text-sm text-lichen-soft">Simulated tx</span>;

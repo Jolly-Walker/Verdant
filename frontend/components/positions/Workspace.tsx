@@ -11,7 +11,7 @@ import { Clearing } from '@/components/ui/Clearing';
 import { WarningBanner } from '@/components/ui/WarningBanner';
 import { DEFAULT_MIN_USD_THRESHOLD } from '@/constants/settings';
 import { useHarvest } from '@/hooks/useHarvest';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { LG_UP, useMediaQuery } from '@/hooks/useMediaQuery';
 import { CHAIN_DISPLAY_MAP } from '@/lib/plugins/chains/metadata';
 import type { PortfolioTotals } from '@/lib/utils/portfolio';
 import type { Position } from '@/types/position';
@@ -32,10 +32,7 @@ import { Totals } from './Totals';
 
 const DETAIL = 'position-detail';
 const BACK = 'all-positions';
-/** `lg`. From here the list and the chosen position stand side by side. */
-const SIDE_BY_SIDE = '(min-width: 1024px)';
-/** Room for the moss that parts two clearings when they are stacked. */
-const MOSS_ABOVE = 'max-lg:mt-[92px] sm:max-lg:mt-[152px]';
+const ROOM_FOR_MOSS_ABOVE = 'max-lg:mt-[92px] sm:max-lg:mt-[152px]';
 const OPENED = '?view=position';
 const NO_CLAIM = { isSimulating: false, isSigning: false, error: null };
 
@@ -43,17 +40,12 @@ interface WorkspaceProps {
   positions: Position[];
   totals: PortfolioTotals;
   isRefreshing: boolean;
-  /** Set when the last load failed, or missed a venue. Whatever did load is still shown. */
   error: string | null;
   onRefresh: () => void;
   onOpenBuilder: (positionId?: string) => void;
-  onOpenLoop: (position: Position, collateral?: Position) => void;
+  onOpenLoop: (debt: Position, collateral?: Position) => void;
 }
 
-/**
- * The list on open ground, and the chosen position in the clearing its path
- * leads to. Below `lg` they are two views, and choosing a row opens the second.
- */
 export function Workspace({
   positions,
   totals,
@@ -63,25 +55,20 @@ export function Workspace({
   onOpenBuilder,
   onOpenLoop,
 }: WorkspaceProps) {
-  const sideBySide = useMediaQuery(SIDE_BY_SIDE);
+  const sideBySide = useMediaQuery(LG_UP);
   const still = useReducedMotion() ?? false;
   const harvest = useHarvest();
   const [claimedId, setClaimedId] = useState<string | null>(null);
   const [wantedKind, setKind] = useState<Kind | null>(null);
   const [chosenId, setChosenId] = useState<string | null>(null);
 
-  // The first load starts in an effect, so the first render is loading too even
-  // though `isRefreshing` does not say so yet.
-  const [asked, setAsked] = useState(false);
-  useEffect(() => setAsked(true), []);
   const none = positions.length === 0;
-  const isLoading = none && (!asked || isRefreshing);
+  const isLoading = none && isRefreshing;
   const failed = none && !isLoading && error !== null;
 
   const kinds = filterable(positions);
   const kind = wantedKind && kinds.includes(wantedKind) ? wantedKind : null;
   const listed = kind ? positions.filter((p) => kindOf(p) === kind) : positions;
-  // Open on whatever needs watching: the riskiest debt, otherwise the largest holding.
   const chosen =
     listed.find((p) => p.id === chosenId) ??
     riskiestDebt(listed) ??
@@ -100,10 +87,8 @@ export function Workspace({
   const claim = (p: Position) => {
     setClaimedId(p.id);
     choose(p);
-    // useHarvest keeps the message; it renders under the buttons.
-    harvest.harvest(p.protocol, p.chain).catch(() => {});
+    harvest.harvest(p.protocol, p.chain);
   };
-  /** From the totals, whose button goes once the position is shown, so focus moves to its row. */
   const claimFromTotals = (p: Position) => {
     if (kind && kindOf(p) !== kind) setKind(null);
     claim(p);
@@ -155,7 +140,7 @@ export function Workspace({
               bleed={sideBySide ? 'left' : 'left right'}
               bank={sideBySide ? undefined : { top: 110 }}
               flush
-              className={`flex-1 px-2 pb-8 max-lg:pt-9 sm:px-7 lg:pb-10 lg:pr-6 lg:pt-6 min-[1440px]:pr-3.5 ${MOSS_ABOVE}`}
+              className={`flex-1 px-2 pb-8 max-lg:pt-9 sm:px-7 lg:pb-10 lg:pr-6 lg:pt-6 min-[1440px]:pr-3.5 ${ROOM_FOR_MOSS_ABOVE}`}
             >
               {kinds.length > 0 && (
                 <div className="mb-6">
@@ -184,7 +169,6 @@ export function Workspace({
                   }
                 />
               )}
-              {/* After the list, not under its placeholder, or the list would push it down. */}
               {!isLoading && (
                 <div className="max-w-[482px] px-3 pt-6 text-sm">
                   <DemoNotice className="inline" />{' '}
@@ -221,10 +205,9 @@ export function Workspace({
             bank={sideBySide ? { 'bottom right': 230 } : { top: 110, 'bottom right': 210 }}
             flush
             aria-live="polite"
-            className={`relative flex-1 ${MOSS_ABOVE}`}
+            className={`relative flex-1 ${ROOM_FOR_MOSS_ABOVE}`}
           >
-            {/* The key makes a move show up as new content, which is what the moss watches for. */}
-            <div key={drop} aria-hidden="true" style={{ height: drop }} />
+            <div aria-hidden="true" style={{ height: drop }} />
             <div ref={detail}>
               <AnimatePresence mode="popLayout" initial={false}>
                 {chosen && (
@@ -285,10 +268,6 @@ function NothingHere({ failed, children }: { failed: boolean; children: React.Re
   );
 }
 
-/**
- * Below `lg` the chosen position is a view with its own place in the browser's
- * history, so Back leaves it. Focus follows from the row to the view and back.
- */
 function useOpenedView(chosen: Position | undefined, hasChosen: boolean) {
   const inView = useSearchParams().get('view') === 'position';
   const opened = inView && hasChosen && chosen !== undefined;
@@ -296,7 +275,6 @@ function useOpenedView(chosen: Position | undefined, hasChosen: boolean) {
   const was = useRef(opened);
   const row = chosen && rowId(chosen);
 
-  // After a reload nothing is chosen, so the page starts from the list again.
   useEffect(() => {
     if (inView && !hasChosen) window.history.replaceState(null, '', window.location.pathname);
   }, [inView, hasChosen]);
@@ -322,11 +300,6 @@ function useOpenedView(chosen: Position | undefined, hasChosen: boolean) {
   };
 }
 
-/**
- * Beside a list longer than the window, the detail stands where the reader is:
- * placed on choosing, and again once it has been scrolled out of sight. It never
- * moves while it can be seen.
- */
 function useKeepLevel(on: boolean) {
   const detail = useRef<HTMLDivElement>(null);
   const [drop, setDrop] = useState(0);

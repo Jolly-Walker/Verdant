@@ -22,7 +22,6 @@ import { wagmiConfig } from '@/lib/wagmi';
 import styles from './solanaWallet.module.css';
 import { walletTheme } from './walletTheme';
 
-// The demo must never reach a wallet, not even one this browser connected before.
 const RECONNECT = !isDemoMode();
 
 function WalletProviderInner({ children }: { children: React.ReactNode }) {
@@ -50,10 +49,7 @@ function WalletProviderInner({ children }: { children: React.ReactNode }) {
   );
 }
 
-/**
- * Wraps children in wagmi + RainbowKit providers.
- * Only mounts on the client to avoid localStorage SSR errors during Next.js build.
- */
+/** Mounts in the browser only: the wallet libraries read localStorage, which the server lacks. */
 export function WalletProvider({ children }: { children: React.ReactNode }) {
   const [mounted, setMounted] = useState(false);
 
