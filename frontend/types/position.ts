@@ -4,7 +4,6 @@ export type { PositionType };
 
 export interface Position extends RawPosition {
   priceUsd: number;
-  healthFactor?: number;
   liquidationPrice?: number;
   borrowApy?: number;
   maturityDate?: string;

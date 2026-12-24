@@ -3,20 +3,21 @@ import type {
   SequenceStep,
   SerializedSequencePlan,
   SerializedSequenceStep,
+  SerializedUnsignedTx,
   StepTransaction,
 } from '@/types/sequencer';
 import { ALL_CHAINS, type BridgeQuoteParams, type UnsignedTx } from '@/types/shared';
+
+export function serializeUnsignedTx(tx: UnsignedTx): SerializedUnsignedTx {
+  return { ...tx, value: tx.value.toString(), gasLimit: tx.gasLimit?.toString() };
+}
 
 export function serializeSequenceStep(step: SequenceStep): SerializedSequenceStep {
   return {
     ...step,
     transactions: step.transactions?.map((tx) => ({
       ...tx,
-      unsignedTx: {
-        ...tx.unsignedTx,
-        value: tx.unsignedTx.value.toString(),
-        gasLimit: tx.unsignedTx.gasLimit?.toString(),
-      },
+      unsignedTx: serializeUnsignedTx(tx.unsignedTx),
     })),
     simulation: step.simulation
       ? {

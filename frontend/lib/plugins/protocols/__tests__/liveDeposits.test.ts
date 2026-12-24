@@ -91,7 +91,7 @@ describe('Aave rewards', () => {
     const readContract = vi
       .fn()
       .mockImplementation(async ({ functionName }) =>
-        functionName === 'getReserveData' ? Array(13).fill(aToken) : 1n,
+        functionName === 'getReserveData' ? { aTokenAddress: aToken } : 1n,
       );
     vi.mocked(getPublicClient, { partial: true }).mockReturnValue({ readContract });
     const [claim] = await PROTOCOL_REGISTRY.aave.rewards!.buildClaimTx({ address: USER, chain });

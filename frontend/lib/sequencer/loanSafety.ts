@@ -73,9 +73,8 @@ export function readHeldLoan(
 
 const roundDown = (amount: number) => Math.floor(amount * 1e6) / 1e6;
 
-function readHealthFactor(position: Position): number | undefined {
-  const value = position.healthFactor ?? position.metadata?.healthFactor;
-  return typeof value === 'number' && value > 0 ? value : undefined;
+function readHealthFactor({ healthFactor }: Position): number | undefined {
+  return healthFactor && healthFactor > 0 ? healthFactor : undefined;
 }
 
 export function canSplitUnwind(sliceHealthFactor: number, cycles: number): boolean {
