@@ -237,4 +237,17 @@ describe('POST /api/sequencer/plan with a custom plan', () => {
     });
     expect(savedPlan().steps).toEqual(steps);
   });
+
+  it.each([
+    ['no amount', { ...tx, amount: undefined }],
+    ['an action Verdant does not know', { ...tx, action: 'donate' }],
+    ['nothing in it', {}],
+  ])('refuses a step with %s', async (_, buildParams) => {
+    const res = await post('custom', undefined, {
+      description: 'Mine',
+      steps: [step('withdraw', 'aave', buildParams)],
+    });
+    expect(res).toEqual({ status: 400, body: { error: 'Invalid step configuration' } });
+    expect(createSequencePlan).not.toHaveBeenCalled();
+  });
 });

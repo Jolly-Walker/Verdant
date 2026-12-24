@@ -9,40 +9,6 @@ vi.mock('@/lib/data/sequencePlans', () => ({
   createSequencePlan: vi.fn(),
 }));
 
-vi.mock('@/lib/sequencer/engine', () => ({
-  serializeSequencePlan: vi.fn((plan) => ({
-    ...plan,
-    createdAt: plan.createdAt?.toISOString ? plan.createdAt.toISOString() : plan.createdAt,
-  })),
-}));
-
-vi.mock('@/lib/sequencer/templates/bridgeAndDeposit', () => ({
-  buildBridgeAndDepositPlan: vi.fn(),
-}));
-
-vi.mock('@/lib/sequencer/templates/repayAndWithdraw', () => ({
-  buildRepayAndWithdrawPlan: vi.fn(),
-}));
-
-vi.mock('@/lib/sequencer/templates/crossChainRebalance', () => ({
-  buildCrossChainRebalancePlan: vi.fn(),
-}));
-
-vi.mock('@/lib/sequencer/templates/deleverageAave', () => ({
-  buildDeleverageAavePlan: vi.fn(),
-}));
-
-vi.mock('@/lib/sequencer/templates/exitPendle', () => ({
-  buildExitPendlePlan: vi.fn(),
-}));
-
-vi.mock('@/lib/data/prices', () => ({
-  fetchTokenPrices: vi.fn().mockResolvedValue({
-    'coingecko:ethereum': 3000,
-    'coingecko:usd-coin': 1,
-  }),
-}));
-
 describe('Plan API Route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -129,7 +95,15 @@ describe('Plan API Route', () => {
               pluginId,
               dependsOn: [],
               status: 'pending',
-              buildParams: { action: 'supply', chain: 'ethereum', asset, amount: '1', extraParams },
+              buildParams: {
+                action: 'supply',
+                protocol: pluginId,
+                chain: 'ethereum',
+                asset,
+                amount: '1',
+                userAddress: '0x8ab71ad4037a06002fdcfbef051f2fa9799df240',
+                extraParams,
+              },
             },
           ],
         },

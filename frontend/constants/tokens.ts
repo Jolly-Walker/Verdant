@@ -1,6 +1,6 @@
 import type { ChainId } from '@/types/shared';
 
-interface TokenConfig {
+export interface TokenConfig {
   symbol: string;
   name: string;
   decimals: number;
