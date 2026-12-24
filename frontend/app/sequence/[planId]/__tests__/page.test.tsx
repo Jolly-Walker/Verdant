@@ -3,7 +3,9 @@
  */
 
 import { act, cleanup, render } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { SequencePlanView } from '@/components/sequence/SequencePlanView';
 import { useSequencer } from '@/hooks/useSequencer';
 import { getActiveStep } from '@/lib/sequencer/engine';
 import type { SequencePlan, SequenceStep } from '@/types/sequencer';
@@ -17,10 +19,17 @@ vi.mock('@/hooks/useSequenceCost', () => ({
 vi.mock('@/components/layout/Page', () => ({
   Page: ({ children }: { children: React.ReactNode }) => children,
 }));
-vi.mock('@/components/sequence/SequencePlanView', () => ({ SequencePlanView: () => null }));
+vi.mock('@/components/sequence/SequencePlanView', () => ({
+  SequencePlanView: (props: ComponentProps<typeof SequencePlanView>) => {
+    shown = props;
+    return null;
+  },
+}));
 vi.mock('@/lib/utils/fetch', () => ({
   fetchWithTimeout: async () => ({ ok: true, json: async () => ({ plan: {} }) }),
 }));
+
+let shown: ComponentProps<typeof SequencePlanView>;
 
 const hook = {
   isSimulating: false,
@@ -122,4 +131,24 @@ it('leaves the simulation of a bridge step to its route choice', async () => {
     }),
   );
   expect(hook.simulateStep).not.toHaveBeenCalled();
+});
+
+it('keeps the reason a simulation did not run until the next attempt', async () => {
+  hook.simulateStep.mockRejectedValueOnce(new Error('No simulator'));
+  const view = await open(supply({}));
+  await open(supply({ status: 'failed' }), view);
+  expect(shown.problem).toEqual({ stepId: 's', message: 'No simulator' });
+  expect(hook.simulateStep).toHaveBeenCalledTimes(1);
+  await act(async () => shown.onSimulate('s'));
+  expect(hook.simulateStep).toHaveBeenCalledTimes(2);
+  expect(shown.problem).toBeNull();
+});
+
+it('keeps the reason a signature failed while the plan moves on to the next step', async () => {
+  hook.executeStep.mockRejectedValueOnce(new Error('Sent, but not saved'));
+  const view = await open(supply({ status: 'ready' }));
+  await act(async () => shown.onSign('s'));
+  await open(supply({ status: 'confirmed' }), view);
+  await open(supply({ id: 'next' }), view);
+  expect(shown.problem).toEqual({ stepId: 's', message: 'Sent, but not saved' });
 });

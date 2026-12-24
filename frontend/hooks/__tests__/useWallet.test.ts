@@ -102,4 +102,14 @@ describe('useWallet', () => {
     expect(result.current.isEvmConnected).toBe(true);
     expect(result.current.isSolanaConnected).toBe(true);
   });
+
+  it('shows a sample address once debug mode was turned on, and no wallet behind it', () => {
+    localStorage.setItem('verdant_debug', 'true');
+    const { result } = renderHook(() => useWallet());
+
+    expect(result.current.address).toBe('0x3a6e410eb151673c3746ef073f1b475d10376e72');
+    expect(result.current.isConnected).toBe(true);
+    expect(result.current.evmAddress).toBeUndefined();
+    expect(result.current.isEvmConnected).toBe(false);
+  });
 });
