@@ -37,6 +37,7 @@ export function BridgeDelivery({
   // A bridge step takes the id of the route it was signed with.
   const bridgeId = step.pluginId as BridgeId;
   const depositAddress = route?.depositAddress;
+  const orderId = route?.orderId;
 
   // The page re-renders more often than this polls, with new callbacks each time.
   const latest = useRef({ pollStatus, onArrived });
@@ -50,7 +51,7 @@ export function BridgeDelivery({
 
     const check = async () => {
       const status = await latest.current
-        .pollStatus({ txHash, fromChain, bridgeId, depositAddress })
+        .pollStatus({ txHash, fromChain, bridgeId, depositAddress, orderId })
         .catch(() => ({ status: 'pending' as const, trackingUrl: undefined }));
       if (isStopped) return;
       if (status.trackingUrl) setTrackingUrl(status.trackingUrl);
@@ -76,7 +77,7 @@ export function BridgeDelivery({
       isStopped = true;
       clearTimeout(timer);
     };
-  }, [txHash, fromChain, bridgeId, depositAddress, attempt]);
+  }, [txHash, fromChain, bridgeId, depositAddress, orderId, attempt]);
 
   return (
     <div className="mt-6">

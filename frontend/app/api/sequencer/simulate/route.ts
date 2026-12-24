@@ -128,16 +128,16 @@ const notRegistered = (pluginId: string) =>
 
 function toRoute(quote: BridgeQuote): BridgeRoute {
   const raw = quote.rawQuote;
+  const { depositAddress, orderId }: { depositAddress?: unknown; orderId?: unknown } =
+    raw && typeof raw === 'object' ? raw : {};
   return {
     bridgeId: quote.bridgeId,
     feeUsd: quote.feeUsd,
     estimatedTimeSeconds: quote.estimatedTimeSeconds,
     expiresAt: quote.expiresAt.toISOString(),
     outputAmount: quote.minOutputAmount,
-    depositAddress:
-      raw && typeof raw === 'object' && 'depositAddress' in raw
-        ? String(raw.depositAddress)
-        : undefined,
+    depositAddress: typeof depositAddress === 'string' ? depositAddress : undefined,
+    orderId: typeof orderId === 'string' ? orderId : undefined,
   };
 }
 

@@ -1010,7 +1010,7 @@ export interface CostPreviewResult {
 | Protocol APYs | Defillama Yields | `yields.llama.fi/pools` | Free, unlimited | Protocol subgraphs |
 | Token prices | Defillama Coins | `coins.llama.fi/prices/current` | Free, unlimited | CoinGecko free |
 | EVM RPC | Alchemy | Chain-specific URL | 300M CU/month | Public RPC (fallback) |
-| Bridge quotes/status | Across API | `app.across.to/api/suggested-fees`, `/api/deposits/status` | Free | — |
+| Bridge quotes/status | Across API v1 | `api.across.to/v1/quotes`, `/v1/transfers/{orderId}` (Bearer `ACROSS_API_KEY`) | Key on request | Across unavailable if unset |
 | USDC bridge (CCTP) fees/attestation | Circle IRIS | `iris-api.circle.com` | Free | — |
 | Bridge quotes/status | NEAR Intents | Defuse RPC `bridge.chaindefuser.com/rpc` + 1Click `1click.chaindefuser.com` | Free | — |
 | EVM↔EVM bridge fee | Chainlink CCIP | Router `getFee` (on-chain) | Free | — |
@@ -1424,7 +1424,7 @@ NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=
 
 # Bridge providers
 NEAR_INTENTS_API_KEY=
-# Across: no API key needed — public endpoint
+ACROSS_API_KEY=                 # Across API v1 (server-side Bearer). Across is not offered if unset.
 # Circle CCTP (the `layerzero` plugin): no API key — public IRIS endpoint + contracts
 # Chainlink CCIP: no API key — fees quoted on-chain
 

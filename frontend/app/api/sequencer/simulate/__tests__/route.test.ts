@@ -59,7 +59,7 @@ const QUOTE: BridgeQuote = {
   minOutputAmount: '98',
   slippagePercent: 0.5,
   expiresAt: new Date('2099-01-01'),
-  rawQuote: { depositAddress: '0xdep' },
+  rawQuote: { depositAddress: '0xdep', orderId: '0xorder' },
 };
 
 /** Puts one step in the plan, and keeps what the route saves over it. */
@@ -216,6 +216,7 @@ describe('a bridge step', () => {
       expiresAt: '2099-01-01T00:00:00.000Z',
       outputAmount: '98',
       depositAddress: '0xdep',
+      orderId: '0xorder',
     });
   });
 

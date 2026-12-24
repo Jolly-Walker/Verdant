@@ -28,6 +28,13 @@ const STEP: SequenceStep = {
   pluginId: 'across',
   buildParams: BRIDGE,
   txHash: '0xsent',
+  route: {
+    bridgeId: 'across',
+    feeUsd: 1,
+    estimatedTimeSeconds: 30,
+    expiresAt: '2099-01-01T00:00:00.000Z',
+    orderId: '0xorder',
+  },
 };
 const pollStatus = vi.fn();
 const onArrived = vi.fn();
@@ -61,7 +68,12 @@ it('sees the funds arrive while the page re-renders, and says so once', async ()
   expect(onArrived).toHaveBeenCalledTimes(1);
   expect(pollStatus).toHaveBeenCalledTimes(2);
   expect(pollStatus).toHaveBeenCalledWith(
-    expect.objectContaining({ txHash: '0xsent', fromChain: 'arbitrum', bridgeId: 'across' }),
+    expect.objectContaining({
+      txHash: '0xsent',
+      fromChain: 'arbitrum',
+      bridgeId: 'across',
+      orderId: '0xorder',
+    }),
   );
 });
 

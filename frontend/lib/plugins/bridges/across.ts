@@ -1,99 +1,223 @@
 import 'server-only';
-import { encodeFunctionData, formatUnits } from 'viem';
-import { BRIDGE_QUOTE_TTL_MS } from '@/constants/bridges';
+import {
+  encodeFunctionData,
+  formatUnits,
+  type Hex,
+  isAddressEqual,
+  parseAbi,
+  zeroAddress,
+} from 'viem';
+import { z } from 'zod';
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
-import { fetchTokenPrices } from '@/lib/data/prices';
+import { getServerEnvOrWarn } from '@/lib/server/env';
+import { getChainDisplayName, getExplorerTxUrl } from '@/lib/utils/chains';
 import { fetchWithTimeout } from '@/lib/utils/fetch';
-import { applySlippageFloor } from '@/lib/utils/slippage';
-import type {
-  BridgeQuote,
-  BridgeQuoteParams,
-  BridgeStatus,
-  ChainId,
-  UnsignedTx,
+import { evmAddressSchema } from '@/lib/validation/primitives';
+import {
+  ALL_CHAINS,
+  type BridgeQuote,
+  type BridgeQuoteParams,
+  type BridgeStatus,
+  type ChainId,
+  type UnsignedTx,
 } from '@/types/shared';
-import type { BridgePlugin } from '../types/bridge-plugin';
+import type { BridgePlugin, BridgeStatusContext } from '../types/bridge-plugin';
 import { buildBridgeApproval } from './approval';
 
-const CHAIN_ID_MAP: Record<ChainId, number> = {
+const API_URL = 'https://api.across.to/v1';
+const TIMEOUT_MS = 8000;
+
+const CHAIN_IDS: Partial<Record<ChainId, number>> = {
   ethereum: 1,
   arbitrum: 42161,
   base: 8453,
-  solana: 0,
 };
 
-const REVERSE_CHAIN_ID_MAP: Record<number, ChainId> = {
-  1: 'ethereum',
-  42161: 'arbitrum',
-  8453: 'base',
-};
+/**
+ * Where a deposit paid for by an approval goes, on all three networks
+ * (https://docs.across.to/contracts). Across may move it. Quotes are then refused
+ * until this is updated, which is safer than approving whatever a response names.
+ */
+const DEPOSIT_CONTRACT = '0xC3C54DEB984E847949CB0400e0baDA8103e1F069';
+const DEPOSIT_ABI = parseAbi([
+  'function store(bytes32 orderId, address token, uint256 amount) payable',
+]);
 
-// Each chain's SpokePool, from across-protocol/contracts broadcast/deployed-addresses.json.
-const SPOKE_POOL_ADDRESSES: Record<number, string> = {
-  1: '0x5c7BCd6E7De5423a257D81B442095A1a6ced35C5',
-  42161: '0xe35e9842fceaCA96570B734083f4a58e8F7C5f2A',
-  8453: '0x09aea4b2242abC8bb4BB78D537A67a245A7bEC64',
-};
+/**
+ * Room for the flat part of the cost, such as destination gas, on top of the
+ * user's slippage. Without it a small transfer would never get a quote.
+ */
+const FLAT_COST_LIMIT_USD = '10';
 
-const SPOKE_POOL_ABI = [
-  {
-    inputs: [
-      { name: 'depositor', type: 'address' },
-      { name: 'recipient', type: 'address' },
-      { name: 'inputToken', type: 'address' },
-      { name: 'outputToken', type: 'address' },
-      { name: 'inputAmount', type: 'uint256' },
-      { name: 'outputAmount', type: 'uint256' },
-      { name: 'destinationChainId', type: 'uint256' },
-      { name: 'exclusiveRelayer', type: 'address' },
-      { name: 'quoteTimestamp', type: 'uint32' },
-      { name: 'fillDeadline', type: 'uint32' },
-      { name: 'exclusivityDeadline', type: 'uint32' },
-      { name: 'message', type: 'bytes' },
-    ],
-    name: 'depositV3',
-    outputs: [],
-    stateMutability: 'payable',
-    type: 'function',
-  },
-] as const;
+const orderIdSchema = z.string().regex(/^0x[0-9a-f]{64}$/i);
+const amountSchema = z.string().regex(/^\d+$/);
+const tokenSchema = z.object({ chainId: z.number(), address: evmAddressSchema });
+const accountSchema = z.object({
+  address: evmAddressSchema,
+  chain: z.object({ chainId: z.number() }),
+});
 
-interface AcrossRawQuote {
-  inputAmount: string;
-  inputToken: `0x${string}`;
-  outputToken: `0x${string}`;
-  originChainId: number;
-  destinationChainId: number;
-  recipientAddress: `0x${string}`;
-  tokenSymbol: string;
-  decimals: number;
-  timestamp: string | number;
-  exclusiveRelayer?: `0x${string}`;
-  exclusivityDeadline?: string | number;
+/** The parts of a quote Verdant reads. Any other kind of action fails to parse. */
+const quoteSchema = z.object({
+  orderId: orderIdSchema,
+  expiresAt: z.coerce.date(),
+  expectedFillTimeMs: z.number().nonnegative(),
+  refundTo: z.array(z.object({ refundAddress: accountSchema })),
+  origin: z.object({
+    token: tokenSchema,
+    amount: amountSchema,
+    maxAmount: amountSchema,
+    depositor: accountSchema,
+  }),
+  destination: z.object({
+    token: tokenSchema,
+    amount: amountSchema,
+    minAmount: amountSchema,
+    recipient: accountSchema,
+  }),
+  fee: z.object({
+    totalFee: z.object({ amountUsd: z.string().regex(/^\d+(\.\d+)?$/) }),
+  }),
+  nextActions: z.array(
+    z.discriminatedUnion('kind', [
+      z.object({
+        kind: z.literal('approve_token'),
+        chainId: z.number(),
+        tokenAddress: evmAddressSchema,
+        spender: evmAddressSchema,
+      }),
+      z.object({
+        kind: z.literal('send_transaction'),
+        id: z.literal('prefunded-store'),
+        chainId: z.number(),
+        to: evmAddressSchema,
+        data: z.string(),
+        value: amountSchema,
+      }),
+    ]),
+  ),
+});
+type AcrossQuote = z.infer<typeof quoteSchema>;
+
+const transferSchema = z.object({
+  status: z.object({
+    state: z.enum(['pending', 'completed', 'refunded', 'failed']),
+    reason: z.string().nullish(),
+  }),
+  transactions: z
+    .array(
+      z.object({
+        type: z.string(),
+        transaction: z.object({ txnRef: z.string(), chainId: z.number() }),
+      }),
+    )
+    .default([]),
+});
+
+/** What the deposit is built from. It is stored as JSON, so amounts are strings. */
+const rawQuoteSchema = z.object({
+  orderId: orderIdSchema,
+  originChainId: z.number(),
+  recipientAddress: evmAddressSchema,
+  tokenSymbol: z.string(),
+  inputToken: evmAddressSchema,
+  inputAmount: amountSchema,
+  deposit: z.object({ to: evmAddressSchema, data: z.string(), value: amountSchema }),
+});
+type AcrossRawQuote = z.infer<typeof rawQuoteSchema>;
+
+interface Side {
+  chainId: number;
+  address: string;
 }
 
-/** A single fee component in the Across `/suggested-fees` response. */
-interface AcrossFeeDetail {
-  pct: string;
-  total: string;
+const isSameAddress = (a: string, b: string) => isAddressEqual(a as Hex, b as Hex);
+const isSame = (a: Side, b: Side) => a.chainId === b.chainId && isSameAddress(a.address, b.address);
+
+/** The token on both networks. Across writes ETH as the zero address. */
+function tokenSides({ token, fromChain, toChain }: BridgeQuoteParams): [Side, Side] | null {
+  const [from, to] = [fromChain, toChain].map((chain) => {
+    const chainId = CHAIN_IDS[chain];
+    const address = token === 'ETH' ? zeroAddress : SUPPORTED_TOKENS[token]?.addresses[chain];
+    return chainId && address ? { chainId, address } : null;
+  });
+  return from && to ? [from, to] : null;
+}
+
+/** Why this deposit is not exactly the one asked for, or null. */
+function depositMismatch(raw: AcrossRawQuote): string | null {
+  const { orderId, inputToken, inputAmount, deposit } = raw;
+  const isNative = isSameAddress(inputToken, zeroAddress);
+  if (!isSameAddress(deposit.to, DEPOSIT_CONTRACT)) return 'an unknown deposit contract';
+  if (deposit.value !== (isNative ? inputAmount : '0')) return 'another ETH value';
+
+  // For ETH the value is the amount, and the calldata may leave its own at zero.
+  const amounts = isNative ? [0n, BigInt(inputAmount)] : [BigInt(inputAmount)];
+  const isExpected = amounts.some(
+    (amount) =>
+      deposit.data.toLowerCase() ===
+      encodeFunctionData({
+        abi: DEPOSIT_ABI,
+        functionName: 'store',
+        args: [orderId as Hex, inputToken as Hex, amount],
+      }).toLowerCase(),
+  );
+  return isExpected ? null : 'calldata for another deposit';
 }
 
 /**
- * Shape of the Across v3 `/suggested-fees` response (the fields Verdant reads).
- * Fees are NESTED objects with a `total` (atomic units) — `totalRelayFee.total`
- * already includes gas + capital + LP, so it is the single amount deducted from
- * the input to size the relayer's `outputAmount`. The sub-fees are read only as a
- * fallback when `totalRelayFee` is absent (see `getQuote`).
+ * Why a quote is not for the transfer asked for, or null. The calldata names only
+ * the order, so who receives what is checked in the quote's own terms.
  */
-interface AcrossSuggestedFeesResponse {
-  totalRelayFee?: AcrossFeeDetail;
-  relayerGasFee?: AcrossFeeDetail;
-  relayerCapitalFee?: AcrossFeeDetail;
-  lpFee?: AcrossFeeDetail;
-  timestamp?: string | number;
-  expectedFillTimeSec?: number;
-  exclusiveRelayer?: `0x${string}`;
-  exclusivityDeadline?: string | number;
+function quoteMismatch(
+  quote: AcrossQuote,
+  params: BridgeQuoteParams,
+  from: Side,
+  to: Side,
+): string | null {
+  const { origin, destination, nextActions } = quote;
+  const user = params.recipientAddress;
+  const isUserOn = (a: z.infer<typeof accountSchema>, chainId: number) =>
+    isSame({ chainId: a.chain.chainId, address: a.address }, { chainId, address: user });
+
+  if (!isSame(origin.token, from)) return 'another token to send';
+  if (!isSame(destination.token, to)) return 'another token to receive';
+  if (origin.amount !== params.amount || origin.maxAmount !== params.amount)
+    return 'another amount';
+  if (!isUserOn(origin.depositor, from.chainId)) return 'another payer';
+  if (!isUserOn(destination.recipient, to.chainId)) return 'another recipient';
+  if (!quote.refundTo.every((r) => isSameAddress(r.refundAddress.address, user)))
+    return 'a refund to another address';
+
+  const least = BigInt(destination.minAmount);
+  if (least <= 0n || least > BigInt(destination.amount)) return 'no usable guaranteed amount';
+
+  if (nextActions.some((a) => a.chainId !== from.chainId)) return 'a step on another network';
+  for (const a of nextActions) {
+    if (a.kind !== 'approve_token') continue;
+    if (!isSameAddress(a.tokenAddress, from.address) || !isSameAddress(a.spender, DEPOSIT_CONTRACT))
+      return 'an approval for something else';
+  }
+  return null;
+}
+
+/** Calls Across with the key. Null when there is no key, so Across is left out. */
+async function callAcross(path: string, body?: object): Promise<Response | null> {
+  const key = getServerEnvOrWarn(
+    'ACROSS_API_KEY',
+    'Across is not offered as a bridge, and its transfers cannot be followed.',
+  );
+  if (!key) return null;
+  return fetchWithTimeout(`${API_URL}${path}`, {
+    method: body ? 'POST' : 'GET',
+    headers: {
+      Authorization: `Bearer ${key}`,
+      ...(body && { 'Content-Type': 'application/json' }),
+    },
+    body: body && JSON.stringify(body),
+    cache: 'no-store',
+    timeout: TIMEOUT_MS,
+  });
 }
 
 export const acrossBridgePlugin: BridgePlugin = {
@@ -110,87 +234,58 @@ export const acrossBridgePlugin: BridgePlugin = {
   ],
 
   async getQuote(params: BridgeQuoteParams): Promise<BridgeQuote | null> {
-    const { fromChain, toChain, token, amount, recipientAddress } = params;
-    const originChainId = CHAIN_ID_MAP[fromChain];
-    const destinationChainId = CHAIN_ID_MAP[toChain];
-
-    if (!originChainId || !destinationChainId) return null;
-
-    const tokenConfig = SUPPORTED_TOKENS[token === 'ETH' ? 'WETH' : token];
-    if (!tokenConfig) return null;
-
-    const inputToken = tokenConfig.addresses[fromChain];
-    const outputToken = tokenConfig.addresses[toChain];
-
-    if (!inputToken || !outputToken) return null;
+    const { token, amount, recipientAddress, slippagePercent } = params;
+    const sides = this.supportedTokens.includes(token) && tokenSides(params);
+    if (!sides) return null;
+    const [from, to] = sides;
 
     try {
-      const url = `https://app.across.to/api/suggested-fees?inputToken=${inputToken}&outputToken=${outputToken}&originChainId=${originChainId}&destinationChainId=${destinationChainId}&amount=${amount}&recipient=${recipientAddress}`;
-
-      const response = await fetchWithTimeout(url, { timeout: 8000 });
-      if (!response.ok) return null;
-
-      const data = (await response.json()) as AcrossSuggestedFeesResponse;
-
-      // Across v3 nests fees under `totalRelayFee.total` (atomic units) — that
-      // total already bundles gas + capital + LP, so it is the full amount the
-      // relayer deducts. If the response is missing it (shape change / partial
-      // payload), fall back to summing the sub-fees rather than failing open to a
-      // 0 fee, which would over-promise `expectedOutputAmount = full input` and
-      // produce an unfillable deposit. If NO fee field is present, we cannot size
-      // safely — return null instead of a bogus quote.
-      const feeFromTotal = data.totalRelayFee?.total;
-      const hasSubFees = Boolean(data.relayerGasFee || data.relayerCapitalFee || data.lpFee);
-      let totalFeeAtomic: bigint;
-      if (feeFromTotal != null) {
-        totalFeeAtomic = BigInt(feeFromTotal);
-      } else if (hasSubFees) {
-        totalFeeAtomic =
-          BigInt(data.relayerGasFee?.total ?? '0') +
-          BigInt(data.relayerCapitalFee?.total ?? '0') +
-          BigInt(data.lpFee?.total ?? '0');
-      } else {
-        console.warn('Across quote missing all fee fields; cannot size output safely');
+      const response = await callAcross('/quotes', {
+        origin: { token: from, amount, depositor: recipientAddress },
+        destination: { token: to, recipient: recipientAddress },
+        amountType: 'exact_input',
+        // An approval and a transaction, both of which can be simulated. Never a signature.
+        capabilities: {
+          operations: [
+            { kind: 'approve_token', ecosystem: 'evm' },
+            { kind: 'send_transaction', ecosystem: 'evm' },
+          ],
+        },
+        authorizationPolicy: { allowedTypes: ['approval'], approvalAmount: 'exact' },
+        // Between what is sent and the least that may arrive
+        maxFee: { bps: Math.round(slippagePercent * 100), fixedUsd: FLAT_COST_LIMIT_USD },
+      });
+      if (!response) return null;
+      if (!response.ok) {
+        console.error(`Across did not quote (${response.status}):`, await response.text());
         return null;
       }
 
-      const inputAmount = BigInt(amount);
-      const expectedOutputAmount = (inputAmount - totalFeeAtomic).toString();
-
-      // Fetch token price to calculate feeUsd
-      let feeUsd = 0;
-      try {
-        const priceData = await fetchTokenPrices([`coingecko:${tokenConfig.coingeckoId}`]);
-        const price = priceData[`coingecko:${tokenConfig.coingeckoId}`];
-        if (price) {
-          feeUsd = Number(formatUnits(totalFeeAtomic, tokenConfig.decimals)) * price;
-        }
-      } catch (e) {
-        console.warn('Failed to fetch price for Across feeUsd calculation', e);
-      }
+      const quote = quoteSchema.parse(await response.json());
+      const deposits = quote.nextActions.filter((a) => a.kind === 'send_transaction');
+      if (deposits.length !== 1) throw new Error('Across returned a quote without one deposit');
+      const [{ to: contract, data, value }] = deposits;
+      const rawQuote: AcrossRawQuote = {
+        orderId: quote.orderId,
+        originChainId: from.chainId,
+        recipientAddress,
+        tokenSymbol: token,
+        inputToken: from.address,
+        inputAmount: amount,
+        deposit: { to: contract, data, value },
+      };
+      const mismatch = quoteMismatch(quote, params, from, to) ?? depositMismatch(rawQuote);
+      if (mismatch) throw new Error(`Across returned a quote with ${mismatch}`);
 
       return {
         bridgeId: 'across',
-        feeUsd,
-        estimatedTimeSeconds: data.expectedFillTimeSec ?? 120,
-        expectedOutputAmount,
-        minOutputAmount: applySlippageFloor(
-          BigInt(expectedOutputAmount),
-          params.slippagePercent,
-        ).toString(),
-        slippagePercent: params.slippagePercent,
-        expiresAt: new Date(Date.now() + BRIDGE_QUOTE_TTL_MS),
-        rawQuote: {
-          ...data,
-          inputToken,
-          outputToken,
-          originChainId,
-          destinationChainId,
-          recipientAddress,
-          inputAmount: amount,
-          tokenSymbol: token,
-          decimals: tokenConfig.decimals,
-        },
+        feeUsd: Number(quote.fee.totalFee.amountUsd),
+        estimatedTimeSeconds: Math.ceil(quote.expectedFillTimeMs / 1000),
+        expectedOutputAmount: quote.destination.amount,
+        minOutputAmount: quote.destination.minAmount,
+        slippagePercent,
+        expiresAt: quote.expiresAt,
+        rawQuote,
       };
     } catch (error) {
       console.error('Error fetching Across quote:', error);
@@ -199,119 +294,74 @@ export const acrossBridgePlugin: BridgePlugin = {
   },
 
   async buildBridgeTx(quote: BridgeQuote): Promise<UnsignedTx[]> {
-    const raw = quote.rawQuote as AcrossRawQuote;
-    const inputAmount = BigInt(raw.inputAmount);
-    const spokePool = SPOKE_POOL_ADDRESSES[raw.originChainId];
-    if (!spokePool) throw new Error(`No Across SpokePool for chain ${raw.originChainId}`);
-    // depositV3 commits the relayer to deliver EXACTLY `outputAmount`. Sizing it
-    // at the raw `expectedOutputAmount` leaves zero margin, so any fee drift
-    // between quote and execution makes the deposit unfillable until the 6h
-    // refund. Floor it by the user's slippage tolerance so relayers retain
-    // headroom and the fill succeeds.
-    const outputAmount = applySlippageFloor(
-      BigInt(quote.expectedOutputAmount),
-      quote.slippagePercent,
-    );
-    const destinationChainId = BigInt(raw.destinationChainId);
+    // Checked again: since getQuote it may have been through a cache or a client.
+    const raw = rawQuoteSchema.parse(quote.rawQuote);
+    const mismatch = depositMismatch(raw);
+    if (mismatch) throw new Error(`This Across quote has ${mismatch}`);
 
-    const data = encodeFunctionData({
-      abi: SPOKE_POOL_ABI,
-      functionName: 'depositV3',
-      args: [
-        raw.recipientAddress, // depositor
-        raw.recipientAddress, // recipient
-        raw.inputToken,
-        raw.outputToken,
-        inputAmount,
-        outputAmount,
-        destinationChainId,
-        raw.exclusiveRelayer || '0x0000000000000000000000000000000000000000',
-        Number(raw.timestamp),
-        Number(raw.timestamp) + 21600, // fillDeadline, 6 hours default
-        Number(raw.exclusivityDeadline || 0),
-        '0x', // message
-      ],
-    });
-
-    // Check if it's native ETH. In Across, WETH address + value = native ETH deposit
-    const isEth = raw.tokenSymbol === 'ETH';
-
+    const { originChainId: chainId, inputToken, tokenSymbol } = raw;
+    const amount = BigInt(raw.inputAmount);
+    const decimals = SUPPORTED_TOKENS[tokenSymbol === 'ETH' ? 'WETH' : tokenSymbol].decimals;
     const deposit: UnsignedTx = {
-      chainId: raw.originChainId,
-      to: spokePool,
-      data,
-      value: isEth ? inputAmount : BigInt(0),
-      description: `Bridge ${formatUnits(inputAmount, raw.decimals)} ${raw.tokenSymbol} via Across`,
+      chainId,
+      to: DEPOSIT_CONTRACT,
+      data: raw.deposit.data,
+      value: BigInt(raw.deposit.value),
+      description: `Bridge ${formatUnits(amount, decimals)} ${tokenSymbol} via Across`,
     };
-    if (isEth) return [deposit];
+    if (isSameAddress(inputToken, zeroAddress)) return [deposit];
     return [
       buildBridgeApproval({
-        chainId: raw.originChainId,
-        tokenAddress: raw.inputToken,
-        spender: spokePool,
-        amount: inputAmount,
-        symbol: raw.tokenSymbol,
+        chainId,
+        tokenAddress: inputToken,
+        spender: DEPOSIT_CONTRACT,
+        amount,
+        symbol: tokenSymbol,
         bridgeName: 'Across',
       }),
       deposit,
     ];
   },
 
-  async pollStatus(txHash: string, _fromChain: ChainId): Promise<BridgeStatus> {
-    const apiUrl = `https://across.to/api/deposit/status?depositTxnRef=${txHash}`;
-    const explorerUrl = `https://across.to/explorer/transactions/${txHash}`;
+  async pollStatus(
+    _txHash: string,
+    _fromChain: ChainId,
+    context?: BridgeStatusContext,
+  ): Promise<BridgeStatus> {
+    const orderId = orderIdSchema.safeParse(context?.orderId);
+    if (!orderId.success) {
+      console.error('Cannot follow an Across transfer without its order id');
+      return { status: 'pending' };
+    }
 
     try {
-      const response = await fetchWithTimeout(apiUrl, {
-        timeout: 8000,
-        cache: 'no-store',
-      });
+      const response = await callAcross(`/transfers/${orderId.data}`);
+      // A new transfer is not listed for a while, so not found means not yet.
+      if (!response?.ok) return { status: 'pending' };
+      const { status, transactions } = transferSchema.parse(await response.json());
+      if (status.state === 'pending') return { status: 'pending' };
 
-      if (!response.ok) {
-        return { status: 'pending', trackingUrl: explorerUrl };
+      const type = status.state === 'completed' ? 'fill' : 'refund';
+      const tx = transactions.find((t) => t.type === type)?.transaction;
+      const chain = ALL_CHAINS.find((id) => tx && CHAIN_IDS[id] === tx.chainId);
+      const trackingUrl = tx && chain && getExplorerTxUrl(chain, tx.txnRef);
+
+      if (status.state === 'completed') {
+        return { status: 'complete', destinationTxHash: tx?.txnRef, trackingUrl };
       }
-
-      const data = await response.json();
-
-      if (data.status === 'filled') {
-        const destinationTxHash = data.fillTxHash ?? data.fillTxs?.[0]?.hash;
-        const destinationChainId = data.destinationChainId;
-        const destinationChain = destinationChainId
-          ? REVERSE_CHAIN_ID_MAP[destinationChainId]
-          : null;
-
-        let trackingUrl = explorerUrl;
-        if (destinationTxHash && destinationChain) {
-          try {
-            const { getExplorerTxUrl } = await import('@/lib/utils/chains');
-            trackingUrl = getExplorerTxUrl(destinationChain, destinationTxHash);
-          } catch (e) {
-            console.warn('Failed to get explorer URL', e);
-          }
-        }
-
-        return {
-          status: 'complete',
-          destinationTxHash,
-          trackingUrl,
-        };
-      }
-
-      if (data.status === 'expired' || data.status === 'refunded') {
-        return {
-          status: 'failed',
-          errorMessage:
-            data.status === 'expired'
-              ? 'No one filled this Across transfer in time. Across returns the funds to your wallet on the network they left, which can take a few hours.'
-              : 'Across could not complete this transfer and has returned the funds to your wallet on the network they left.',
-          trackingUrl: explorerUrl,
-        };
-      }
-
-      return { status: 'pending', trackingUrl: explorerUrl };
+      // A refund can be paid on either network.
+      const where = chain ? ` on ${getChainDisplayName(chain)}` : '';
+      return {
+        status: 'failed',
+        errorMessage:
+          status.state === 'refunded'
+            ? `Across could not complete this transfer and has returned the funds to your wallet${where}.`
+            : 'Across reports that this transfer did not start and that it did not take the funds. Check your wallet before you go on.',
+        trackingUrl,
+      };
     } catch (error) {
       console.error('Error polling Across bridge status:', error);
-      return { status: 'pending', trackingUrl: explorerUrl };
+      return { status: 'pending' };
     }
   },
 };

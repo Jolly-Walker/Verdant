@@ -53,6 +53,8 @@ export interface BridgeRoute {
   outputAmount?: string;
   /** NEAR Intents tracks delivery by this, not by transaction hash. */
   depositAddress?: string;
+  /** Across tracks delivery by this. */
+  orderId?: string;
 }
 
 export interface StateChange {
