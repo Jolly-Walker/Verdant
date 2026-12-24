@@ -103,6 +103,26 @@ function computeDeleverageBreakEven(params: {
   };
 }
 
+function compareRates(
+  current: number | null,
+  target: number | null,
+  amountUsd: number,
+  totalCostUsd: number,
+): Pick<CostPreviewResult, 'netUpliftDecimal' | 'dailyYieldGainUsd' | 'breakEvenDays'> {
+  if (current === null || target === null) {
+    return { netUpliftDecimal: null, dailyYieldGainUsd: null, breakEvenDays: null };
+  }
+  const netUpliftDecimal = target - current;
+  const dailyYieldGainUsd = (netUpliftDecimal * amountUsd) / 365;
+  const breakEvenDays =
+    dailyYieldGainUsd > 0
+      ? totalCostUsd / dailyYieldGainUsd
+      : dailyYieldGainUsd === 0
+        ? Infinity
+        : -1;
+  return { netUpliftDecimal, dailyYieldGainUsd, breakEvenDays };
+}
+
 interface SequencePlanCostInput {
   plan: SequencePlan;
   currentApy?: number;
@@ -175,16 +195,14 @@ export async function calculateCostPreview(
       });
     }
 
-    const currentApyDecimal = input.currentApy ?? 0;
-    const targetApyDecimal = input.targetApy ?? 0;
-    const netUpliftDecimal = targetApyDecimal - currentApyDecimal;
-    const dailyYieldGainUsd = (netUpliftDecimal * amountUsd) / 365;
-    const breakEvenDays =
-      dailyYieldGainUsd > 0
-        ? totalCostUsd / dailyYieldGainUsd
-        : dailyYieldGainUsd === 0
-          ? Infinity
-          : -1;
+    const currentApyDecimal = input.currentApy ?? null;
+    const targetApyDecimal = input.targetApy ?? null;
+    const { netUpliftDecimal, dailyYieldGainUsd, breakEvenDays } = compareRates(
+      currentApyDecimal,
+      targetApyDecimal,
+      amountUsd,
+      totalCostUsd,
+    );
 
     // De-leverage break-even calculation
     let deleverageBreakEven: DeleverageBreakEvenInfo | undefined;
@@ -279,16 +297,14 @@ export async function calculateCostPreview(
       findPoolApyByIds(input.destProtocol, input.destChain, input.asset).catch(() => null),
     ]);
 
-    const currentApyDecimal = currentApyResult?.apy ?? 0;
-    const targetApyDecimal = targetApyResult?.apy ?? 0;
-    const netUpliftDecimal = targetApyDecimal - currentApyDecimal;
-    const dailyYieldGainUsd = (netUpliftDecimal * input.amountUsd) / 365;
-    const breakEvenDays =
-      dailyYieldGainUsd > 0
-        ? totalCostUsd / dailyYieldGainUsd
-        : dailyYieldGainUsd === 0
-          ? Infinity
-          : -1;
+    const currentApyDecimal = currentApyResult?.apy ?? null;
+    const targetApyDecimal = targetApyResult?.apy ?? null;
+    const { netUpliftDecimal, dailyYieldGainUsd, breakEvenDays } = compareRates(
+      currentApyDecimal,
+      targetApyDecimal,
+      input.amountUsd,
+      totalCostUsd,
+    );
 
     const warnings = detectWarnings(
       {

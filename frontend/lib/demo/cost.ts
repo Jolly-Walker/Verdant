@@ -84,14 +84,14 @@ function demoStepApy(step: SequenceStep): number | undefined {
  * as a token, such as a Pendle PT, earns until it is swapped or bridged away;
  * anything else starts as an idle wallet balance.
  */
-function demoHeldTokenApy(plan: SequencePlan): number {
+function demoHeldTokenApy(plan: SequencePlan): number | null {
   const first = plan.steps[0];
   const asset =
     'fromChain' in first.buildParams ? first.buildParams.token : first.buildParams.asset;
   const held = DEMO_POSITIONS.find(
     (p) => p.positionType === 'pendle-pt' && p.chain === first.chain && p.asset === asset,
   );
-  return held?.currentApy ?? 0;
+  return held ? held.currentApy : 0;
 }
 
 /**
@@ -107,7 +107,9 @@ function demoYield(plan: SequencePlan): { current: number; target: number } | nu
   const withdraw = byAction('withdraw');
   const target = deposit && demoStepApy(deposit);
   const current = withdraw ? demoStepApy(withdraw) : demoHeldTokenApy(plan);
-  return target === undefined || current === undefined ? null : { current, target };
+  return target === undefined || current === undefined || current === null
+    ? null
+    : { current, target };
 }
 
 /** Itemized demo cost, derived only from the plan's own steps. */
@@ -138,8 +140,8 @@ export function demoPlanCost(plan: SequencePlan): CostPreviewResult {
     totalBridgeFeeUsd,
     totalSwapFeeUsd,
     totalSlippageUsd: 0,
-    currentApyDecimal: yields?.current ?? 0,
-    targetApyDecimal: yields?.target ?? 0,
+    currentApyDecimal: yields?.current ?? null,
+    targetApyDecimal: yields?.target ?? null,
     netUpliftDecimal,
     dailyYieldGainUsd,
     breakEvenDays:

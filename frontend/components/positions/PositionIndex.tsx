@@ -92,7 +92,10 @@ export function PositionIndex({ positions, chosen, onChoose, action }: PositionI
           <ul>
             {chain.held.map((p) => {
               const on = p.id === chosen?.id;
-              const earns = `${isDebt(p) ? 'costs' : 'earns'} ${formatPercent(p.currentApy)}`;
+              const earns =
+                p.currentApy === null
+                  ? 'rate not available'
+                  : `${isDebt(p) ? 'costs' : 'earns'} ${formatPercent(p.currentApy)}`;
               return (
                 <Row
                   key={p.id}

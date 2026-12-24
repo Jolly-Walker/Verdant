@@ -414,8 +414,8 @@ export const aavePlugin: ProtocolPlugin = {
             const isCollateral = userReserve.usageAsCollateralEnabledOnUser;
 
             // Still need APY from RPC as subgraph might be slightly delayed or not have latest rates
-            let supplyApy = 0;
-            let borrowApy = 0;
+            let supplyApy: number | null = null;
+            let borrowApy: number | null = null;
             let aTokenAddress = '';
             let variableDebtTokenAddress = '';
 
