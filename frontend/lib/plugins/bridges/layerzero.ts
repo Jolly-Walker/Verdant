@@ -1,5 +1,5 @@
 import 'server-only';
-import { encodeFunctionData, formatUnits, type Hex, pad } from 'viem';
+import { encodeFunctionData, formatUnits, type Hex, pad, parseAbi } from 'viem';
 import { BRIDGE_QUOTE_TTL_MS } from '@/constants/bridges';
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
 import { fetchTokenPrices } from '@/lib/data/prices';
@@ -12,62 +12,31 @@ import type {
   ChainId,
   UnsignedTx,
 } from '@/types/shared';
+import { evmChainId } from '../chains/metadata';
 import type { BridgePlugin } from '../types/bridge-plugin';
 import { buildBridgeApproval } from './approval';
 
-// CCTP v2 TokenMessengerV2 — same canonical address across supported EVM chains.
+/** Circle's CCTP v2 contract, at the same address on every EVM chain. */
 const TOKEN_MESSENGER_V2 = '0x28b5a0e9C621a5BadaA536219b3a228C8168cf5d';
 
-// Circle's IRIS attestation/fee service (free for standard transfers).
 const CIRCLE_IRIS_API = 'https://iris-api.circle.com';
 
-// Circle CCTP domain IDs (not EVM chain IDs).
-const CIRCLE_DOMAIN_MAP: Partial<Record<ChainId, number>> = {
+/** Circle's own number for each chain. */
+const CIRCLE_DOMAINS: Partial<Record<ChainId, number>> = {
   ethereum: 0,
   arbitrum: 3,
   base: 6,
 };
 
-const EVM_CHAIN_ID_MAP: Partial<Record<ChainId, number>> = {
-  ethereum: 1,
-  arbitrum: 42161,
-  base: 8453,
-};
-
-/**
- * CCTP v2 finality thresholds. 2000 = standard transfer (waits for source hard
- * finality, fee typically 0); 1000 = fast transfer (small bps fee). Verdant uses
- * standard transfers — no protocol fee, just gas + source finality wait.
- */
+/** Circle's code for a transfer that waits until the source chain cannot undo it. */
 const STANDARD_FINALITY_THRESHOLD = 2000;
+const STANDARD_TRANSFER_SECONDS = 19 * 60;
 
-// Approximate wall-clock to source hard finality + attestation, per source chain.
-const SOURCE_FINALITY_SECONDS: Partial<Record<ChainId, number>> = {
-  ethereum: 1140, // ~19 min (2 epochs)
-  arbitrum: 1140,
-  base: 1140,
-};
+const ANYONE_MAY_MINT = pad('0x', { size: 32 });
 
-const ZERO_BYTES32 = pad('0x', { size: 32 });
-
-// CCTP v2 TokenMessengerV2.depositForBurn (7 args — differs from v1's 4).
-const TOKEN_MESSENGER_V2_ABI = [
-  {
-    inputs: [
-      { name: 'amount', type: 'uint256' },
-      { name: 'destinationDomain', type: 'uint32' },
-      { name: 'mintRecipient', type: 'bytes32' },
-      { name: 'burnToken', type: 'address' },
-      { name: 'destinationCaller', type: 'bytes32' },
-      { name: 'maxFee', type: 'uint256' },
-      { name: 'minFinalityThreshold', type: 'uint32' },
-    ],
-    name: 'depositForBurn',
-    outputs: [],
-    stateMutability: 'nonpayable',
-    type: 'function',
-  },
-] as const;
+const TOKEN_MESSENGER_V2_ABI = parseAbi([
+  'function depositForBurn(uint256 amount, uint32 destinationDomain, bytes32 mintRecipient, address burnToken, bytes32 destinationCaller, uint256 maxFee, uint32 minFinalityThreshold)',
+]);
 
 interface LayerZeroRawQuote {
   destDomain: number;
@@ -75,14 +44,33 @@ interface LayerZeroRawQuote {
   toChain: ChainId;
   amount: string;
   recipientAddress: string;
-  /** Max fee (atomic token units) accepted for the burn — from the IRIS fee quote. */
+  /** In USDC base units. */
   maxFee: string;
   minFinalityThreshold: number;
 }
 
-interface CircleFeeEntry {
+interface CircleFee {
   finalityThreshold: number;
-  minimumFee: number; // basis points (1 = 0.01%)
+  /** In basis points. */
+  minimumFee: number;
+}
+
+/** Zero, the usual fee of a standard transfer, when Circle does not answer. */
+async function fetchFeeBps(fromDomain: number, toDomain: number): Promise<number> {
+  try {
+    const res = await fetchWithTimeout(
+      `${CIRCLE_IRIS_API}/v2/burn/USDC/fees/${fromDomain}/${toDomain}`,
+      { timeout: 8000 },
+    );
+    if (!res.ok) return 0;
+    const fees: CircleFee[] = await res.json();
+    const standard =
+      fees.find((f) => f.finalityThreshold >= STANDARD_FINALITY_THRESHOLD) ?? fees[0];
+    return Number.isFinite(standard?.minimumFee) ? standard.minimumFee : 0;
+  } catch (e) {
+    console.warn('[layerzero] CCTP fee lookup failed, assuming 0 bps:', e);
+    return 0;
+  }
 }
 
 export const layerzeroBridgePlugin: BridgePlugin = {
@@ -104,52 +92,23 @@ export const layerzeroBridgePlugin: BridgePlugin = {
     const { fromChain, toChain, token, amount } = params;
 
     if (token !== 'USDC') return null;
-    const srcDomain = CIRCLE_DOMAIN_MAP[fromChain];
-    const destDomain = CIRCLE_DOMAIN_MAP[toChain];
+    const srcDomain = CIRCLE_DOMAINS[fromChain];
+    const destDomain = CIRCLE_DOMAINS[toChain];
     if (srcDomain === undefined || destDomain === undefined) return null;
 
-    // Kick off the USDC price lookup up front — it's independent of the fee
-    // query, so the two network calls run concurrently.
-    const pricePromise = fetchTokenPrices(['coingecko:usd-coin']).catch(
-      () => ({}) as Record<string, number>,
-    );
-
-    // Query the real CCTP fee for this route. Standard transfers are typically
-    // 0 bps; we still query so the number reflects Circle's live schedule.
-    let minimumFeeBps = 0;
-    try {
-      const res = await fetchWithTimeout(
-        `${CIRCLE_IRIS_API}/v2/burn/USDC/fees/${srcDomain}/${destDomain}`,
-        { timeout: 8000 },
-      );
-      if (res.ok) {
-        const fees = (await res.json()) as CircleFeeEntry[];
-        const standard = Array.isArray(fees)
-          ? (fees.find((f) => f.finalityThreshold >= STANDARD_FINALITY_THRESHOLD) ?? fees[0])
-          : undefined;
-        if (standard && Number.isFinite(standard.minimumFee)) {
-          minimumFeeBps = standard.minimumFee;
-        }
-      }
-    } catch (e) {
-      console.warn('[layerzero] CCTP fee lookup failed, assuming 0 bps:', e);
-    }
-
-    const amountBI = BigInt(amount);
-    const maxFeeAtomic = (amountBI * BigInt(Math.round(minimumFeeBps))) / 10000n;
-    const decimals = SUPPORTED_TOKENS.USDC?.decimals ?? 6;
-
-    const feeTokens = Number(formatUnits(maxFeeAtomic, decimals));
-    // USDC ≈ $1, so the unpriced fee is already a good approximation if the
-    // price lookup came back empty.
-    const price = (await pricePromise)['coingecko:usd-coin'];
-    const feeUsd = price ? feeTokens * price : feeTokens;
+    const [feeBps, prices] = await Promise.all([
+      fetchFeeBps(srcDomain, destDomain),
+      fetchTokenPrices(['coingecko:usd-coin']).catch((): Record<string, number> => ({})),
+    ]);
+    const sent = BigInt(amount);
+    const fee = (sent * BigInt(Math.round(feeBps))) / 10000n;
+    const usdcPrice = prices['coingecko:usd-coin'] || 1;
 
     return {
       bridgeId: 'layerzero',
-      feeUsd,
-      estimatedTimeSeconds: SOURCE_FINALITY_SECONDS[fromChain] ?? 1140,
-      expectedOutputAmount: (amountBI - maxFeeAtomic).toString(),
+      feeUsd: Number(formatUnits(fee, SUPPORTED_TOKENS.USDC.decimals)) * usdcPrice,
+      estimatedTimeSeconds: STANDARD_TRANSFER_SECONDS,
+      expectedOutputAmount: (sent - fee).toString(),
       slippagePercent: params.slippagePercent,
       expiresAt: new Date(Date.now() + BRIDGE_QUOTE_TTL_MS),
       rawQuote: {
@@ -158,7 +117,7 @@ export const layerzeroBridgePlugin: BridgePlugin = {
         toChain,
         amount,
         recipientAddress: params.recipientAddress,
-        maxFee: maxFeeAtomic.toString(),
+        maxFee: fee.toString(),
         minFinalityThreshold: STANDARD_FINALITY_THRESHOLD,
       },
     };
@@ -167,7 +126,7 @@ export const layerzeroBridgePlugin: BridgePlugin = {
   async buildBridgeTx(quote: BridgeQuote): Promise<UnsignedTx[]> {
     const raw = quote.rawQuote as LayerZeroRawQuote;
     const { destDomain, fromChain, amount, recipientAddress } = raw;
-    const chainId = EVM_CHAIN_ID_MAP[fromChain];
+    const chainId = evmChainId(fromChain);
     if (!chainId) throw new Error(`Unsupported chain ${fromChain}`);
 
     const tokenConfig = SUPPORTED_TOKENS.USDC;
@@ -184,7 +143,7 @@ export const layerzeroBridgePlugin: BridgePlugin = {
         destDomain,
         mintRecipient,
         tokenAddress as Hex,
-        ZERO_BYTES32, // destinationCaller: anyone may mint on destination
+        ANYONE_MAY_MINT,
         BigInt(raw.maxFee ?? '0'),
         raw.minFinalityThreshold ?? STANDARD_FINALITY_THRESHOLD,
       ],
@@ -210,14 +169,8 @@ export const layerzeroBridgePlugin: BridgePlugin = {
   },
 
   async pollStatus(txHash: string, fromChain: ChainId): Promise<BridgeStatus> {
-    const srcDomain = CIRCLE_DOMAIN_MAP[fromChain];
-    let trackingUrl: string;
-    try {
-      trackingUrl = getExplorerTxUrl(fromChain, txHash);
-    } catch {
-      trackingUrl = `https://layerzeroscan.com/tx/${txHash}`;
-    }
-
+    const srcDomain = CIRCLE_DOMAINS[fromChain];
+    const trackingUrl = getExplorerTxUrl(fromChain, txHash);
     if (srcDomain === undefined) return { status: 'pending', trackingUrl };
 
     try {
@@ -231,9 +184,6 @@ export const layerzeroBridgePlugin: BridgePlugin = {
       const message = Array.isArray(data?.messages) ? data.messages[0] : undefined;
       if (!message) return { status: 'pending', trackingUrl };
 
-      // 'complete' = burn attested by Circle and the cross-chain message is
-      // available for minting on the destination. If a forwarding service has
-      // already minted, forwardTxHash carries the destination tx.
       if (message.status === 'complete' && message.attestation && message.attestation !== '0x') {
         return {
           status: 'complete',

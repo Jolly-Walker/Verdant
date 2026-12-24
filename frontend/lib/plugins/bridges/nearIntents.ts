@@ -1,5 +1,5 @@
 import 'server-only';
-import { encodeFunctionData, formatUnits, type Hex } from 'viem';
+import { encodeFunctionData, erc20Abi, formatUnits, type Hex } from 'viem';
 import { BRIDGE_QUOTE_TTL_MS } from '@/constants/bridges';
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
 import { fetchTokenPrices } from '@/lib/data/prices';
@@ -11,43 +11,20 @@ import type {
   ChainId,
   UnsignedTx,
 } from '@/types/shared';
+import { evmChainId } from '../chains/metadata';
 import type { BridgePlugin, BridgeStatusContext } from '../types/bridge-plugin';
 
 const DEFUSE_RPC_URL = 'https://bridge.chaindefuser.com/rpc';
-// 1Click is the documented REST surface for NEAR Intents swap status.
 const ONECLICK_API = 'https://1click.chaindefuser.com';
 
-const CHAIN_MAP: Partial<Record<ChainId, string>> = {
+const DEFUSE_CHAINS: Partial<Record<ChainId, string>> = {
   ethereum: 'eth:1',
   arbitrum: 'eth:42161',
   base: 'eth:8453',
 };
 
-const EVM_CHAIN_ID_MAP: Partial<Record<ChainId, number>> = {
-  ethereum: 1,
-  arbitrum: 42161,
-  base: 8453,
-};
-
-/**
- * Estimated NEAR Intents solver spread (basis points). The deposit-address RPC
- * does not return a per-quote fee, so this is a conservative size-scaled
- * estimate — surfaced as an estimate in the cost preview, not a guaranteed fee.
- */
-const NEAR_INTENTS_FEE_BPS = 30; // 0.30%
-
-const ERC20_ABI = [
-  {
-    name: 'transfer',
-    type: 'function',
-    stateMutability: 'nonpayable',
-    inputs: [
-      { name: 'recipient', type: 'address' },
-      { name: 'amount', type: 'uint256' },
-    ],
-    outputs: [{ name: '', type: 'bool' }],
-  },
-] as const;
+/** An estimate, because the service does not say what it charges. */
+const ESTIMATED_FEE_BPS = 30n;
 
 interface NearIntentsRawQuote {
   depositAddress: string;
@@ -56,6 +33,12 @@ interface NearIntentsRawQuote {
   amount: string;
   recipientAddress: string;
 }
+
+const fetchPrice = (id: string) =>
+  fetchTokenPrices([id]).then(
+    (prices) => prices[id],
+    () => null,
+  );
 
 export const nearIntentsBridgePlugin: BridgePlugin = {
   id: 'nearIntents',
@@ -72,7 +55,7 @@ export const nearIntentsBridgePlugin: BridgePlugin = {
 
     if (!this.supportedTokens.includes(token)) return null;
     if (toChain !== 'solana') return null;
-    const defuseChain = CHAIN_MAP[fromChain];
+    const defuseChain = DEFUSE_CHAINS[fromChain];
     if (!defuseChain) return null;
 
     try {
@@ -94,26 +77,16 @@ export const nearIntentsBridgePlugin: BridgePlugin = {
 
       const depositAddress = data.result;
 
-      // Size-scaled fee estimate priced in USD (see NEAR_INTENTS_FEE_BPS).
-      const tokenConfig = SUPPORTED_TOKENS[token];
-      const decimals = tokenConfig?.decimals ?? 18;
-      const feeAtomic = (BigInt(amount) * BigInt(NEAR_INTENTS_FEE_BPS)) / 10000n;
-      let feeUsd = Number(formatUnits(feeAtomic, decimals));
-      if (tokenConfig?.coingeckoId) {
-        try {
-          const prices = await fetchTokenPrices([`coingecko:${tokenConfig.coingeckoId}`]);
-          const price = prices[`coingecko:${tokenConfig.coingeckoId}`];
-          if (price) feeUsd = Number(formatUnits(feeAtomic, decimals)) * price;
-        } catch {
-          // Fall back to the token-denominated estimate.
-        }
-      }
+      const listed = SUPPORTED_TOKENS[token];
+      const fee = (BigInt(amount) * ESTIMATED_FEE_BPS) / 10000n;
+      const feeTokens = Number(formatUnits(fee, listed?.decimals ?? 18));
+      const price = listed ? await fetchPrice(`coingecko:${listed.coingeckoId}`) : null;
 
       return {
         bridgeId: 'nearIntents',
-        feeUsd,
+        feeUsd: feeTokens * (price || 1),
         estimatedTimeSeconds: 60,
-        expectedOutputAmount: (BigInt(amount) - feeAtomic).toString(),
+        expectedOutputAmount: (BigInt(amount) - fee).toString(),
         slippagePercent: params.slippagePercent,
         expiresAt: new Date(Date.now() + BRIDGE_QUOTE_TTL_MS),
         rawQuote: {
@@ -133,7 +106,7 @@ export const nearIntentsBridgePlugin: BridgePlugin = {
   async buildBridgeTx(quote: BridgeQuote): Promise<UnsignedTx[]> {
     const raw = quote.rawQuote as NearIntentsRawQuote;
     const { depositAddress, fromChain, token, amount } = raw;
-    const chainId = EVM_CHAIN_ID_MAP[fromChain];
+    const chainId = evmChainId(fromChain);
     if (!chainId) throw new Error(`Unsupported chain ${fromChain}`);
 
     if (token === 'ETH') {
@@ -153,12 +126,11 @@ export const nearIntentsBridgePlugin: BridgePlugin = {
     if (!tokenAddress) throw new Error(`Unsupported token ${token} on ${fromChain}`);
 
     const data = encodeFunctionData({
-      abi: ERC20_ABI,
+      abi: erc20Abi,
       functionName: 'transfer',
       args: [depositAddress as Hex, BigInt(amount)],
     });
 
-    // A plain transfer to the deposit address, so there is nothing to approve.
     return [
       {
         chainId,
@@ -178,8 +150,6 @@ export const nearIntentsBridgePlugin: BridgePlugin = {
     const trackingUrl = 'https://explorer.near-intents.org';
     const depositAddress = context?.depositAddress;
 
-    // NEAR Intents tracks delivery by deposit address, not the source tx hash.
-    // Without it we cannot query status, so report pending.
     if (!depositAddress) return { status: 'pending', trackingUrl };
 
     try {
