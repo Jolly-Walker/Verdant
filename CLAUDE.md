@@ -10,3 +10,4 @@ The application and all its tooling live in **`frontend/`**. Read [`frontend/CLA
 - **"Trunk" is `main` for all work**, UI and design-system work included: branch from `main` and open the PR with `--base main`.
 - **`cursor-team-kit` is not available in Claude Code.** For `/deslop` use `/simplify`; for `control-ui` drive the running app in a real browser.
 - **Run `no-comments` before you open a PR**, and follow "Design out nuance" in `frontend/CLAUDE.md`.
+- **Delete a branch once it is merged into `main`**, on GitHub and locally, with its worktree. First check that it has no commits missing from `main` (`git rev-list --count origin/main..<branch>` prints 0), no uncommitted files, and no session still using it.
