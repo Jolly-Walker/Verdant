@@ -27,7 +27,6 @@ export function getClientIp({ headers }: Request): string {
   return setByVercel || headers.get('x-real-ip')?.trim() || addedByNearestProxy || 'unknown';
 }
 
-/** A ready 429 response when the caller is over the limit, or `null` to go on. */
 export async function enforceRateLimit(
   req: Request,
   { bucket, limit }: RateLimit,

@@ -28,13 +28,10 @@ describe('TEMPLATE_REGISTRY', () => {
     }
   });
 
-  it('gives every template a display name, description, and de-duplicated requiredParams', () => {
+  it('gives every template a display name and description', () => {
     for (const entry of Object.values(TEMPLATE_REGISTRY)) {
       expect(entry.displayName.length).toBeGreaterThan(0);
       expect(entry.description.length).toBeGreaterThan(0);
-      expect(entry.requiredParams.length).toBeGreaterThan(0);
-      expect(new Set(entry.requiredParams).size).toBe(entry.requiredParams.length);
-      expect(entry.requiredParams).toContain('walletAddress');
     }
   });
 

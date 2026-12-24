@@ -108,11 +108,11 @@ export function demoPlanCost(plan: SequencePlan): CostPreviewResult {
   const amountUsd = plan.positionSizeUsd ?? 0;
   const yields = demoYield(plan);
   const netUpliftDecimal = yields && yields.target - yields.current;
-  const swaps = plan.steps.some(
+  const endsInAnotherAsset = plan.steps.some(
     (s) => 'action' in s.buildParams && s.buildParams.action === 'swap',
   );
   const dailyYieldGainUsd =
-    yields && !swaps ? dailyGain(amountUsd, yields.current, yields.target) : null;
+    yields && !endsInAnotherAsset ? dailyGain(amountUsd, yields.current, yields.target) : null;
 
   const result: CostPreviewResult = {
     steps,

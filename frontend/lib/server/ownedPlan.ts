@@ -3,7 +3,6 @@ import { getSequencePlan } from '@/lib/data/sequencePlans';
 import { jsonError, type Parsed } from '@/lib/validation/http';
 import type { SequencePlan } from '@/types/sequencer';
 
-/** The plan, or the 404 or 403 to answer when it is missing or another wallet's. */
 export async function getOwnedPlan(
   planId: string,
   walletAddress: string,

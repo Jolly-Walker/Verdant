@@ -13,7 +13,7 @@ import {
 import { mainnet } from 'viem/chains';
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
 import { LISTED_VAULTS, type ListedVault } from '@/constants/vaults';
-import { fetchWithTimeout } from '@/lib/utils/fetch';
+import { fetchWithTimeout, withTimeout } from '@/lib/utils/fetch';
 import type { ChainId } from '@/types/shared';
 import { getPublicClient } from './rpc';
 
@@ -77,7 +77,7 @@ export async function checkVault(vault: ListedVault, { fresh = false } = {}): Pr
   const known = checks.get(key);
   if (!fresh && known && Date.now() - known.startedAt < CACHE_TTL_MS) return known.check;
 
-  const check = withinTime(runChecks(vault)).catch((err): VaultCheck => {
+  const check = withTimeout(runChecks(vault), TIME_LIMIT_MS).catch((err): VaultCheck => {
     console.error(`[vaults] could not check ${vault.name} on ${vault.chain}:`, err);
     if (checks.get(key)?.check === check) checks.delete(key);
     return {
@@ -87,14 +87,6 @@ export async function checkVault(vault: ListedVault, { fresh = false } = {}): Pr
   });
   checks.set(key, { check, startedAt: Date.now() });
   return check;
-}
-
-function withinTime<T>(work: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout>;
-  const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('The checks took too long')), TIME_LIMIT_MS);
-  });
-  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
 }
 
 async function runChecks(vault: ListedVault): Promise<VaultCheck> {
