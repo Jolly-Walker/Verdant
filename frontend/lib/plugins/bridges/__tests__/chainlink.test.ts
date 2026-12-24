@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
 import { getPublicClient } from '@/lib/server/rpc';
-import type { BridgeQuote, BridgeQuoteParams, ChainId } from '@/types/shared';
+import type { BridgeQuote, BridgeQuoteParams } from '@/types/shared';
 import { chainlinkBridgePlugin } from '../chainlink';
 
 vi.mock('@/lib/server/rpc', () => ({
@@ -12,7 +12,7 @@ vi.mock('@/lib/server/rpc', () => ({
 }));
 
 vi.mock('@/lib/data/prices', () => ({
-  getNativeAssetPrice: vi.fn().mockResolvedValue(3000), // ETH @ $3000
+  getNativeAssetPrice: vi.fn().mockResolvedValue(3000),
 }));
 
 describe('chainlinkBridgePlugin', () => {
@@ -22,10 +22,8 @@ describe('chainlinkBridgePlugin', () => {
   };
 
   beforeEach(() => {
-    vi.mocked(getPublicClient).mockReturnValue(
-      mockPublicClient as unknown as ReturnType<typeof getPublicClient>,
-    );
-    mockPublicClient.readContract.mockResolvedValue(1000000000000000n); // 0.001 ETH fee
+    vi.mocked(getPublicClient, { partial: true }).mockReturnValue(mockPublicClient);
+    mockPublicClient.readContract.mockResolvedValue(1000000000000000n);
   });
 
   const mockQuoteParams: BridgeQuoteParams = {
@@ -42,10 +40,8 @@ describe('chainlinkBridgePlugin', () => {
 
     expect(quote).not.toBeNull();
     expect(quote?.bridgeId).toBe('chainlink');
-    // 0.001 ETH fee × $3000 = $3.00
     expect(quote?.feeUsd).toBeCloseTo(3.0, 6);
-    // @ts-expect-error - accessing rawQuote
-    expect(quote?.rawQuote.destSelector).toBe('4949039107694359620');
+    expect(quote?.rawQuote).toMatchObject({ destSelector: '4949039107694359620' });
     expect(() => JSON.stringify(quote)).not.toThrow();
     expect(mockPublicClient.readContract).toHaveBeenCalledWith(
       expect.objectContaining({ functionName: 'getFee' }),
@@ -60,17 +56,14 @@ describe('chainlinkBridgePlugin', () => {
     const linkQuoteParams: BridgeQuoteParams = {
       ...mockQuoteParams,
       token: 'LINK',
-      amount: '1000000000000000000', // 1 LINK
+      amount: '1000000000000000000',
     };
     const quote = await chainlinkBridgePlugin.getQuote(linkQuoteParams);
 
     expect(quote).not.toBeNull();
     expect(quote?.bridgeId).toBe('chainlink');
     expect(quote?.feeUsd).toBeCloseTo(3.0, 6);
-    // @ts-expect-error - accessing rawQuote
-    expect(quote?.rawQuote.token).toBe('LINK');
-    // @ts-expect-error - accessing rawQuote
-    expect(quote?.rawQuote.amount).toBe('1000000000000000000');
+    expect(quote?.rawQuote).toMatchObject({ token: 'LINK', amount: '1000000000000000000' });
   });
 
   it('should return null when the on-chain fee query fails', async () => {
@@ -108,7 +101,7 @@ describe('chainlinkBridgePlugin', () => {
     expect(tx.chainId).toBe(1);
     expect(tx.to).toBe('0x80226fc0Ee2b096224EeAc085Bb9a8cba1146f7D');
     expect(tx.data).toBeDefined();
-    expect(tx.value).toBe(1000000000000000n); // Just the fee
+    expect(tx.value).toBe(1000000000000000n);
     expect(tx.description).toContain('Bridge USDC');
     expect(decodeFunctionData({ abi: erc20Abi, data: approval.data as Hex }).args).toEqual([
       tx.to,
@@ -148,7 +141,7 @@ describe('chainlinkBridgePlugin', () => {
     expect(tx.chainId).toBe(1);
     expect(tx.to).toBe('0x80226fc0Ee2b096224EeAc085Bb9a8cba1146f7D');
     expect(tx.data).toBeDefined();
-    expect(tx.value).toBe(1000000000000000n); // Just the fee
+    expect(tx.value).toBe(1000000000000000n);
     expect(tx.description).toContain('Bridge LINK');
     expect(approval.to).toBe('0x514910771AF9Ca656af840dff83E8264EcF986CA');
   });
@@ -171,7 +164,7 @@ describe('chainlinkBridgePlugin', () => {
     const mockQuote: Partial<BridgeQuote> = {
       bridgeId: 'chainlink',
       rawQuote: {
-        fromChain: 'solana' as unknown as ChainId,
+        fromChain: 'solana',
         token: 'USDC',
         amount: '1000000',
         destSelector: '4949039107694359620',

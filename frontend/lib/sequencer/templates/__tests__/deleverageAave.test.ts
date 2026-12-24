@@ -7,8 +7,8 @@ import { expectStructurallyValidPlan, getStep, txParams } from './helpers';
 const baseParams: DeleverageAaveParams = {
   borrowAsset: 'USDC',
   collateralAsset: 'ETH',
-  totalDebt: '3000000000', // 3000 USDC (6 decimals)
-  totalCollateral: '2500000000000000000', // 2.5 ETH (18 decimals)
+  totalDebt: '3000000000',
+  totalCollateral: '2500000000000000000',
   totalDebtUsd: 3000,
   totalCollateralUsd: 7500,
   initialHealthFactor: 2.0,
@@ -35,7 +35,7 @@ describe('buildDeleverageAavePlan', () => {
   it('builds a structurally valid plan with correctly parameterized repay/withdraw legs', () => {
     const plan = buildDeleverageAavePlan(baseParams);
     expectStructurallyValidPlan(plan);
-    expect(plan.steps).toHaveLength(4); // 2 cycles x 2 steps
+    expect(plan.steps).toHaveLength(4);
 
     for (const step of repaySteps(plan)) {
       const p = txParams(step);
@@ -68,13 +68,12 @@ describe('buildDeleverageAavePlan', () => {
     expect(plan.steps).toHaveLength(2);
     expect(txParams(getStep(plan, 'repay-0')).amount).toBe(baseParams.totalDebt);
     expect(txParams(getStep(plan, 'withdraw-0')).amount).toBe(baseParams.totalCollateral);
-    // With zero debt left, both projections are unbounded.
     expect(getStep(plan, 'repay-0').projectedHealthFactor).toBe(Infinity);
     expect(getStep(plan, 'withdraw-0').projectedHealthFactor).toBe(Infinity);
   });
 
   it('conserves totals across cycles: repays never exceed debt, withdrawals track collateral', () => {
-    const totalDebt = 1000001n; // atomic units deliberately not divisible by cycles
+    const totalDebt = 1000001n;
     const totalCollateral = 2000000000000000000n;
     const cycles = 3;
     const plan = buildDeleverageAavePlan({
@@ -89,8 +88,6 @@ describe('buildDeleverageAavePlan', () => {
     expectStructurallyValidPlan(plan);
     expect(plan.steps).toHaveLength(cycles * 2);
 
-    // The integer-division remainder is folded into the final repay, and the
-    // final withdrawal takes exactly what's left, so both legs conserve.
     expect(sumAmounts(repaySteps(plan))).toBe(totalDebt);
     expect(sumAmounts(withdrawSteps(plan))).toBe(totalCollateral);
 
@@ -100,10 +97,6 @@ describe('buildDeleverageAavePlan', () => {
   });
 
   it('handles totalDebtUsd not divisible by cycles without a spurious abort', () => {
-    // Cumulative float subtraction used to leave ~5.7e-14 USD of dust debt in
-    // the final cycle, turning the projected HF into a dust/dust ratio (~1.0)
-    // that tripped the 1.049 guard on a comfortably healthy position (HF 2.0).
-    // Closed-form per-cycle debt makes the final cycle exactly zero.
     const plan = buildDeleverageAavePlan({
       ...baseParams,
       totalDebt: '1000000000',
@@ -137,14 +130,11 @@ describe('buildDeleverageAavePlan', () => {
     expect(plan.steps).toHaveLength(8);
     for (const step of plan.steps) {
       expect(step.projectedHealthFactor).toBeDefined();
-      // 1.049 is the template's own float-tolerant floor for the 1.05 target.
       expect(step.projectedHealthFactor as number).toBeGreaterThanOrEqual(1.049);
     }
   });
 
   it('accepts a position at the health-factor boundary when fully unwound in one cycle', () => {
-    // Even HF = 1.0 is fine with a single cycle: all debt is repaid before any
-    // collateral moves, so the withdrawal can never breach the target.
     const plan = buildDeleverageAavePlan({
       ...baseParams,
       totalDebt: '1000000000',
@@ -160,12 +150,9 @@ describe('buildDeleverageAavePlan', () => {
   });
 
   it('clamps the cycle count when the atomic debt has fewer units than cycles', () => {
-    // floor(1/2) would emit zero-amount repay steps, so the plan collapses to
-    // a single cycle that repays the whole (1-unit) debt and withdraws all
-    // collateral.
     const plan = buildDeleverageAavePlan({
       ...baseParams,
-      totalDebt: '1', // 1 atomic unit of debt
+      totalDebt: '1',
       totalCollateral: '400000000',
       totalDebtUsd: 100,
       totalCollateralUsd: 400,
@@ -189,7 +176,7 @@ describe('buildDeleverageAavePlan', () => {
 
   it('falls back to computeOptimalCycles when cycles is omitted or zero', () => {
     const omitted = buildDeleverageAavePlan({ ...baseParams, cycles: undefined });
-    expect(omitted.steps).toHaveLength(2); // optimal cycle count is 1 in this model
+    expect(omitted.steps).toHaveLength(2);
 
     const zero = buildDeleverageAavePlan({ ...baseParams, cycles: 0 });
     expect(zero.steps).toHaveLength(2);
@@ -198,14 +185,11 @@ describe('buildDeleverageAavePlan', () => {
 
 describe('computeOptimalCycles', () => {
   it('returns 1 for every position, including razor-thin ones (single full repay is always feasible)', () => {
-    // i = 1 repays the entire debt before any withdrawal, so the feasibility
-    // check can never fail and the "optimal cycles" floor is effectively a
-    // constant 1 — it never forces a plan to use more cycles.
     const cases: Array<[number, number, number]> = [
-      [1000, 4000, 0.8], // comfortably healthy
-      [3000, 3100, (1.01 * 3000) / 3100], // same thin position whose 30-cycle plan throws
-      [10000, 10100, 1.0], // near-liquidation
-      [1, 1000000, 0.5], // dust debt
+      [1000, 4000, 0.8],
+      [3000, 3100, (1.01 * 3000) / 3100],
+      [10000, 10100, 1.0],
+      [1, 1000000, 0.5],
     ];
     for (const [debtUsd, collateralUsd, lt] of cases) {
       expect(computeOptimalCycles(debtUsd, collateralUsd, lt)).toBe(1);

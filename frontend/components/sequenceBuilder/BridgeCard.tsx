@@ -13,8 +13,7 @@ interface BridgeCardProps {
   tokenIn: TokenState;
   selectedToChain?: ChainId;
   selectedBridgeId?: BridgeId;
-  onSelect: (toChain: ChainId, bridgeId: BridgeId, feeUsd: number, tokenOut: TokenState) => void;
-  /** The form no longer matches the committed step, until `onSelect` commits it again. */
+  onSelect: (bridgeId: BridgeId, feeUsd: number, tokenOut: TokenState) => void;
   onEdit: () => void;
 }
 
@@ -25,38 +24,28 @@ export function BridgeCard({
   onSelect,
   onEdit,
 }: BridgeCardProps) {
-  // Exclude current chain and solana (EVM only for now per spec)
-  const availableChains = ALL_CHAINS.filter((c) => c !== tokenIn.chain && c !== 'solana');
-
-  const [toChain, setToChain] = useState<ChainId>(
-    selectedToChain || (availableChains[0] as ChainId),
-  );
-  const [bridgeId, setBridgeId] = useState<BridgeId | null>(selectedBridgeId || null);
+  const availableChains = ALL_CHAINS.filter((c) => c !== tokenIn.chain && c in DEMO_BRIDGE_QUOTES);
+  const [toChain, setToChain] = useState<ChainId>(selectedToChain ?? availableChains[0]);
   const toChainSelectId = useId();
-
-  const quotes = DEMO_BRIDGE_QUOTES[toChain] || [];
+  const quotes = DEMO_BRIDGE_QUOTES[toChain];
 
   const handleChainChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const newChain = e.target.value as ChainId;
-    setToChain(newChain);
-    setBridgeId(null);
+    setToChain(availableChains[e.target.selectedIndex]);
     onEdit();
   };
 
   const handleBridgeClick = (q: (typeof quotes)[number]) => {
-    setBridgeId(q.bridgeId);
-
     const priceUsd = tokenIn.amountUsd / tokenIn.amount;
     const feeAmount = q.feeUsd / priceUsd;
     const outputAmount = Math.max(tokenIn.amount - feeAmount, 0);
     const outputAmountUsd = Math.max(tokenIn.amountUsd - q.feeUsd, 0);
 
-    onSelect(toChain, q.bridgeId, q.feeUsd, {
+    onSelect(q.bridgeId, q.feeUsd, {
       token: tokenIn.token,
       chain: toChain,
       amount: outputAmount,
       amountUsd: outputAmountUsd,
-      positionType: 'wallet', // bridge funds exit in wallet
+      positionType: 'wallet',
     });
   };
 
@@ -80,24 +69,20 @@ export function BridgeCard({
         </select>
       </div>
 
-      {quotes.length > 0 ? (
-        <Options label="Route">
-          {quotes.map((q) => (
-            <Option
-              key={q.bridgeId}
-              chosen={q.bridgeId === bridgeId}
-              onChoose={() => handleBridgeClick(q)}
-              name={q.label}
-              detail="Sample quote"
-              value={`${formatUsd(q.feeUsd)} fee`}
-              valueDetail={formatDuration(q.timeSeconds)}
-              owed
-            />
-          ))}
-        </Options>
-      ) : (
-        <p className="text-lichen-soft">No bridge quotes available.</p>
-      )}
+      <Options label="Route">
+        {quotes.map((q) => (
+          <Option
+            key={q.bridgeId}
+            chosen={q.bridgeId === selectedBridgeId}
+            onChoose={() => handleBridgeClick(q)}
+            name={q.label}
+            detail="Sample quote"
+            value={`${formatUsd(q.feeUsd)} fee`}
+            valueDetail={formatDuration(q.timeSeconds)}
+            owed
+          />
+        ))}
+      </Options>
     </div>
   );
 }

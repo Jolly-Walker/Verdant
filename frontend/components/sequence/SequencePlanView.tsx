@@ -24,30 +24,21 @@ const SETTLE = { type: 'spring', stiffness: 170, damping: 24 } as const;
 interface SequencePlanViewProps {
   plan: SequencePlan;
   currentStepId: string | null;
-  /** Why the last attempt to simulate or sign did not go through. */
   problem: StepProblem | null;
   onSign: (stepId: string) => void;
   onSimulate: (stepId: string, bridgeId?: BridgeId) => void;
-  /** Waits again for a transaction that was already sent. */
   onResume: (stepId: string) => void;
-  /** Settles a step whose wallet answer was lost. */
   onRecover: (stepId: string, txHash?: string) => void;
   onBridgeArrived: (stepId: string) => Promise<void>;
-  /** The step whose wallet prompt or transaction this tab is waiting for. */
   busyStepId: string | null;
   costResult: CostPreviewResult | null;
   costLoading: boolean;
-  /** Why the current costs did not load. */
   costError: string | null;
   staleStepIds: Set<string>;
   expiredStepIds: Set<string>;
   onRefetchCost: () => void;
 }
 
-/**
- * The wide clearing holds the step to act on, first in the document and on the
- * page; the list beside it holds them all.
- */
 export function SequencePlanView({
   plan,
   currentStepId,
@@ -70,11 +61,9 @@ export function SequencePlanView({
   const isComplete = plan.status === 'complete';
   const index = plan.steps.findIndex((s) => s.id === currentStepId);
   const current = plan.steps[index];
-  // Once complete, saying so is the heading of the page.
   const Title = isComplete ? 'p' : 'h1';
   const at = isComplete ? 'complete' : (current?.id ?? 'none');
 
-  // The button that was pressed goes with its step, so carry the focus on to the next.
   const clearing = useRef<HTMLDivElement>(null);
   const was = useRef(at);
   useEffect(() => {
@@ -152,7 +141,6 @@ export function SequencePlanView({
               </motion.div>
             </AnimatePresence>
 
-            {/* Slides when the step above it changes height. */}
             <motion.div layout={still ? false : 'position'} transition={SETTLE}>
               {!isComplete && (
                 <div className="mt-7 max-w-[620px]">
@@ -178,7 +166,6 @@ export function SequencePlanView({
           </div>
         </Clearing>
 
-        {/* However long the list, the moss stops short of it. */}
         <Clearing
           tone="fern"
           bleed="right"
@@ -196,7 +183,5 @@ export function SequencePlanView({
   );
 }
 
-/** The steps are read, so the forest stays under them. */
 const EDGES = { bottom: 60, 'bottom right': 210 };
-/** Without room for forest beside the clearing, it lies above and below. */
 const STACKED_BANK = { top: 120, bottom: 120 };

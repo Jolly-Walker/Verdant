@@ -1,57 +1,41 @@
 import { DEFAULT_MIN_USD_THRESHOLD } from '@/constants/settings';
 import type { CostPreviewResult, Warning } from '@/types/quote';
 
-/**
- * Detect warning conditions per SPECS.md §5.
- * Returns an array of warnings that should be displayed as yellow banners.
- */
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 export function detectWarnings(
   result: Partial<CostPreviewResult>,
   amountUsd: number,
   pendleMaturityMs?: number,
 ): Warning[] {
+  const { steps = [], breakEvenDays, netUpliftDecimal, targetUtilisationDecimal } = result;
   const warnings: Warning[] = [];
+  const isOverHalfPercent = (costs: (number | undefined)[]) =>
+    amountUsd > 0 && costs.reduce<number>((sum, usd) => sum + (usd || 0), 0) / amountUsd > 0.005;
 
-  const totalBridgeFeeUsd = result.steps
-    ? result.steps.reduce((acc, s) => acc + (s.bridgeFeeUsd || 0), 0)
-    : undefined;
-
-  const totalSlippageUsd = result.steps
-    ? result.steps.reduce((acc, s) => acc + (s.slippageUsd || 0), 0)
-    : undefined;
-
-  // Bridge fee > 0.5% of transaction value
-  if (totalBridgeFeeUsd !== undefined && amountUsd > 0 && totalBridgeFeeUsd / amountUsd > 0.005) {
+  if (isOverHalfPercent(steps.map((s) => s.bridgeFeeUsd))) {
     warnings.push({
       type: 'high_bridge_fee',
       message: 'High bridge fee relative to transaction size',
     });
   }
 
-  // Slippage > 0.5%
-  if (totalSlippageUsd !== undefined && amountUsd > 0 && totalSlippageUsd / amountUsd > 0.005) {
+  if (isOverHalfPercent(steps.map((s) => s.slippageUsd))) {
     warnings.push({
       type: 'high_slippage',
       message: 'Significant slippage expected — consider splitting into smaller transactions',
     });
   }
 
-  // Break-even > 30 days
-  if (
-    result.breakEvenDays !== undefined &&
-    result.breakEvenDays !== null &&
-    Number.isFinite(result.breakEvenDays) &&
-    result.breakEvenDays > 30
-  ) {
+  if (breakEvenDays && breakEvenDays > 30 && breakEvenDays !== Infinity) {
     warnings.push({
       type: 'long_breakeven',
       message: 'Long break-even period — only worthwhile for long-term positions',
     });
   }
 
-  // Pendle maturity < 30 days away
   if (pendleMaturityMs !== undefined) {
-    const daysToMaturity = Math.ceil((pendleMaturityMs - Date.now()) / (24 * 60 * 60 * 1000));
+    const daysToMaturity = Math.ceil((pendleMaturityMs - Date.now()) / DAY_MS);
     if (daysToMaturity < 30 && daysToMaturity > 0) {
       warnings.push({
         type: 'pendle_maturity',
@@ -60,7 +44,6 @@ export function detectWarnings(
     }
   }
 
-  // Amount below minimum
   if (amountUsd > 0 && amountUsd < DEFAULT_MIN_USD_THRESHOLD) {
     warnings.push({
       type: 'below_minimum',
@@ -68,24 +51,14 @@ export function detectWarnings(
     });
   }
 
-  // Negative yield uplift (moving to lower APY)
-  if (
-    result.netUpliftDecimal !== undefined &&
-    result.netUpliftDecimal !== null &&
-    result.netUpliftDecimal < 0
-  ) {
+  if (netUpliftDecimal && netUpliftDecimal < 0) {
     warnings.push({
       type: 'negative_uplift',
       message: 'Target APY is lower than current APY — you would earn less after moving',
     });
   }
 
-  // Target protocol utilisation > 90%
-  if (
-    result.targetUtilisationDecimal !== undefined &&
-    result.targetUtilisationDecimal !== null &&
-    result.targetUtilisationDecimal > 0.9
-  ) {
+  if (targetUtilisationDecimal && targetUtilisationDecimal > 0.9) {
     warnings.push({
       type: 'high_utilisation',
       message: 'High utilisation — APY may compress after your deposit',

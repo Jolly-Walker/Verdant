@@ -1,13 +1,13 @@
 import { findListedVault } from '@/constants/vaults';
 import { PROTOCOL_DISPLAY_MAP } from '@/lib/plugins/protocols/metadata';
+import { isBridgeParams } from '@/lib/sequencer/engine';
 import type { SequenceStep } from '@/types/sequencer';
 
 export const UNLISTED_VAULT =
   "This vault is not on Verdant's list for this token and chain, so Verdant will not use it.";
 
-/** Why a live step could never be built, so its plan is refused before anything is signed. */
 export function unsupportedStepReason({ pluginId, buildParams }: SequenceStep): string | null {
-  if ('fromChain' in buildParams) return null;
+  if (isBridgeParams(buildParams)) return null;
   const protocol = PROTOCOL_DISPLAY_MAP[pluginId];
   if (protocol?.unavailableReason) {
     return `${protocol.displayName} is not available. ${protocol.unavailableReason}`;

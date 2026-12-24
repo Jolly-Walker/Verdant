@@ -13,12 +13,8 @@ vi.mock('@/lib/data/prices', () => ({
 
 import { BRIDGE_QUOTE_TTL_MS } from '@/constants/bridges';
 import { fetchWithTimeout } from '@/lib/utils/fetch';
-import type { BridgeQuote, BridgeQuoteParams, ChainId } from '@/types/shared';
+import type { BridgeQuote, BridgeQuoteParams } from '@/types/shared';
 import { layerzeroBridgePlugin } from '../layerzero';
-
-function jsonResponse(body: unknown, ok = true) {
-  return { ok, json: async () => body } as unknown as Response;
-}
 
 describe('layerzeroBridgePlugin', () => {
   const mockNow = 1700000000000;
@@ -26,7 +22,7 @@ describe('layerzeroBridgePlugin', () => {
     fromChain: 'ethereum',
     toChain: 'arbitrum',
     token: 'USDC',
-    amount: '100000000', // 100 USDC (6 decimals)
+    amount: '100000000',
     recipientAddress: '0x1234567890123456789012345678901234567890',
     slippagePercent: 0.1,
   };
@@ -43,7 +39,7 @@ describe('layerzeroBridgePlugin', () => {
 
   it('returns a quote derived from the real Circle fee schedule (standard = 0 bps)', async () => {
     vi.mocked(fetchWithTimeout).mockResolvedValueOnce(
-      jsonResponse([
+      Response.json([
         { finalityThreshold: 1000, minimumFee: 1 },
         { finalityThreshold: 2000, minimumFee: 0 },
       ]),
@@ -53,24 +49,20 @@ describe('layerzeroBridgePlugin', () => {
 
     expect(quote).not.toBeNull();
     expect(quote?.bridgeId).toBe('layerzero');
-    expect(quote?.feeUsd).toBe(0); // standard transfer, 0 bps
+    expect(quote?.feeUsd).toBe(0);
     expect(quote?.expectedOutputAmount).toBe('100000000');
-    // @ts-expect-error - accessing rawQuote
-    expect(quote?.rawQuote.destDomain).toBe(3); // Arbitrum
-    // @ts-expect-error - accessing rawQuote
-    expect(quote?.rawQuote.minFinalityThreshold).toBe(2000);
+    expect(quote?.rawQuote).toMatchObject({ destDomain: 3, minFinalityThreshold: 2000 });
     expect(quote?.expiresAt.getTime()).toBe(mockNow + BRIDGE_QUOTE_TTL_MS);
   });
 
   it('computes a non-zero fee when the route charges bps', async () => {
-    // 10 bps on 100 USDC = 0.1 USDC
     vi.mocked(fetchWithTimeout).mockResolvedValueOnce(
-      jsonResponse([{ finalityThreshold: 2000, minimumFee: 10 }]),
+      Response.json([{ finalityThreshold: 2000, minimumFee: 10 }]),
     );
 
     const quote = await layerzeroBridgePlugin.getQuote(mockQuoteParams);
     expect(quote?.feeUsd).toBeCloseTo(0.1, 6);
-    expect(quote?.expectedOutputAmount).toBe('99900000'); // 100 - 0.1 USDC
+    expect(quote?.expectedOutputAmount).toBe('99900000');
   });
 
   it('falls back to a 0-fee quote when the fee API is unreachable', async () => {
@@ -109,7 +101,7 @@ describe('layerzeroBridgePlugin', () => {
 
   it('reports complete once Circle has attested the burn', async () => {
     vi.mocked(fetchWithTimeout).mockResolvedValueOnce(
-      jsonResponse({
+      Response.json({
         messages: [
           {
             status: 'complete',
@@ -127,7 +119,7 @@ describe('layerzeroBridgePlugin', () => {
 
   it('reports pending while awaiting confirmations', async () => {
     vi.mocked(fetchWithTimeout).mockResolvedValueOnce(
-      jsonResponse({ messages: [{ status: 'pending_confirmations', attestation: null }] }),
+      Response.json({ messages: [{ status: 'pending_confirmations', attestation: null }] }),
     );
     const status = await layerzeroBridgePlugin.pollStatus('0x123', 'ethereum');
     expect(status.status).toBe('pending');
@@ -148,7 +140,7 @@ describe('layerzeroBridgePlugin', () => {
     const mockQuote: Partial<BridgeQuote> = {
       bridgeId: 'layerzero',
       rawQuote: {
-        fromChain: 'solana' as unknown as ChainId,
+        fromChain: 'solana',
         amount: '1000000',
         destDomain: 3,
       },

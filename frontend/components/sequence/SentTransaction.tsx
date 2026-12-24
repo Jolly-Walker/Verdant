@@ -10,21 +10,14 @@ import { getChainDisplayName } from '@/lib/utils/chains';
 import type { SequenceStep } from '@/types/sequencer';
 
 interface SentTransactionProps {
-  /** A step in `signing`. */
   step: SequenceStep;
   problem: string | null;
-  /** Whether this tab is waiting for the wallet or the network right now. */
   isBusy: boolean;
   onResume: () => void;
   /** Without a hash: the wallet never sent it, so start the step again. */
   onRecover: (txHash?: string) => void;
 }
 
-/**
- * A step between the wallet prompt and its transaction being mined. After a
- * reload or a lost wallet answer it asks the user what happened, because signing
- * again could send the same funds twice.
- */
 export function SentTransaction({
   step,
   problem,
@@ -98,14 +91,7 @@ function State({ mark, title, children }: { mark: ReactNode; title: string; chil
   );
 }
 
-function HashForm({
-  wasSped,
-  onSubmit,
-}: {
-  /** A hash is known, so another one can only be its replacement. */
-  wasSped: boolean;
-  onSubmit: (txHash: string) => void;
-}) {
+function HashForm({ wasSped, onSubmit }: { wasSped: boolean; onSubmit: (txHash: string) => void }) {
   const [hash, setHash] = useState('');
   const isHash = /^0x[0-9a-fA-F]{64}$/.test(hash.trim());
   return (

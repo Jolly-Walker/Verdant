@@ -1,4 +1,3 @@
-/** The filter behind `.hollow` in globals.css: the edge of a hollow wanders like ground, not a card. */
 export function RaggedEdge() {
   return (
     <svg aria-hidden="true" width="0" height="0" className="absolute">

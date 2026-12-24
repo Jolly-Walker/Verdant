@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 
-// Mock server-only before other imports
 vi.mock('server-only', () => ({}));
 
 import { Connection } from '@solana/web3.js';

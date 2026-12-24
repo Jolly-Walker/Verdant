@@ -20,13 +20,10 @@ interface Call {
 
 interface World {
   asset: string;
-  /** Deposits in dollars, and what 1 share is worth, by days ago. */
-  deposits: (daysAgo: number) => number;
+  depositsUsd: (daysAgo: number) => number;
   share: (daysAgo: number, address?: string) => number;
-  /** How far off the asked date the node's answer is, in days. */
-  drift: number;
+  daysOffAsked: number;
   depositWorks: boolean;
-  /** What a holder's withdrawal does, by position in the list. */
   exit: (holder: number) => { works: boolean; paidShare: number };
   holdings: number;
 }
@@ -42,15 +39,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   world = {
     asset: USDC,
-    deposits: () => 50_000_000,
+    depositsUsd: () => 50_000_000,
     share: (daysAgo) => 1.1 - daysAgo * 0.0001,
-    drift: 0,
+    daysOffAsked: 0,
     depositWorks: true,
     exit: () => ({ works: true, paidShare: 1 }),
     holdings: 1_000_000,
   };
 
-  // The block number doubles as its timestamp, so the fake chain can date any read.
   fetchMock.mockImplementation(async (url: string) => {
     const timestamp = Number(url.split('/').at(-1));
     return { ok: true, json: async () => ({ height: timestamp, timestamp }) };
@@ -58,14 +54,14 @@ beforeEach(() => {
 
   multicall.mockImplementation(async ({ contracts, blockNumber, allowFailure = true }) => {
     const nowS = Math.floor(Date.now() / 1000);
-    const at = blockNumber === undefined ? nowS : Number(blockNumber) + world.drift * DAY;
-    const daysAgo = Math.round((nowS - at) / DAY);
+    const at = blockNumber === undefined ? nowS : Number(blockNumber) + world.daysOffAsked * DAY;
+    const daysAgo = Math.floor((nowS - at) / DAY);
     const answer = ({ address, functionName, args }: Call) => {
       switch (functionName) {
         case 'getCurrentBlockTimestamp':
           return BigInt(at);
         case 'totalAssets':
-          return BigInt(Math.round(world.deposits(daysAgo) * 1e6));
+          return BigInt(Math.round(world.depositsUsd(daysAgo) * 1e6));
         case 'convertToAssets':
           return BigInt(Math.round(Number(args?.[0]) * world.share(daysAgo, address)));
         case 'balanceOf':
@@ -131,7 +127,7 @@ beforeEach(() => {
 
 describe('checkVault', () => {
   it('passes a healthy vault and says how its share value and deposits moved', async () => {
-    world.deposits = (daysAgo) => (daysAgo >= 90 ? 200_000_000 : 50_000_000);
+    world.depositsUsd = (daysAgo) => (daysAgo >= 90 ? 200_000_000 : 50_000_000);
     const result = await checkVault(vault);
     expect(result).toMatchObject({ ok: true, depositsUsd: 50_000_000, depositsChange90d: -0.75 });
     expect(result.ok && result.shareValueChange30d).toBeCloseTo(0.0027, 3);
@@ -142,8 +138,7 @@ describe('checkVault', () => {
     ['refuses a deposit', () => (world.depositWorks = false), /does not accept deposits/],
     ['pays nobody', () => (world.exit = () => ({ works: false, paidShare: 0 })), /withdrawals/],
     [
-      // Some vaults queue the request: the call succeeds and no money moves.
-      'accepts a withdrawal but sends nothing',
+      'queues a withdrawal and sends nothing',
       () => (world.exit = () => ({ works: true, paidShare: 0 })),
       /withdrawals/,
     ],
@@ -153,15 +148,15 @@ describe('checkVault', () => {
       /withdrawals/,
     ],
     ['has no large holder left to try', () => (world.holdings = 5), /withdrawals/],
-    ['is small', () => (world.deposits = () => 4_900_000), /\$5M/],
+    ['is small', () => (world.depositsUsd = () => 4_900_000), /\$5M/],
     [
       'was not there a year ago',
-      () => (world.deposits = (d) => (d > 200 ? 0 : 50_000_000)),
+      () => (world.depositsUsd = (d) => (d > 200 ? 0 : 50_000_000)),
       /full year/,
     ],
     [
       'lost over a quarter of its deposits in 30 days',
-      () => (world.deposits = (d) => (d >= 30 ? 70_000_000 : 50_000_000)),
+      () => (world.depositsUsd = (d) => (d >= 30 ? 70_000_000 : 50_000_000)),
       /deposits/,
     ],
     [
@@ -196,13 +191,12 @@ describe('checkVault', () => {
   });
 
   it('allows a fall in deposits of up to a quarter', async () => {
-    world.deposits = (d) => (d >= 30 ? 60_000_000 : 50_000_000);
+    world.depositsUsd = (d) => (d >= 30 ? 60_000_000 : 50_000_000);
     expect((await checkVault(vault)).ok).toBe(true);
   });
 
   it.each<[string, () => void]>([
-    // Some nodes ignore the block asked for and answer with today, which hides every fall.
-    ['a node answers for another date', () => (world.drift = 5)],
+    ['a node answers for another date', () => (world.daysOffAsked = 5)],
     ['a read fails', () => multicall.mockRejectedValue(new Error('429'))],
     ['the simulation fails', () => simulateBlocks.mockRejectedValue(new Error('down'))],
     ['a past block cannot be found', () => fetchMock.mockResolvedValue({ ok: false, status: 500 })],
@@ -212,7 +206,7 @@ describe('checkVault', () => {
     expect(!result.ok && result.problem).toMatch(/could not check/);
   });
 
-  it('keeps an answer for a while, but checks again when asked to', async () => {
+  it('keeps an answer for a while, but reads today again when asked to', async () => {
     await checkVault(vault);
     const [reads, simulations] = [multicall.mock.calls.length, simulateBlocks.mock.calls.length];
     await checkVault(vault);
@@ -220,7 +214,6 @@ describe('checkVault', () => {
 
     world.depositWorks = false;
     expect((await checkVault(vault, { fresh: true })).ok).toBe(false);
-    // The past does not change, so only today is read again.
     expect(multicall.mock.calls.length - reads).toBeLessThan(5);
   });
 

@@ -11,19 +11,14 @@ vi.mock('@/lib/server/rpc', () => ({
   fetchGasPrice: vi.fn().mockResolvedValue(20),
 }));
 
-vi.mock('@/lib/simulation/simulate', () => ({
-  estimateBridgeGas: vi.fn().mockResolvedValue(150_000),
-  estimateDepositGas: vi.fn().mockResolvedValue(120_000),
-}));
-
 vi.mock('@/lib/data/defillama', () => ({
   findPoolApy: vi.fn(),
 }));
 
 import { findPoolApy } from '@/lib/data/defillama';
-import { calculateCostPreview } from '../calculator';
+import { calculateMoveCost } from '../calculator';
 
-describe('calculateCostPreview — legacy quote path APY lookup', () => {
+describe('calculateMoveCost', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(findPoolApy).mockResolvedValue({
@@ -36,7 +31,7 @@ describe('calculateCostPreview — legacy quote path APY lookup', () => {
   });
 
   it('resolves ProtocolId/ChainId to DefiLlama slug + chain name before lookup', async () => {
-    const result = await calculateCostPreview({
+    const result = await calculateMoveCost({
       asset: 'USDC',
       amountUsd: 10_000,
       sourceProtocol: 'aave',
@@ -45,11 +40,9 @@ describe('calculateCostPreview — legacy quote path APY lookup', () => {
       destChain: 'base',
     });
 
-    // Must use DefiLlama identifiers ('aave-v3' / 'Ethereum'), NOT raw ids.
     expect(findPoolApy).toHaveBeenCalledWith('aave-v3', 'Ethereum', 'USDC');
     expect(findPoolApy).toHaveBeenCalledWith('morpho-blue', 'Base', 'USDC');
 
-    // And the APYs flow through as non-zero rather than collapsing to 0.
     expect(result.currentApyDecimal).toBe(0.05);
     expect(result.targetApyDecimal).toBe(0.05);
   });
@@ -65,7 +58,7 @@ describe('calculateCostPreview — legacy quote path APY lookup', () => {
         utilisationDecimal: null,
       };
     });
-    const result = await calculateCostPreview({
+    const result = await calculateMoveCost({
       asset: 'USDC',
       amountUsd: 10_000,
       sourceProtocol: 'aave',

@@ -1,47 +1,26 @@
 import 'server-only';
-import { encodeFunctionData, erc20Abi, type Hex, isAddress, parseAbi } from 'viem';
+import { encodeFunctionData, type Hex, isAddress, parseAbi } from 'viem';
+import { z } from 'zod';
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
 import { BuildRefusal } from '@/lib/plugins/errors';
 import { readableAmount, toBaseUnits } from '@/lib/utils/units';
-import type { ChainId, RawPosition, Reward, TxBuildParams, UnsignedTx } from '@/types/shared';
-import type { ClaimParams, ProtocolPlugin, RewardFetcher } from '../types/protocol-plugin';
+import type { ChainId, RawPosition, TxBuildParams, UnsignedTx } from '@/types/shared';
+import { evmChainId } from '../chains/metadata';
+import { approveTx } from '../erc20';
+import type { ProtocolPlugin } from '../types/protocol-plugin';
 
-/**
- * Pendle YieldToken ABI — subset for redeeming accrued interest and rewards.
- * Source: https://docs.pendle.finance/Developers/Contracts/YieldToken
- */
-const PENDLE_YT_ABI = parseAbi([
+const PENDLE_API = 'https://api-v2.pendle.finance/core';
+const DEFAULT_SLIPPAGE = 0.01;
+const SUPPORTED_CHAINS: ChainId[] = ['ethereum', 'arbitrum'];
+
+const YT_ABI = parseAbi([
   'function redeemDueInterestAndRewards(address user, bool redeemInterest, bool redeemRewards) returns (uint256 interestOut, uint256[] rewardsOut)',
-  'function getRewardTokens() view returns (address[])',
-  'function userInterest(address user) view returns (uint128 lastPYIndex, uint256 accruedInterest)',
 ]);
 
-/**
- * Pendle API base URLs.
- * Source: https://api-v2.pendle.finance/core/docs
- */
-const PENDLE_API_BASE = 'https://api-v2.pendle.finance/core/v1';
-const PENDLE_API_CORE = 'https://api-v2.pendle.finance/core';
+const pendleChainId = (chain: ChainId) =>
+  SUPPORTED_CHAINS.includes(chain) ? evmChainId(chain) : undefined;
 
-/** Chain ID numeric mapping for Pendle API */
-const PENDLE_CHAIN_IDS: Record<string, number> = {
-  ethereum: 1,
-  arbitrum: 42161,
-};
-
-/** EVM numeric chain IDs for transaction building */
-const EVM_CHAIN_IDS: Record<string, number> = {
-  ethereum: 1,
-  arbitrum: 42161,
-  base: 8453,
-};
-
-interface PendleUserPosition {
-  marketAddress: string;
-  ytAddress: string;
-  pendingYield?: { token: string; amount: number; amountUsd: number };
-}
-
+/** One market in Pendle's `user-balances` answer. Which fields it fills varies by market. */
 interface PendleBalance {
   ytBalance?: string | number;
   market?: { address: string };
@@ -56,49 +35,61 @@ interface PendleBalance {
   };
 }
 
-/**
- * Fetches pending yields and rewards for a user across all Pendle markets on a chain.
- */
-async function fetchPendleUserRewards(
-  address: string,
-  chainId: number,
-): Promise<PendleUserPosition[]> {
+interface Holding {
+  market: string;
+  yt: string;
+  ytBalance: number;
+  underlyingAsset?: string;
+  yieldToken?: string;
+  yieldAmount: number;
+  yieldUsd: number;
+}
+
+async function fetchHoldings(address: string, chainId: number): Promise<Holding[]> {
   try {
-    const url = `${PENDLE_API_BASE}/${chainId}/user-balances/${address}`;
-    const res = await fetch(url, {
+    const res = await fetch(`${PENDLE_API}/v1/${chainId}/user-balances/${address}`, {
       next: { revalidate: 60 },
       signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) return [];
-    const data = await res.json();
-
-    // Pendle API response structure: { balances: [{ market, ytBalance, pendingYields }] }
-    const balances: PendleBalance[] = data.balances ?? data.results ?? [];
-    return balances
-      .filter((b) => Number(b.ytBalance ?? 0) > 0 || Number(b.pendingYield?.amount ?? 0) > 0)
-      .map((b) => ({
-        marketAddress: b.market?.address ?? b.marketAddress ?? '',
-        ytAddress: b.yt?.address ?? b.ytAddress ?? '',
-        pendingYield: b.pendingYield
-          ? {
-              token: b.pendingYield.token?.symbol ?? b.underlyingAsset ?? 'SY',
-              amount: Number(b.pendingYield.amount ?? 0),
-              amountUsd: Number(b.pendingYield.amountUsd ?? 0),
-            }
-          : undefined,
-      }));
+    const json: { balances?: PendleBalance[]; results?: PendleBalance[] } = await res.json();
+    return (json.balances ?? json.results ?? []).map((b) => ({
+      market: b.market?.address ?? b.marketAddress ?? '',
+      yt: b.yt?.address ?? b.ytAddress ?? '',
+      ytBalance: Number(b.ytBalance ?? 0),
+      underlyingAsset: b.underlyingAsset,
+      yieldToken: b.pendingYield?.token?.symbol,
+      yieldAmount: Number(b.pendingYield?.amount ?? 0),
+      yieldUsd: Number(b.pendingYield?.amountUsd ?? 0),
+    }));
   } catch {
     return [];
   }
 }
 
-interface PendleConvertResult {
-  to: string;
-  data: string;
-  amountOut?: string;
+async function fetchPositions(address: string, chain: ChainId): Promise<RawPosition[]> {
+  const chainId = pendleChainId(chain);
+  if (!chainId) return [];
+
+  const holdings = await fetchHoldings(address, chainId);
+  return holdings
+    .filter((h) => h.ytBalance > 0)
+    .map((h) => ({
+      id: `pendle-yt-${chain}-${h.market || h.yt}`,
+      protocol: 'pendle',
+      chain,
+      asset: h.underlyingAsset ?? h.yieldToken ?? 'YT',
+      assetAddress: h.yt,
+      amount: h.ytBalance,
+      amountUsd: h.yieldUsd,
+      currentApy: null,
+      positionType: 'pendle-yt',
+      claimableRewards: [],
+      metadata: { marketAddress: h.market, ytAddress: h.yt },
+    }));
 }
 
-/** The part of the Convert API's answer Verdant reads. The best route comes first. */
+/** The best route comes first. */
 interface PendleConvertResponse {
   routes?: {
     tx?: { to?: string; data?: string; value?: string };
@@ -106,29 +97,25 @@ interface PendleConvertResponse {
   }[];
 }
 
-/**
- * Calls Pendle's Convert API to turn a token into another (PT to underlying, before
- * or after maturity) and checks that the transaction pays `receiver` and sends no ETH.
- * Source: https://docs.pendle.finance/pendle-v2-dev/Backend/HostedSdk
- */
 async function fetchPendleConvert(opts: {
   chainId: number;
   receiver: string;
-  slippage: number; // decimal, e.g. 0.01 = 1%
+  slippage: number;
   tokenIn: string;
-  amountIn: string; // smallest units
+  baseUnitsIn: string;
   tokenOut: string;
-}): Promise<PendleConvertResult> {
+}) {
   const qs = new URLSearchParams({
     receiver: opts.receiver,
     slippage: String(opts.slippage),
     tokensIn: opts.tokenIn,
-    amountsIn: opts.amountIn,
+    amountsIn: opts.baseUnitsIn,
     tokensOut: opts.tokenOut,
     enableAggregator: 'true',
   });
-  const url = `${PENDLE_API_CORE}/v2/sdk/${opts.chainId}/convert?${qs.toString()}`;
-  const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+  const res = await fetch(`${PENDLE_API}/v2/sdk/${opts.chainId}/convert?${qs}`, {
+    signal: AbortSignal.timeout(15_000),
+  });
   if (!res.ok) throw new Error(`Pendle convert API error: ${res.status}`);
 
   const json: PendleConvertResponse = await res.json();
@@ -152,252 +139,149 @@ async function fetchPendleConvert(opts: {
 }
 
 /**
- * Previews the underlying output of a PT → underlying redemption using Pendle's
- * real Convert API (the same `/v2/sdk/{chainId}/convert` endpoint `buildTx` uses).
- * Returns the expected output in the token's smallest units, or `null` when the
- * chain/tokens are unsupported or the API does not report `amountOut`.
- *
- * Callers must treat this as an estimate: actual redemption output can drift with
- * market price near maturity, so apply a slippage buffer before relying on it and
- * let the mandatory simulation gate re-validate at execution.
+ * What redeeming a PT would pay now, in the underlying's base units, or null if unknown.
+ * It is an estimate: the price moves before the redemption is signed.
  */
 export async function previewPendleRedemption(opts: {
   chain: ChainId;
   receiver: string;
   ptAddress: string;
-  amountIn: string; // PT amount in smallest units
+  /** In the PT's base units. */
+  amountIn: string;
   underlyingAddress: string;
   slippagePercent: number;
 }): Promise<string | null> {
-  const chainId = PENDLE_CHAIN_IDS[opts.chain];
-  if (!chainId) return null;
-  if (!opts.ptAddress || !opts.underlyingAddress) return null;
+  const chainId = pendleChainId(opts.chain);
+  if (!chainId || !opts.ptAddress || !opts.underlyingAddress) return null;
 
   try {
-    const result = await fetchPendleConvert({
+    const { amountOut } = await fetchPendleConvert({
       chainId,
       receiver: opts.receiver,
       slippage: opts.slippagePercent / 100,
       tokenIn: opts.ptAddress,
-      amountIn: opts.amountIn,
+      baseUnitsIn: opts.amountIn,
       tokenOut: opts.underlyingAddress,
     });
-    return result.amountOut ?? null;
+    return amountOut ?? null;
   } catch {
     return null;
   }
 }
 
+const RedeemParamsSchema = z.object({
+  isWei: z.boolean().optional(),
+  ptAddress: z.string().optional(),
+  underlyingAsset: z.string().optional(),
+  slippagePercent: z.number().optional(),
+});
+
+function toAddress(addressOrSymbol: string | undefined, chain: ChainId): string | undefined {
+  if (!addressOrSymbol) return undefined;
+  if (isAddress(addressOrSymbol, { strict: false })) return addressOrSymbol;
+  return SUPPORTED_TOKENS[addressOrSymbol.toUpperCase()]?.addresses[chain];
+}
+
+function ptBaseUnits(amount: string, ptSymbol: string): string {
+  const decimals = SUPPORTED_TOKENS[ptSymbol.toUpperCase()]?.decimals;
+  if (decimals === undefined) {
+    throw new Error(
+      `Pendle buildTx cannot determine input-token decimals for ${ptSymbol}; pass a pre-scaled amount with extraParams.isWei.`,
+    );
+  }
+  return toBaseUnits(amount, decimals).toString();
+}
+
+async function buildTx({
+  chain,
+  asset,
+  amount,
+  userAddress,
+  extraParams,
+}: TxBuildParams): Promise<UnsignedTx[]> {
+  const chainId = pendleChainId(chain);
+  if (!chainId) throw new Error(`Pendle is not supported on ${chain}`);
+
+  const { isWei, ptAddress, underlyingAsset, slippagePercent } = RedeemParamsSchema.parse(
+    extraParams ?? {},
+  );
+  const tokenOut = toAddress(underlyingAsset, chain) ?? toAddress(asset, chain);
+  if (!ptAddress || !tokenOut) {
+    throw new BuildRefusal(
+      'Verdant needs the address of the Pendle token (tokenIn) and a token it knows to redeem it for.',
+    );
+  }
+  const baseUnitsIn = isWei ? amount : ptBaseUnits(amount, asset);
+
+  const convert = await fetchPendleConvert({
+    chainId,
+    receiver: userAddress,
+    slippage: slippagePercent ? slippagePercent / 100 : DEFAULT_SLIPPAGE,
+    tokenIn: ptAddress,
+    baseUnitsIn,
+    tokenOut,
+  });
+
+  const shown = `${readableAmount(amount, asset, isWei === true)} ${asset}`;
+  return [
+    approveTx({
+      chainId,
+      token: ptAddress,
+      // Pendle can move its router, so it says to approve the one each answer names.
+      spender: convert.to,
+      amount: BigInt(baseUnitsIn),
+      description: `Approve Pendle to spend ${shown}`,
+    }),
+    {
+      chainId,
+      to: convert.to,
+      data: convert.data,
+      value: 0n,
+      description: `Redeem ${shown} on Pendle`,
+    },
+  ];
+}
+
 export const pendlePlugin: ProtocolPlugin = {
   id: 'pendle',
   displayName: 'Pendle',
-  supportedChains: ['ethereum', 'arbitrum'],
-  supportedPositionTypes: ['pendle-pt', 'pendle-yt'],
+  supportedChains: SUPPORTED_CHAINS,
   defillamaSlug: 'pendle-v2',
-  addresses: {
-    ethereum: { poolAddress: '0x888888888889758F76e7103c6CbF23ABbF58F946' },
-    arbitrum: { poolAddress: '0x888888888889758F76e7103c6CbF23ABbF58F946' },
-  },
-  fetcher: {
-    // Best-effort: derives PT/YT positions from the same user-balances endpoint
-    // the rewards path uses. Field availability varies by market; entries are
-    // mapped defensively and unknown shapes are skipped rather than guessed.
-    fetchPositions: async (address: string, chain: ChainId): Promise<RawPosition[]> => {
-      const chainId = PENDLE_CHAIN_IDS[chain];
+  fetcher: { fetchPositions },
+  builder: { buildTx },
+  rewards: {
+    async fetchRewards(address, chain) {
+      const chainId = pendleChainId(chain);
       if (!chainId) return [];
 
-      try {
-        const res = await fetch(`${PENDLE_API_BASE}/${chainId}/user-balances/${address}`, {
-          next: { revalidate: 60 },
-          signal: AbortSignal.timeout(15_000),
-        });
-        if (!res.ok) return [];
-        const data = await res.json();
-        const balances: PendleBalance[] = data.balances ?? data.results ?? [];
-
-        const positions: RawPosition[] = [];
-        for (const b of balances) {
-          const ytBalance = Number(b.ytBalance ?? 0);
-          if (ytBalance <= 0) continue;
-          const marketAddress = b.market?.address ?? b.marketAddress ?? '';
-          const ytAddress = b.yt?.address ?? b.ytAddress ?? '';
-          positions.push({
-            id: `pendle-yt-${chain}-${marketAddress || ytAddress}`,
-            protocol: 'pendle',
-            chain,
-            asset: b.underlyingAsset ?? b.pendingYield?.token?.symbol ?? 'YT',
-            assetAddress: ytAddress,
-            amount: ytBalance,
-            amountUsd: Number(b.pendingYield?.amountUsd ?? 0),
-            currentApy: null,
-            positionType: 'pendle-yt',
-            claimableRewards: [],
-            metadata: { marketAddress, ytAddress },
-          });
-        }
-        return positions;
-      } catch {
-        return [];
-      }
+      const holdings = await fetchHoldings(address, chainId);
+      return holdings
+        .filter((h) => h.yieldAmount > 0)
+        .map((h) => ({
+          token: h.yieldToken ?? h.underlyingAsset ?? 'SY',
+          amount: h.yieldAmount.toFixed(8),
+          amountUsd: h.yieldUsd,
+        }));
     },
-  },
-  builder: {
-    // Builds a real redeem/swap transaction via Pendle's Convert API. The caller
-    // supplies the PT/SY token (extraParams.tokenIn) and the desired output
-    // token (extraParams.tokenOut, or resolved from `asset`). Amounts are wei.
-    buildTx: async (params: TxBuildParams): Promise<UnsignedTx[]> => {
-      const chainId = PENDLE_CHAIN_IDS[params.chain];
-      const evmChainId = EVM_CHAIN_IDS[params.chain];
-      if (!chainId || !evmChainId) {
-        throw new Error(`Pendle is not supported on ${params.chain}`);
-      }
 
-      // Accept either tokenIn or the template's ptAddress for the input token.
-      const tokenIn =
-        (params.extraParams?.tokenIn as string | undefined) ??
-        (params.extraParams?.ptAddress as string | undefined);
+    async buildClaimTx({ address, chain }) {
+      const chainId = pendleChainId(chain);
+      if (!chainId) throw new Error(`Pendle rewards not supported on ${chain}`);
 
-      // Output token: an explicit address, else resolve the underlyingAsset /
-      // asset symbol against the token registry.
-      const resolveAddress = (value?: string): string | undefined => {
-        if (!value) return undefined;
-        if (/^0x[a-fA-F0-9]{40}$/.test(value)) return value;
-        return SUPPORTED_TOKENS[value.toUpperCase()]?.addresses[params.chain];
-      };
-      const underlyingSymbol = params.extraParams?.underlyingAsset as string | undefined;
-      const tokenOut =
-        (params.extraParams?.tokenOut as string | undefined) ??
-        resolveAddress(underlyingSymbol) ??
-        resolveAddress(params.asset);
-
-      if (!tokenIn || !tokenOut) {
-        throw new BuildRefusal(
-          'Verdant needs the address of the Pendle token (tokenIn) and a token it knows to redeem it for.',
-        );
-      }
-
-      // `amountIn` is the INPUT (PT/SY) token quantity, so a non-wei amount must
-      // be scaled by the INPUT token's decimals — NOT the output/underlying's
-      // (scaling by the output mis-sizes the redeem whenever they differ, e.g. a
-      // 6-dec PT redeemed to an 18-dec underlying would be 1e12× too large). PT
-      // symbols are often absent from the registry; when we cannot determine the
-      // input decimals we REFUSE rather than guess 18 and silently mis-size a
-      // non-18-decimal token. Callers pass a pre-scaled amount with `isWei: true`
-      // or supply `extraParams.tokenInDecimals`.
-      const isWei = params.extraParams?.isWei === true;
-      let amountIn: string;
-      if (isWei) {
-        amountIn = params.amount;
-      } else {
-        const tokenInDecimals =
-          (params.extraParams?.tokenInDecimals as number | undefined) ??
-          SUPPORTED_TOKENS[params.asset.toUpperCase()]?.decimals;
-        if (tokenInDecimals === undefined) {
-          throw new Error(
-            `Pendle buildTx cannot determine input-token decimals for ${params.asset}; ` +
-              `pass extraParams.tokenInDecimals or a pre-scaled amount with extraParams.isWei.`,
-          );
-        }
-        amountIn = toBaseUnits(params.amount, tokenInDecimals).toString();
-      }
-      const slippage = (params.extraParams?.slippagePercent as number | undefined)
-        ? (params.extraParams!.slippagePercent as number) / 100
-        : 0.01;
-
-      const result = await fetchPendleConvert({
-        chainId,
-        receiver: params.userAddress,
-        slippage,
-        tokenIn,
-        amountIn,
-        tokenOut,
-      });
-
-      const shown = `${readableAmount(params.amount, params.asset, isWei)} ${params.asset}`;
-      return [
-        {
-          chainId: evmChainId,
-          to: tokenIn,
+      const holdings = await fetchHoldings(address, chainId);
+      return holdings
+        .filter((h) => h.yieldAmount > 0 && h.yt)
+        .map((h) => ({
+          chainId,
+          to: h.yt,
           data: encodeFunctionData({
-            abi: erc20Abi,
-            functionName: 'approve',
-            // Pendle may move its router, so it says to use the one each answer names.
-            args: [result.to as Hex, BigInt(amountIn)],
+            abi: YT_ABI,
+            functionName: 'redeemDueInterestAndRewards',
+            args: [address as Hex, true, true],
           }),
           value: 0n,
-          description: `Approve Pendle to spend ${shown}`,
-        },
-        {
-          chainId: evmChainId,
-          to: result.to,
-          data: result.data,
-          value: 0n,
-          description: `Redeem ${shown} on Pendle`,
-        },
-      ];
-    },
-    describeAction: (params) => {
-      if (params.action === 'withdraw') {
-        return `Redeem ${params.asset} on Pendle`;
-      }
-      return `Pendle ${params.action}`;
+          description: `Claim Pendle YT interest & rewards (market ${h.market.slice(0, 10)}...)`,
+        }));
     },
   },
-  rewards: {
-    fetchRewards: async (address: string, chain: ChainId): Promise<Reward[]> => {
-      const chainId = PENDLE_CHAIN_IDS[chain];
-      if (!chainId) return [];
-
-      const positions = await fetchPendleUserRewards(address, chainId);
-      const rewards: Reward[] = [];
-
-      for (const pos of positions) {
-        if (!pos.pendingYield) continue;
-        const { token, amount, amountUsd } = pos.pendingYield;
-        if (amount <= 0) continue;
-
-        rewards.push({
-          token,
-          amount: amount.toFixed(8),
-          amountUsd,
-        });
-      }
-
-      return rewards;
-    },
-
-    buildClaimTx: async (params: ClaimParams): Promise<UnsignedTx[]> => {
-      const { address, chain } = params;
-      const chainId = PENDLE_CHAIN_IDS[chain];
-      const evmChainId = EVM_CHAIN_IDS[chain];
-      if (!chainId || !evmChainId) {
-        throw new Error(`Pendle rewards not supported on ${chain}`);
-      }
-
-      const positions = await fetchPendleUserRewards(address, chainId);
-      const txs: UnsignedTx[] = [];
-
-      for (const pos of positions) {
-        if (!pos.pendingYield || !pos.ytAddress) continue;
-        if (pos.pendingYield.amount <= 0) continue;
-
-        // Call redeemDueInterestAndRewards on the YT contract
-        const claimData = encodeFunctionData({
-          abi: PENDLE_YT_ABI,
-          functionName: 'redeemDueInterestAndRewards',
-          args: [address as `0x${string}`, true, true],
-        });
-
-        txs.push({
-          chainId: evmChainId,
-          to: pos.ytAddress,
-          data: claimData,
-          value: 0n,
-          description: `Claim Pendle YT interest & rewards (market ${pos.marketAddress.slice(0, 10)}...)`,
-        });
-      }
-
-      return txs;
-    },
-  } satisfies RewardFetcher,
 };

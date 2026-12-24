@@ -6,20 +6,26 @@ it.each<[string | number, number, bigint]>([
   ['.5', 6, 500_000n],
   ['5.', 6, 5_000_000n],
   [' 100 ', 6, 100_000_000n],
-  // Beyond what a float holds exactly.
   ['123456789.123456789012345678', 18, 123456789123456789012345678n],
-  // Digits the token cannot hold are dropped, never rounded up.
   ['0.9999999', 6, 999_999n],
-  // A number that prints with an exponent, and one with float noise.
   [1e-7, 18, 100_000_000_000n],
-  [42003.4 - 3.4, 6, 42_000_000_000n],
-  // A balance longer than a float holds is cut, so it cannot exceed what is held.
-  [Number('1.234567890123456789'), 18, 1_234_567_890_123_450_000n],
-  [Number('12.34567890123456789'), 18, 12_345_678_901_234_500_000n],
-  [0.1 + 0.2, 18, 300_000_000_000_000_000n],
   [2.5e21, 0, 2_500_000_000_000_000_000_000n],
 ])('turns %s with %i decimals into %s', (amount, decimals, expected) => {
   expect(toBaseUnits(amount, decimals)).toBe(expected);
+});
+
+it.each([
+  [42003.4 - 3.4, 6, 42_000_000_000n],
+  [0.1 + 0.2, 18, 300_000_000_000_000_000n],
+])('drops the float noise in %s', (amount, decimals, expected) => {
+  expect(toBaseUnits(amount, decimals)).toBe(expected);
+});
+
+it.each([
+  [Number('1.234567890123456789'), 1_234_567_890_123_450_000n],
+  [Number('12.34567890123456789'), 12_345_678_901_234_500_000n],
+])('cuts %s where a float stops being exact, so it cannot exceed what is held', (amount, expected) => {
+  expect(toBaseUnits(amount, 18)).toBe(expected);
 });
 
 it.each([

@@ -1,6 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { chainName } from '@/components/chainName';
 import { BridgeDelivery } from '@/components/execute/BridgeDelivery';
 import { StepOneBridge } from '@/components/execute/StepOneBridge';
 import { AlertIcon } from '@/components/ui/AlertIcon';
@@ -11,12 +12,11 @@ import { getChainDisplayName } from '@/lib/utils/chains';
 import { formatToken, formatUsd } from '@/lib/utils/formatting';
 import type { Warning } from '@/types/quote';
 import type { SequenceStep, SimulationResult, StateChange } from '@/types/sequencer';
-import type { BridgeId, ChainId } from '@/types/shared';
+import type { BridgeId } from '@/types/shared';
 import { DoneMark } from './DoneMark';
 import { SentTransaction } from './SentTransaction';
 import type { TrailStep } from './trail';
 
-/** Why an attempt to simulate or sign did not go through, and the step it was for. */
 export interface StepProblem {
   stepId: string;
   message: string;
@@ -25,21 +25,16 @@ export interface StepProblem {
 interface CurrentStepProps extends TrailStep {
   total: number;
   isQuoteExpired: boolean;
-  /** From the last attempt. It can be about the step before this one. */
   problem: StepProblem | null;
-  /** What to weigh about the plan as a whole, read before signing any step of it. */
   warnings: Warning[];
-  /** Whether this tab is waiting for the wallet or the network on this step. */
   isBusy: boolean;
   onSign: () => void;
-  /** `bridgeId` is the route to simulate, on a bridge step. */
   onSimulate: (bridgeId?: BridgeId) => void;
   onResume: () => void;
   onRecover: (txHash?: string) => void;
   onBridgeArrived: () => Promise<void>;
 }
 
-/** The step to act on: what it does, whether it is safe to sign, and the one button that signs it. */
 export function CurrentStep({
   step,
   position,
@@ -54,11 +49,9 @@ export function CurrentStep({
   onRecover,
   onBridgeArrived,
 }: CurrentStepProps) {
-  // Only a bridge step's params carry both chains. Its step id can be anything.
   const bridge = 'fromChain' in step.buildParams ? step.buildParams : null;
   const risks = [...(step.simulation?.warnings ?? []), ...warnings];
   const isFailed = step.status === 'failed';
-  // Failure tells its own step's story; anything else is said beside it.
   const ownProblem = problem?.stepId === step.id ? problem.message : null;
   const isSigning = step.status === 'signing';
   const saysItself = ownProblem && (isFailed || (isSigning && !isBusy));
@@ -99,7 +92,6 @@ export function CurrentStep({
           <Failure step={step} problem={ownProblem} onRetry={() => onSimulate()} />
         </>
       ) : (
-        // A bridge step finds its routes in here, so it holds their room from the start.
         <div className={bridge ? 'min-h-[16.5rem]' : ''}>
           {!bridge && <Standing step={step} />}
           {risks.length > 0 && (
@@ -151,11 +143,10 @@ function signLabel(step: SequenceStep, position: number): string {
     : `Sign & execute step ${position}`;
 }
 
-/** Everything the step will have the wallet sign, so a second prompt is no surprise. */
 function Confirmations({ step }: { step: SequenceStep }) {
-  const { transactions = [] } = step;
+  const transactions = (step.transactions ?? []).map((tx, i) => ({ ...tx, position: i + 1 }));
   if (transactions.length === 0) return null;
-  const next = confirmedTransactions(step).length;
+  const next = confirmedTransactions(step).length + 1;
   return (
     <div className="mt-2 text-[17px] leading-snug text-lichen-soft">
       <p>
@@ -165,16 +156,14 @@ function Confirmations({ step }: { step: SequenceStep }) {
       </p>
       {transactions.length > 1 && (
         <ol className="mt-3 space-y-1.5">
-          {transactions.map((tx, i) => (
+          {transactions.map((tx) => (
             <li
-              // Two approvals of the same token differ only in their place.
-              // biome-ignore lint/suspicious/noArrayIndexKey: the order never changes
-              key={i}
-              aria-current={i === next ? 'step' : undefined}
-              className={`flex items-start gap-2.5 ${i === next ? 'font-semibold text-lichen' : ''}`}
+              key={tx.position}
+              aria-current={tx.position === next ? 'step' : undefined}
+              className={`flex items-start gap-2.5 ${tx.position === next ? 'font-semibold text-lichen' : ''}`}
             >
               <span className="mt-px grid h-5 w-5 shrink-0 place-items-center">
-                {tx.confirmed ? <DoneMark size={18} /> : `${i + 1}.`}
+                {tx.confirmed ? <DoneMark size={18} /> : `${tx.position}.`}
               </span>
               {tx.unsignedTx.description}
               {tx.confirmed && ', done'}
@@ -186,7 +175,6 @@ function Confirmations({ step }: { step: SequenceStep }) {
   );
 }
 
-/** Where the simulation gate stands. Two lines in every state, so the button below never moves. */
 function Standing({ step }: { step: SequenceStep }) {
   const passed = step.simulation?.success && step.status !== 'simulating';
   return (
@@ -210,14 +198,12 @@ function Standing({ step }: { step: SequenceStep }) {
   );
 }
 
-/** What the simulation says signing will do, as sentences. */
 function Effects({ simulation }: { simulation: SimulationResult }) {
   const { gasCostUsd } = simulation;
-  // The list of confirmations already names what is approved.
-  const stateChanges = simulation.stateChanges?.filter((c) => c.type === 'balance') ?? [];
+  const balanceChanges = simulation.stateChanges?.filter((c) => c.type === 'balance') ?? [];
   return (
     <>
-      {stateChanges.map((c) => (
+      {balanceChanges.map((c) => (
         <span key={`${c.assetAddress}-${c.chainId}-${c.type}`}>
           <Effect change={c} />{' '}
         </span>
@@ -232,10 +218,8 @@ function Effects({ simulation }: { simulation: SimulationResult }) {
 }
 
 function Effect({ change: c }: { change: StateChange }) {
-  // Base units in, token units out. This is the only place they are divided.
   const n = Number(c.change) / 10 ** c.decimals;
-  // The simulated change names its chain as plain text; it is always one of ours.
-  const chain = getChainDisplayName(c.chainId as ChainId);
+  const chain = chainName(c.chainId);
   const amount: ReactNode = (
     <span className="font-semibold text-lichen">
       {Number.isNaN(n) ? c.change : formatToken(Math.abs(n), Number.isInteger(n) ? 0 : 4)} {c.asset}
@@ -258,11 +242,6 @@ function Effect({ change: c }: { change: StateChange }) {
   );
 }
 
-/**
- * Re-running the simulation is the only way out of a failed step: it may not
- * reach the sign prompt again until it passes. A step gets here because the
- * simulation reverted, could not be run, or passed and then failed to send.
- */
 function Failure({
   step,
   problem,
@@ -273,7 +252,6 @@ function Failure({
   onRetry: () => void;
 }) {
   const sim = step.simulation;
-  // An attempt clears `problem` first, so when it is set it is the latest reason.
   const reverted = sim?.success === false && !problem;
   const wasSent = sim?.success === true;
   const hasMined = confirmedTransactions(step).length > 0;

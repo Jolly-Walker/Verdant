@@ -34,7 +34,6 @@ const deposit: UnsignedTx = {
   value: 0n,
   description: 'Deposit',
 };
-// Only the fields it reads.
 const step = (fields: Partial<SequenceStep> = {}) =>
   ({ chain: 'ethereum', ...fields }) as SequenceStep;
 const names = (txs: UnsignedTx[]) => txs.map((tx) => tx.description);
@@ -62,7 +61,7 @@ describe('remainingTransactions', () => {
     );
   });
 
-  it('resumes after a mined approval without asking for it again', async () => {
+  it('reads the allowance no earlier than a mined approval, so it does not ask for it again', async () => {
     waitForTransactionReceipt.mockResolvedValue({ blockNumber: 7n });
     readContract.mockResolvedValue(100n);
     const halfway = step({
@@ -70,7 +69,6 @@ describe('remainingTransactions', () => {
     });
     const txs = await remainingTransactions(halfway, [approve(USDC, 100n), deposit], WALLET);
     expect(names(txs)).toEqual(['Deposit']);
-    // Read no earlier than the approval, or a node that lags would ask for it twice.
     expect(readContract).toHaveBeenCalledWith(expect.objectContaining({ blockNumber: 7n }));
   });
 

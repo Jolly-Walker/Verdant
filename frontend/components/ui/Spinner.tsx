@@ -9,7 +9,6 @@ const sizeMap = {
   lg: 'h-8 w-8 border-[3px]',
 };
 
-/** Takes the colour of the text around it, so it works on any button or floor. */
 export function Spinner({ size = 'md', className = '' }: SpinnerProps) {
   return (
     <div

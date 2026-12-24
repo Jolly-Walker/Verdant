@@ -127,7 +127,6 @@ it.each([
   ['a later page', { [POSITIONS]: { data: [], cursor: 'next' }, [`${POSITIONS}#next`]: 503 }],
   ['a list without data', { [POSITIONS]: {} }],
   ['a vault', { '/v0/vaults-v1/1:0xV1': 503 }],
-  // A position without a price counts as $0, and the page leaves those out.
   ['a price', { '/v0/tokens/1:0xUSDC/price': 503 }],
 ])('throws when %s does not load', async (_, overrides) => {
   morpho(overrides);
@@ -147,4 +146,16 @@ it('keeps a position in a token Morpho cannot price', async () => {
   expect(await fetchMorphoVaultPositions(USER, 1)).toMatchObject([
     { vaultAddress: '0xV1', assetPriceUsd: null },
   ]);
+});
+
+it('leaves out a vault for a broken token, which anyone can make, and keeps the rest', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  morpho({
+    [POSITIONS]: { data: [held('0xV1'), held('0xV2')], cursor: null },
+    '/v0/vaults-v1/1:0xV1': {
+      data: { name: 'Broken', asset: { address: '0xBAD', symbol: null, decimals: null } },
+    },
+  });
+  const found = await fetchMorphoVaultPositions(USER, 1);
+  expect(found.map((p) => p.vaultAddress)).toEqual(['0xV2']);
 });

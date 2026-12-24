@@ -14,18 +14,14 @@ import type { BridgeId, BridgeQuote, BridgeQuoteParams } from '@/types/shared';
 import { BridgeQuoteSelector } from './BridgeQuoteSelector';
 
 interface StepOneBridgeProps {
-  /** A bridge step that has a transaction left to sign. */
   step: SequenceStep;
   bridge: BridgeQuoteParams;
-  /** Why the last attempt did not go through. */
   problem: string | null;
   isBusy: boolean;
-  /** Quotes the route again on the server and simulates it. Nothing is sent. */
   onSimulate: (bridgeId: BridgeId) => void;
   onSign: () => void;
 }
 
-/** Picks the route of a bridge step, has it simulated, and offers its next signature. */
 export function StepOneBridge({
   step,
   bridge,
@@ -44,11 +40,9 @@ export function StepOneBridge({
   const { fromChain, toChain, token, amount, slippagePercent, feeUsd: plannedFeeUsd } = bridge;
   const plannedBridgeId = step.pluginId;
   const isReady = step.status === 'ready';
-  // Read when quotes arrive, without fetching them again when they change.
   const latest = useRef({ step, onSimulate });
   latest.current = { step, onSimulate };
 
-  // `attempt` is here so that trying again asks again.
   useEffect(() => {
     if (!address) return;
     let isCurrent = true;
@@ -87,22 +81,19 @@ export function StepOneBridge({
     attempt,
   ]);
 
-  const choice = useRef<{ quotes: BridgeQuote[]; selectedId: BridgeId } | null>(null);
-
-  // Simulates the first route, and again once an approval is mined. A `failed`
-  // step waits for the user, and so does a quote that runs out on the screen: with
-  // a wrong device clock, every quote looks as if it already had.
   useEffect(() => {
     if (!quotes || !selectedId) return;
     const { step: current, onSimulate: simulate } = latest.current;
-    const isNewChoice =
-      choice.current?.quotes !== quotes || choice.current.selectedId !== selectedId;
-    choice.current = { quotes, selectedId };
-    const isStale =
-      current.status === 'ready' &&
-      (current.route?.bridgeId !== selectedId || (isNewChoice && isRouteExpired(current)));
-    if (step.status === 'pending' || isStale) simulate(selectedId);
+    const isOtherRoute = step.status === 'ready' && current.route?.bridgeId !== selectedId;
+    if (step.status === 'pending' || isOtherRoute) simulate(selectedId);
   }, [quotes, selectedId, step.status]);
+
+  useEffect(() => {
+    if (!quotes || !selectedId) return;
+    const { step: current, onSimulate: simulate } = latest.current;
+    const isChosenRoute = current.status === 'ready' && current.route?.bridgeId === selectedId;
+    if (isChosenRoute && isRouteExpired(current)) simulate(selectedId);
+  }, [quotes, selectedId]);
 
   if (!quotes) {
     return (
@@ -131,12 +122,11 @@ export function StepOneBridge({
     );
   }
 
-  // The fee of the quote that will be signed, which is newer than the listed one.
-  const shown = quotes.map((q) =>
+  const withFeeToSign = quotes.map((q) =>
     step.route?.bridgeId === q.bridgeId ? { ...q, feeUsd: step.route.feeUsd } : q,
   );
   const plannedQuote = quotes.find((q) => q.bridgeId === plannedBridgeId);
-  const selectedFeeUsd = shown.find((q) => q.bridgeId === selectedId)?.feeUsd ?? 0;
+  const selectedFeeUsd = withFeeToSign.find((q) => q.bridgeId === selectedId)?.feeUsd ?? 0;
   const extraFeeUsd = plannedQuote ? selectedFeeUsd - plannedQuote.feeUsd : 0;
   const plannedName = BRIDGE_DISPLAY_MAP[plannedBridgeId as BridgeId]?.displayName;
   const isSimulating = step.status === 'simulating' || step.status === 'pending';
@@ -153,7 +143,7 @@ export function StepOneBridge({
   return (
     <div className="mt-6">
       <BridgeQuoteSelector
-        quotes={shown}
+        quotes={withFeeToSign}
         selectedId={selectedId}
         isLocked={isSimulating || isBusy}
         onSelect={(quote) => {
@@ -219,21 +209,18 @@ export function StepOneBridge({
   );
 }
 
-/**
- * Turns true the moment the simulated quote runs out. The time it had left is
- * read from the server's own clock, because the device's may be wrong.
- */
+/** setTimeout fires at once when asked to wait longer than this. */
+const LONGEST_TIMEOUT_MS = 2 ** 31 - 1;
+
+/** Counts from the server's `simulatedAt`, because the clock of the device may be wrong. */
 function useRouteExpiry(step: SequenceStep): boolean {
   const expiresAt = step.route?.expiresAt;
   const simulatedAt = step.simulation?.simulatedAt.getTime();
   const [expired, setExpired] = useState<string | null>(null);
   useEffect(() => {
     if (!expiresAt) return;
-    // A longer wait than a timer can hold would fire at once.
-    const wait = Math.min(
-      Math.max(0, new Date(expiresAt).getTime() - (simulatedAt ?? Date.now())),
-      2 ** 31 - 1,
-    );
+    const timeLeft = new Date(expiresAt).getTime() - (simulatedAt ?? Date.now());
+    const wait = Math.min(Math.max(0, timeLeft), LONGEST_TIMEOUT_MS);
     const timer = setTimeout(() => setExpired(expiresAt), wait);
     return () => clearTimeout(timer);
   }, [expiresAt, simulatedAt]);

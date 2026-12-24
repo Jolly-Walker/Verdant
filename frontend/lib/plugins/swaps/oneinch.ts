@@ -1,36 +1,23 @@
 import 'server-only';
-import { formatUnits, parseUnits } from 'viem';
+import { formatUnits, isAddress, parseUnits } from 'viem';
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
 import { getServerEnvOrWarn } from '@/lib/server/env';
 import type { ChainId, UnsignedTx } from '@/types/shared';
+import { evmChainId } from '../chains/metadata';
 import type { SwapPlugin, SwapQuote, SwapQuoteParams } from '../types/swap-plugin';
 
-/**
- * 1inch Classic Swap API v6.0.
- * Docs: https://portal.1inch.dev/documentation/apis/swap/classic-swap
- * Requires a server-side ONEINCH_API_KEY (Bearer auth). When unset, getQuote
- * returns null so the swap option is simply unavailable rather than crashing.
- */
 const ONEINCH_API = 'https://api.1inch.dev/swap/v6.0';
 
-// 1inch's sentinel address for native ETH.
+/** What 1inch calls ETH. */
 const NATIVE_TOKEN = '0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE';
 
-const EVM_CHAIN_IDS: Partial<Record<ChainId, number>> = {
-  ethereum: 1,
-  arbitrum: 42161,
-  base: 8453,
-};
-
-/** Resolves a token symbol or address to an on-chain address + decimals. */
 function resolveToken(
   tokenOrSymbol: string,
   chain: ChainId,
 ): { address: string; decimals: number } | null {
   if (tokenOrSymbol.toUpperCase() === 'ETH') return { address: NATIVE_TOKEN, decimals: 18 };
 
-  // Already an address?
-  if (/^0x[a-fA-F0-9]{40}$/.test(tokenOrSymbol)) {
+  if (isAddress(tokenOrSymbol, { strict: false })) {
     const known = Object.values(SUPPORTED_TOKENS).find(
       (t) => t.addresses[chain]?.toLowerCase() === tokenOrSymbol.toLowerCase(),
     );
@@ -54,7 +41,6 @@ interface OneInchRawQuote {
   src: string;
   dst: string;
   amountWei: string;
-  dstDecimals: number;
   slippagePercent: number;
 }
 
@@ -64,14 +50,11 @@ export const oneinchPlugin: SwapPlugin = {
   supportedChains: ['ethereum', 'arbitrum', 'base'],
 
   async getQuote(params: SwapQuoteParams): Promise<SwapQuote | null> {
-    const chainId = EVM_CHAIN_IDS[params.fromChain];
+    const chainId = evmChainId(params.fromChain);
     if (!chainId) return null;
 
     const headers = authHeaders();
-    if (!headers) {
-      console.warn('[1inch] ONEINCH_API_KEY not set — swap quotes unavailable');
-      return null;
-    }
+    if (!headers) return null;
 
     const src = resolveToken(params.fromToken, params.fromChain);
     const dst = resolveToken(params.toToken, params.fromChain);
@@ -96,7 +79,7 @@ export const oneinchPlugin: SwapPlugin = {
         toToken: params.toToken,
         fromAmount: params.amount,
         toAmount: formatUnits(BigInt(dstAmount), dst.decimals),
-        feeUsd: 0, // gas is counted per-step in the cost engine; 1inch quote has no protocol fee
+        feeUsd: 0,
         priceImpactPercent: 0,
         expiresAt: new Date(Date.now() + 30_000),
         rawQuote: {
@@ -104,7 +87,6 @@ export const oneinchPlugin: SwapPlugin = {
           src: src.address,
           dst: dst.address,
           amountWei,
-          dstDecimals: dst.decimals,
           slippagePercent: params.slippagePercent,
         } satisfies OneInchRawQuote,
       };

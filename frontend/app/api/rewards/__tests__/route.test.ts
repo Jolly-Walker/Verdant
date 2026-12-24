@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
-// Mock the protocol registry with two plugins — one with rewards, one without
 vi.mock('@/lib/plugins/protocols', () => ({
   PROTOCOL_REGISTRY: {
     aave: {
@@ -21,7 +20,6 @@ vi.mock('@/lib/plugins/protocols', () => ({
       },
     },
     pendle: {
-      // No rewards — should be skipped
       supportedChains: ['ethereum'],
     },
   },
@@ -41,7 +39,6 @@ function makeRequest(params: Record<string, string>) {
 describe('GET /api/rewards', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    // Default: each fetchRewards returns empty
     vi.mocked(PROTOCOL_REGISTRY.aave.rewards!.fetchRewards).mockResolvedValue([]);
     vi.mocked(PROTOCOL_REGISTRY.morpho.rewards!.fetchRewards).mockResolvedValue([]);
   });
@@ -82,8 +79,6 @@ describe('GET /api/rewards', () => {
     expect(res.status).toBe(200);
 
     const body = await res.json();
-    // Aave runs on ethereum + arbitrum → 2 calls, morpho on ethereum + base → 2 calls
-    // Each non-empty call produces a reward entry tagged with protocol + chain
     expect(body.rewards.length).toBeGreaterThanOrEqual(2);
     expect(body.totalUsd).toBeGreaterThan(0);
 
@@ -123,7 +118,6 @@ describe('GET /api/rewards', () => {
     expect(res.status).toBe(200);
 
     const body = await res.json();
-    // Only ethereum chain was fetched — all results should be on ethereum
     for (const r of body.rewards) {
       expect(r.chain).toBe('ethereum');
     }
@@ -134,11 +128,9 @@ describe('GET /api/rewards', () => {
     const res = await GET(req);
     const body = await res.json();
 
-    // pendle has no rewards, so its fetchRewards should never be called
     const pendlePlugin = (PROTOCOL_REGISTRY as unknown as Record<string, { rewards?: unknown }>)
       .pendle;
     expect(pendlePlugin.rewards).toBeUndefined();
-    // None of the results should be from pendle
     for (const r of body.rewards) {
       expect(r.protocol).not.toBe('pendle');
     }
@@ -154,7 +146,6 @@ describe('GET /api/rewards', () => {
 
     const req = makeRequest({ address: WALLET });
     const res = await GET(req);
-    // Should still succeed despite aave throwing
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.rewards.some((r: AggregatedReward) => r.token === 'MORPHO')).toBe(true);

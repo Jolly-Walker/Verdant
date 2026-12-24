@@ -1,6 +1,5 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { AutoCompound } from '@/components/harvest/AutoCompound';
 import { Claims } from '@/components/harvest/Claims';
 import { HarvestHistory } from '@/components/harvest/HarvestHistory';
@@ -13,17 +12,13 @@ import { BigFigure } from '@/components/ui/BigFigure';
 import { Clearing } from '@/components/ui/Clearing';
 import { Spinner } from '@/components/ui/Spinner';
 import { WarningBanner } from '@/components/ui/WarningBanner';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
+import { LG_UP, useMediaQuery } from '@/hooks/useMediaQuery';
 import { useRewards } from '@/hooks/useRewards';
 import { useWallet } from '@/hooks/useWallet';
-
-/** `lg`. From here what is ready and what was claimed stand side by side. */
-const SIDE_BY_SIDE = '(min-width: 1024px)';
 
 export default function HarvestPage() {
   const { evmAddress, isConnected, isMounted } = useWallet();
 
-  // Whether a wallet is connected is not known before mount.
   if (!isMounted) return null;
   if (!isConnected) {
     return (
@@ -38,21 +33,13 @@ export default function HarvestPage() {
   return <Harvest address={evmAddress} />;
 }
 
-/** What is ready in its clearing, and beside it what was claimed before. */
 function Harvest({ address }: { address?: string }) {
-  const { rewards, totalRewardsUsd, isLoading, error, refetch } = useRewards();
-  const sideBySide = useMediaQuery(SIDE_BY_SIDE);
-
-  // The first load starts in this effect, so the first render is loading too
-  // even though `isLoading` does not say so yet.
-  const [asked, setAsked] = useState(false);
-  useEffect(() => {
-    setAsked(true);
-    if (address) refetch();
-  }, [address, refetch]);
+  const { rewards, isLoading, error, refetch } = useRewards(address);
+  const totalUsd = rewards.reduce((sum, r) => sum + r.amountUsd, 0);
+  const sideBySide = useMediaQuery(LG_UP);
 
   const none = rewards.length === 0;
-  const isFirstLoad = none && (!asked || isLoading);
+  const isFirstLoad = none && isLoading;
   const failed = none && !isFirstLoad && error !== null;
   const heading = failed
     ? 'Your rewards did not load'
@@ -99,7 +86,7 @@ function Harvest({ address }: { address?: string }) {
             {!none && (
               <>
                 <div className="mt-2">
-                  <BigFigure max={152}>{money(totalRewardsUsd)}</BigFigure>
+                  <BigFigure maxPx={152}>{money(totalUsd)}</BigFigure>
                 </div>
                 {error && (
                   <div className="mt-5 max-w-xl">

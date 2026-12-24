@@ -3,7 +3,6 @@ import { desc, eq } from 'drizzle-orm';
 import { getDb } from '@/lib/db/client';
 import { harvestHistory } from '@/lib/db/schema';
 
-/** Shape returned to the client (snake_case to match the harvest UI). */
 export interface HarvestRecord {
   id: string;
   protocol: string;
@@ -16,7 +15,6 @@ export interface HarvestRecord {
 
 const HISTORY_LIMIT = 50;
 
-/** Returns the most recent harvest events for a wallet, newest first. */
 export async function getHarvestHistory(walletAddress: string): Promise<HarvestRecord[]> {
   const rows = await getDb()
     .select({

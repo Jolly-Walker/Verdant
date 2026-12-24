@@ -5,10 +5,10 @@ import { POST } from '../route';
 vi.mock('server-only', () => ({}));
 
 vi.mock('@/lib/costPreview/calculator', () => ({
-  calculateCostPreview: vi.fn(),
+  calculateMoveCost: vi.fn(),
 }));
 
-import { calculateCostPreview } from '@/lib/costPreview/calculator';
+import { calculateMoveCost } from '@/lib/costPreview/calculator';
 
 function postRequest(body: unknown) {
   return new NextRequest(new URL('http://localhost/api/quote'), {
@@ -62,7 +62,7 @@ describe('POST /api/quote', () => {
 
   it('returns a cost preview with quoteFetchedAt serialised to ISO', async () => {
     const fetchedAt = new Date('2026-06-13T00:00:00.000Z');
-    vi.mocked(calculateCostPreview).mockResolvedValueOnce({
+    vi.mocked(calculateMoveCost).mockResolvedValueOnce({
       steps: [],
       totalCostUsd: 1.23,
       totalGasUsd: 1.23,
@@ -83,6 +83,6 @@ describe('POST /api/quote', () => {
     const data = await res.json();
     expect(data.quoteFetchedAt).toBe('2026-06-13T00:00:00.000Z');
     expect(data.totalCostUsd).toBe(1.23);
-    expect(calculateCostPreview).toHaveBeenCalledOnce();
+    expect(calculateMoveCost).toHaveBeenCalledOnce();
   });
 });

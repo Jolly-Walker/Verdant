@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { AlertIcon } from './AlertIcon';
 
-/** What is wrong with a field. Point the field's `aria-describedby` at `id`. */
 export function FieldError({ id, children }: { id?: string; children: ReactNode }) {
   return (
     <p id={id} role="alert" className="mt-1.5 flex items-start gap-1.5 text-sm font-semibold">

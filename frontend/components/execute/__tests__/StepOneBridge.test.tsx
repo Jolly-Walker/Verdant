@@ -153,3 +153,11 @@ it('simulates once when the device clock is ahead', async () => {
   expect(onSimulate).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('button', { name: 'Sign 1 of 2' })).toHaveProperty('disabled', false);
 });
+
+it('quotes a stored route again when it ran out before the page was opened', async () => {
+  const { route } = ready();
+  const expiresAt = new Date(Date.now() - 1000).toISOString();
+  render(ui(ready('across', { route: route && { ...route, expiresAt } })));
+  await screen.findByRole('button', { name: /Across/ });
+  expect(onSimulate.mock.calls).toEqual([['across']]);
+});

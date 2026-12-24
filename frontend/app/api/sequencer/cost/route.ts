@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { calculateCostPreview } from '@/lib/costPreview/calculator';
-import { getSequencePlan } from '@/lib/data/sequencePlans';
-import { parseJson } from '@/lib/validation/http';
+import { calculatePlanCost } from '@/lib/costPreview/calculator';
+import { getOwnedPlan } from '@/lib/server/ownedPlan';
+import { jsonError, parseJson } from '@/lib/validation/http';
 
 const CostRequestSchema = z.object({
   planId: z.uuid(),
@@ -18,35 +18,19 @@ export async function POST(req: Request) {
   const parsed = await parseJson(req, CostRequestSchema);
   if (!parsed.ok) return parsed.response;
 
-  const { planId, walletAddress, currentApy, targetApy, borrowApy, supplyApy, totalCollateralUsd } =
-    parsed.data;
+  const { planId, walletAddress, ...rates } = parsed.data;
 
   try {
-    const plan = await getSequencePlan(planId);
-    if (!plan) {
-      return NextResponse.json({ error: 'Plan not found' }, { status: 404 });
-    }
+    const owned = await getOwnedPlan(planId, walletAddress);
+    if (!owned.ok) return owned.response;
 
-    // Auth check
-    if (plan.walletAddress.toLowerCase() !== walletAddress.toLowerCase()) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
-
-    const costResult = await calculateCostPreview({
-      plan,
-      currentApy,
-      targetApy,
-      borrowApy,
-      supplyApy,
-      totalCollateralUsd,
-    });
-
+    const costResult = await calculatePlanCost({ plan: owned.data, ...rates });
     return NextResponse.json({
       ...costResult,
       quoteFetchedAt: costResult.quoteFetchedAt.toISOString(),
     });
   } catch (error) {
     console.error('Error in /api/sequencer/cost:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return jsonError('Internal server error', 500);
   }
 }

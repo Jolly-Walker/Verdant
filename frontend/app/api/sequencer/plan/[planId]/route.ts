@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { getSequencePlan } from '@/lib/data/sequencePlans';
 import { serializeSequencePlan } from '@/lib/sequencer/engine';
+import { getOwnedPlan } from '@/lib/server/ownedPlan';
+import { jsonError } from '@/lib/validation/http';
 
 export async function GET(req: Request, { params }: { params: { planId: string } }) {
   try {
@@ -8,22 +9,14 @@ export async function GET(req: Request, { params }: { params: { planId: string }
     const walletAddress = url.searchParams.get('wallet');
 
     if (!walletAddress) {
-      return NextResponse.json({ error: 'wallet query parameter required' }, { status: 400 });
+      return jsonError('wallet query parameter required');
     }
 
-    const plan = await getSequencePlan(params.planId);
-
-    if (!plan) {
-      return NextResponse.json({ error: 'Plan not found' }, { status: 404 });
-    }
-
-    if (plan.walletAddress.toLowerCase() !== walletAddress.toLowerCase()) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
-
-    return NextResponse.json({ plan: serializeSequencePlan(plan) });
+    const owned = await getOwnedPlan(params.planId, walletAddress);
+    if (!owned.ok) return owned.response;
+    return NextResponse.json({ plan: serializeSequencePlan(owned.data) });
   } catch (error) {
     console.error('Error fetching plan:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return jsonError('Internal server error', 500);
   }
 }

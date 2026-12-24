@@ -11,7 +11,6 @@ import { PositionsProvider } from '../PositionsProvider';
 vi.mock('@/hooks/useWallet', () => ({ useWallet: vi.fn() }));
 vi.mock('@/hooks/useDemoPositions', () => ({ useDemoPositions: vi.fn() }));
 
-/** Requests by wallet, answered when the test says so. */
 const answers = new Map<string, (ok: boolean) => void>();
 
 const connect = (evmAddress: string) =>

@@ -8,16 +8,12 @@ import { AppHeader } from './AppHeader';
 import { DemoNotice } from './DemoNotice';
 
 interface PageProps {
-  /** Shows "New sequence" in the header. */
   onSequence?: () => void;
-  /** Where moss grows; see MossGround. The content always keeps it off. */
   edges?: Planting;
-  /** Room for two columns instead of one. */
   wide?: boolean;
   children: ReactNode;
 }
 
-/** A page of content on the open floor, with moss at its foot. The dashboard lays itself out. */
 export function Page({ onSequence, edges, wide = false, children }: PageProps) {
   return (
     <MossGround edges={edges} className="flex min-h-dvh flex-col">

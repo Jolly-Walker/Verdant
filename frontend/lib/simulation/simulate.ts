@@ -2,42 +2,14 @@ import 'server-only';
 import { VersionedTransaction } from '@solana/web3.js';
 import { erc20Abi, type Hex, type Log, type PublicClient, parseAbi, parseEventLogs } from 'viem';
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
-import { CHAIN_REGISTRY } from '@/lib/plugins/chains';
 import { getChainId } from '@/lib/utils/chains';
 import { truncateAddress } from '@/lib/utils/formatting';
 import type { SimulationResult, StateChange } from '@/types/sequencer';
-import type { ChainId, ProtocolId, UnsignedTx } from '@/types/shared';
+import type { ChainId, UnsignedTx } from '@/types/shared';
 import { getServerEnv } from '../server/env';
 import { getPublicClient } from '../server/rpc';
 import { getSolanaConnection } from '../server/solana';
 import { decodeRevertReason } from './errors';
-
-/**
- * Estimates the gas required to bridge an asset.
- * Refactored to use ChainPlugin's estimation logic.
- */
-export async function estimateBridgeGas(sourceChain: ChainId, _asset: string): Promise<number> {
-  const plugin = CHAIN_REGISTRY[sourceChain];
-  if (!plugin) return 65_000;
-
-  // We pass a dummy tx to get a baseline estimate from the plugin
-  // In a real scenario, buildBridgeTx would provide the data
-  return plugin.estimateGasCostUsd({});
-}
-
-/**
- * Estimates the gas required to deposit into a protocol.
- */
-export async function estimateDepositGas(
-  destChain: ChainId,
-  _protocol: ProtocolId,
-  _asset: string,
-): Promise<number> {
-  const plugin = CHAIN_REGISTRY[destChain];
-  if (!plugin) return 250_000;
-
-  return plugin.estimateGasCostUsd({});
-}
 
 type SimulatedTx = Pick<UnsignedTx, 'to' | 'data' | 'value'>;
 
@@ -51,10 +23,11 @@ const TRANSFER_EVENTS = parseAbi([
   'event Transfer(address indexed from, address indexed to, uint256 value)',
 ]);
 
+const UNKNOWN_AMOUNT = 'Some';
+
 /** The address `eth_simulateV1` gives the transfer logs it adds for native ETH. */
 const NATIVE_TRANSFER_ADDRESS = '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
 
-/** `simulateTransactions` for one transaction. */
 export async function simulateTransaction(params: {
   chain: ChainId;
   to: string;
@@ -70,28 +43,18 @@ export async function simulateTransaction(params: {
   });
 }
 
-/**
- * Simulates transactions in order, each on the state the one before it leaves, so
- * a deposit is tried with its approval already in place. Succeeds only if they
- * all do.
- */
 export async function simulateTransactions(params: BundleParams): Promise<SimulationResult> {
   if (params.transactions.length === 0) return failure('There is no transaction to simulate.');
   if (params.chain === 'solana') {
     if (params.transactions.length > 1) {
       return failure('Verdant cannot simulate several Solana transactions together.');
     }
-    return simulateSolanaTransaction(params.transactions[0]);
+    return simulateSolanaTransaction(params.transactions[0].data);
   }
 
   try {
     const client = getPublicClient(params.chain);
-    // A call to an address without code "succeeds" and does nothing, or loses what is sent.
-    const contracts = new Set(params.transactions.filter((t) => t.data !== '0x').map((t) => t.to));
-    const codes = await Promise.all(
-      [...contracts].map((address) => client.getCode({ address: address as Hex })),
-    );
-    if (codes.some((code) => !code || code === '0x')) {
+    if (!(await areAllCallsToContracts(client, params.transactions))) {
       return failure('This transaction calls an address that is not a contract.');
     }
 
@@ -108,6 +71,15 @@ export async function simulateTransactions(params: BundleParams): Promise<Simula
   }
 }
 
+/** The EVM reports success for a call to an address without code, though it does nothing. */
+async function areAllCallsToContracts(client: PublicClient, transactions: SimulatedTx[]) {
+  const called = new Set(transactions.filter((t) => t.data !== '0x').map((t) => t.to));
+  const codes = await Promise.all(
+    [...called].map((address) => client.getCode({ address: address as Hex })),
+  );
+  return codes.every((code) => code && code !== '0x');
+}
+
 const failure = (revertReason: string, revertData?: string): SimulationResult => ({
   success: false,
   revertReason,
@@ -115,7 +87,6 @@ const failure = (revertReason: string, revertData?: string): SimulationResult =>
   simulatedAt: new Date(),
 });
 
-/** Uses `eth_simulateV1`, a standard method that Alchemy serves on all three EVM chains. */
 async function simulateOnNode(
   client: PublicClient,
   { chain, from, transactions }: BundleParams,
@@ -143,7 +114,7 @@ async function simulateOnNode(
   return {
     success: true,
     gasEstimate: calls.reduce((sum, call) => sum + call.gasUsed, 0n),
-    stateChanges: await balanceChanges(
+    stateChanges: await netBalanceChanges(
       client,
       chain,
       from,
@@ -153,8 +124,7 @@ async function simulateOnNode(
   };
 }
 
-/** What the wallet ends up with more or less of, one entry per token. */
-async function balanceChanges(
+async function netBalanceChanges(
   client: PublicClient,
   chain: ChainId,
   wallet: string,
@@ -177,8 +147,7 @@ async function balanceChanges(
         return {
           asset: token?.symbol ?? truncateAddress(address),
           assetAddress: address === NATIVE_TRANSFER_ADDRESS ? '' : address,
-          // Without its decimals the size cannot be said, only that it moved.
-          change: token ? change.toString() : 'Some',
+          change: token ? change.toString() : UNKNOWN_AMOUNT,
           type: 'balance',
           decimals: token?.decimals ?? 0,
           chainId: chain,
@@ -193,7 +162,6 @@ async function describeToken(
   address: string,
 ): Promise<{ symbol: string; decimals: number } | null> {
   if (address === NATIVE_TRANSFER_ADDRESS) return { symbol: 'ETH', decimals: 18 };
-  // Mock Pendle entries reuse a real token's address, so the first match is the real one.
   const known = Object.values(SUPPORTED_TOKENS).find(
     (t) => t.addresses[chain]?.toLowerCase() === address,
   );
@@ -249,8 +217,8 @@ async function simulateWithTenderly({
       transaction?: { status?: boolean; error_message?: string; gas_used?: number };
     }> = json.simulation_results ?? [];
     const failed = results.find((r) => !r.transaction?.status);
-    // Tenderly stops at the first failure, so fewer results than transactions is one too.
-    if (failed || results.length !== transactions.length) {
+    const stoppedEarly = results.length !== transactions.length;
+    if (failed || stoppedEarly) {
       return failure(failed?.transaction?.error_message || 'Tenderly simulation failed');
     }
     return {
@@ -264,11 +232,10 @@ async function simulateWithTenderly({
   }
 }
 
-/** `data` is the whole transaction in base64. */
-async function simulateSolanaTransaction(params: { data: string }): Promise<SimulationResult> {
+async function simulateSolanaTransaction(base64Tx: string): Promise<SimulationResult> {
   try {
     const connection = getSolanaConnection();
-    const tx = VersionedTransaction.deserialize(Buffer.from(params.data, 'base64'));
+    const tx = VersionedTransaction.deserialize(Buffer.from(base64Tx, 'base64'));
     const result = await connection.simulateTransaction(tx);
 
     return {

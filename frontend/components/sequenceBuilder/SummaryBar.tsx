@@ -2,27 +2,29 @@
 
 import { Fragment, type ReactNode } from 'react';
 import { Spinner } from '@/components/ui/Spinner';
-import { whatIsMissing } from '@/lib/sequenceBuilder/canvas';
-import { computeTokenDelta, estimateGasUsd } from '@/lib/sequenceBuilder/logic';
-import type { BuilderStep } from '@/lib/sequenceBuilder/types';
+import { computeFees, estimateGasUsd } from '@/lib/sequenceBuilder/logic';
+import { formatTokenAmount, type StepsCheck } from '@/lib/sequenceBuilder/steps';
+import type { ReadySequence } from '@/lib/sequenceBuilder/types';
 import { getChainDisplayName } from '@/lib/utils/chains';
 import { formatToken, formatUsd } from '@/lib/utils/formatting';
 
 interface SummaryBarProps {
-  steps: BuilderStep[];
+  check: StepsCheck;
   onCancel: () => void;
   onExecute: () => void;
-  isExecuting?: boolean;
+  isExecuting: boolean;
 }
 
-/** What leaves, what arrives and what it costs, or what is still to do before it can run. */
-export function SummaryBar({ steps, onCancel, onExecute, isExecuting = false }: SummaryBarProps) {
-  const missing = whatIsMissing(steps);
-
+export function SummaryBar({
+  check: { ready, missing },
+  onCancel,
+  onExecute,
+  isExecuting,
+}: SummaryBarProps) {
   return (
     <div className="flex flex-col gap-4 lg:min-h-[92px] lg:flex-row lg:items-center lg:justify-between lg:gap-6">
-      {missing === null ? (
-        <Outcome steps={steps} />
+      {ready ? (
+        <Outcome sequence={ready} />
       ) : (
         <p role="status" className="max-w-prose text-lichen-soft">
           <span className="font-semibold text-lichen">{missing}</span> before you can execute.
@@ -36,7 +38,7 @@ export function SummaryBar({ steps, onCancel, onExecute, isExecuting = false }: 
         <button
           type="button"
           onClick={onExecute}
-          disabled={missing !== null || isExecuting}
+          disabled={!ready || isExecuting}
           className="btn btn-primary btn-lg max-sm:flex-1"
         >
           {isExecuting && <Spinner size="sm" />}
@@ -47,13 +49,12 @@ export function SummaryBar({ steps, onCancel, onExecute, isExecuting = false }: 
   );
 }
 
-function Outcome({ steps }: { steps: BuilderStep[] }) {
-  const { input, output, totalFeeUsd, feeBreakdown } = computeTokenDelta(steps);
-  const gasUsd = estimateGasUsd(steps);
-  const last = steps[steps.length - 1];
-  if (!input || !output) return null;
+function Outcome({ sequence }: { sequence: ReadySequence }) {
+  const { source, end } = sequence;
+  const { totalFeeUsd, feeBreakdown } = computeFees(sequence);
+  const gasUsd = estimateGasUsd(sequence);
+  const endChain = getChainDisplayName(end.tokenIn.chain);
 
-  // Unbroken, so a line never parts a figure from its name.
   const costs = [
     ...feeBreakdown.map((f) => `${f.label} ${formatUsd(f.feeUsd)},`),
     `gas about ${formatUsd(gasUsd)}`,
@@ -67,26 +68,25 @@ function Outcome({ steps }: { steps: BuilderStep[] }) {
     <dl className="min-w-0 space-y-2.5 lg:flex lg:flex-wrap lg:gap-x-6 lg:gap-y-2 lg:space-y-0 xl:gap-x-10">
       <Total
         label="Leaves"
-        value={`${formatToken(input.amount)} ${input.token}`}
-        detail={getChainDisplayName(input.chain)}
+        value={formatTokenAmount(source)}
+        detail={getChainDisplayName(source.chain)}
       />
-      {last.kind === 'repay' ? (
+      {end.kind === 'repay' ? (
         <Total
           label="Pays off"
-          value={`${formatToken(output.amount)} ${last.tokenIn.token}`}
-          detail={`Debt on ${getChainDisplayName(output.chain)}`}
+          value={formatTokenAmount(end.tokenIn)}
+          detail={`Debt on ${endChain}`}
         />
       ) : (
         <Total
           label="Arrives"
-          value={`${formatToken(output.amount)} ${output.token}`}
-          detail={`${output.label}, ${getChainDisplayName(output.chain)}`}
+          value={`${formatToken(end.tokenIn.amount)} ${end.destination.outputTokenSymbol}`}
+          detail={`${end.destination.displayName}, ${endChain}`}
         />
       )}
       <Total
         label="Costs"
         value={formatUsd(totalFeeUsd + gasUsd)}
-        // Narrow enough to stay beside the others: a second row outgrows the dialog.
         detail={<span className="block lg:max-w-[185px]">{costs}</span>}
         owed
       />
@@ -109,7 +109,6 @@ function Total({
     <div className="leading-snug max-lg:flex max-lg:items-baseline max-lg:gap-3">
       <dt className="text-sm text-lichen-soft max-lg:w-14 max-lg:shrink-0">{label}</dt>
       <dd>
-        {/* Keyed on the figure, so a changed one settles into place. */}
         <span
           key={value}
           className={`block whitespace-nowrap animate-[settle_0.3s_ease-out] font-display text-lg xl:text-xl font-extrabold ${owed ? 'text-primrose' : ''}`}

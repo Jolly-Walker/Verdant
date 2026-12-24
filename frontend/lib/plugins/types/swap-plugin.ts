@@ -5,7 +5,8 @@ export interface SwapQuoteParams {
   fromChain: ChainId;
   fromToken: string;
   toToken: string;
-  amount: string; // in human units
+  /** In token units. */
+  amount: string;
   userAddress: string;
   slippagePercent: number;
 }
@@ -15,7 +16,8 @@ export interface SwapQuote {
   fromToken: string;
   toToken: string;
   fromAmount: string;
-  toAmount: string; // expected output in human units
+  /** In token units. */
+  toAmount: string;
   feeUsd: number;
   priceImpactPercent: number;
   expiresAt: Date;

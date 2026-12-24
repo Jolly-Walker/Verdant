@@ -13,7 +13,6 @@ import {
   updateDemoStep,
 } from '../sequencer';
 
-// What `useTemplateParams.buildParams` submits: base units, no USD values.
 const REBALANCE: TemplateParams = {
   asset: 'USDC',
   amount: '180000000000',
@@ -23,7 +22,6 @@ const REBALANCE: TemplateParams = {
   toChain: 'base',
 };
 
-// What `LoopModal` submits: atomic units with USD values.
 const LOOP_MODAL: TemplateParams = {
   borrowAsset: 'USDC',
   collateralAsset: 'WETH',

@@ -6,7 +6,7 @@ import { bridgeParams, expectStructurallyValidPlan, getStep, txParams } from './
 
 const baseParams: BridgeAndDepositParams = {
   asset: 'USDC',
-  amount: '250000000', // 250 USDC (6 decimals)
+  amount: '250000000',
   amountUsd: 250,
   fromChain: 'ethereum',
   toChain: 'arbitrum',
@@ -47,11 +47,11 @@ describe('buildBridgeAndDepositPlan', () => {
     expect(deposit.chain).toBe('arbitrum');
     expect(deposit.asset).toBe('USDC');
     expect(deposit.userAddress).toBe(baseParams.walletAddress);
+  });
 
-    // Current behavior: the destination deposit is sized off the FULL input
-    // amount, with no slippage/fee haircut on the bridged output (contrast
-    // buildExitPendlePlan, which floors downstream amounts).
-    expect(deposit.amount).toBe('250000000');
+  it('sizes the deposit from the full amount, before the bridge takes its fee', () => {
+    const plan = buildBridgeAndDepositPlan(baseParams);
+    expect(txParams(getStep(plan, 'deposit')).amount).toBe('250000000');
   });
 
   it('sets plan metadata from params', () => {
@@ -72,7 +72,6 @@ describe('buildBridgeAndDepositPlan', () => {
       preferredBridgeId: 'nearIntents',
     });
     expect(getStep(preferred, 'bridge').pluginId).toBe('nearIntents');
-    // Preference only changes the executing plugin, not the route params.
     expect(bridgeParams(getStep(preferred, 'bridge')).amount).toBe('250000000');
   });
 

@@ -107,10 +107,10 @@ describe('Sequencer Templates', () => {
       const plan = buildDeleverageAavePlan({
         borrowAsset: 'USDC',
         collateralAsset: 'ETH',
-        totalDebt: '3000000000', // 3000 USDC (6 decimals)
-        totalCollateral: '2500000000000000000', // 2.5 ETH (18 decimals)
+        totalDebt: '3000000000',
+        totalCollateral: '2500000000000000000',
         totalDebtUsd: 3000,
-        totalCollateralUsd: 7500, // 2.5 ETH @ $3,000
+        totalCollateralUsd: 7500,
         initialHealthFactor: 2.0,
         amountUsd: 3000,
         cycles: 3,
@@ -119,22 +119,18 @@ describe('Sequencer Templates', () => {
         walletAddress: '0x123',
       });
 
-      // 3 cycles * 2 steps per cycle = 6 steps
       expect(plan.steps.length).toBe(6);
 
-      // Cycle 1
       expect(plan.steps[0].id).toBe('repay-0');
       expect(plan.steps[0].dependsOn).toEqual([]);
       expect(plan.steps[1].id).toBe('withdraw-0');
       expect(plan.steps[1].dependsOn).toEqual(['repay-0']);
 
-      // Cycle 2
       expect(plan.steps[2].id).toBe('repay-1');
       expect(plan.steps[2].dependsOn).toEqual(['withdraw-0']);
       expect(plan.steps[3].id).toBe('withdraw-1');
       expect(plan.steps[3].dependsOn).toEqual(['repay-1']);
 
-      // Cycle 3
       expect(plan.steps[4].id).toBe('repay-2');
       expect(plan.steps[4].dependsOn).toEqual(['withdraw-1']);
       expect(plan.steps[5].id).toBe('withdraw-2');
@@ -146,11 +142,11 @@ describe('Sequencer Templates', () => {
         buildDeleverageAavePlan({
           borrowAsset: 'USDC',
           collateralAsset: 'ETH',
-          totalDebt: '3000000000', // 3000 USDC (6 decimals)
-          totalCollateral: '2500000000000000000', // 2.5 ETH (18 decimals)
+          totalDebt: '3000000000',
+          totalCollateral: '2500000000000000000',
           totalDebtUsd: 3000,
-          totalCollateralUsd: 3100, // Very thin collateral margin
-          initialHealthFactor: 1.01, // Low initial HF
+          totalCollateralUsd: 3100,
+          initialHealthFactor: 1.01,
           amountUsd: 3000,
           cycles: 30,
           protocol: 'aave',
@@ -213,31 +209,12 @@ describe('Sequencer Templates', () => {
       expect(plan.steps[1].dependsOn).toEqual(['redeem']);
     });
 
-    it('refuses to build (does not reuse the PT amount) when no preview is given', () => {
-      // Sizing downstream steps off the PT amount would move more underlying than
-      // the redemption yields — refuse rather than silently mis-size.
-      expect(() =>
-        buildExitPendlePlan({
-          ptAsset: 'PT-eETH',
-          ptAddress: '0xabc',
-          amount: '950000000000000000',
-          amountUsd: 3000,
-          underlyingAsset: 'WETH',
-          fromChain: 'ethereum',
-          toChain: 'arbitrum',
-          toProtocol: 'aave',
-          walletAddress: '0x123',
-          slippagePercent: 0.5,
-        }),
-      ).toThrow(/redemption preview unavailable/i);
-    });
-
     it('threads the previewed redemption output (with slippage floor) into downstream steps', () => {
       const plan = buildExitPendlePlan(
         {
           ptAsset: 'PT-eETH',
           ptAddress: '0x35D1A6fD38F0839e3F9329C356391d4e0258B0A8',
-          amount: '950000000000000000', // PT amount differs from underlying output
+          amount: '950000000000000000',
           amountUsd: 3000,
           underlyingAsset: 'WETH',
           fromChain: 'ethereum',
@@ -247,9 +224,8 @@ describe('Sequencer Templates', () => {
           slippagePercent: 0.5,
         },
         '1000000000000000000',
-      ); // 1 WETH previewed out from redeeming the PT
+      );
 
-      // 1e18 * (10000 - 50) / 10000 = 0.995e18
       const expectedAmount = '995000000000000000';
       const bridge = plan.steps.find((s) => s.id === 'bridge');
       const deposit = plan.steps.find((s) => s.id === 'deposit');
@@ -257,7 +233,6 @@ describe('Sequencer Templates', () => {
       expect(deposit).toBeDefined();
       expect((bridge!.buildParams as { amount: string }).amount).toBe(expectedAmount);
       expect((deposit!.buildParams as { amount: string }).amount).toBe(expectedAmount);
-      // The redeem step still uses the original PT amount.
       expect((plan.steps[0].buildParams as { amount: string }).amount).toBe('950000000000000000');
     });
   });

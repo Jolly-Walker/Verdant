@@ -4,15 +4,6 @@ import type { SequencePlan, SequenceStep } from '@/types/sequencer';
 import type { BridgeQuoteParams, TxBuildParams } from '@/types/shared';
 import { validatePlan } from '../../engine';
 
-/**
- * Structural invariants every template-built plan must satisfy:
- * - passes the engine's DAG validation (valid chains, existing deps, no cycles)
- * - step ids are unique
- * - every dependency points at an EARLIER step in the list (execution is one
- *   step at a time in listed order; a forward reference would deadlock
- *   `getActiveStep`)
- * - all steps start out 'pending'
- */
 export function expectStructurallyValidPlan(plan: SequencePlan): void {
   const { valid, errors } = validatePlan(plan);
   expect(errors).toEqual([]);
@@ -34,7 +25,6 @@ export function expectStructurallyValidPlan(plan: SequencePlan): void {
   }
 }
 
-/** Narrows a step's buildParams to protocol TxBuildParams or fails the test. */
 export function txParams(step: SequenceStep): TxBuildParams {
   if (!('action' in step.buildParams)) {
     throw new Error(`Step ${step.id} does not carry protocol TxBuildParams`);
@@ -42,7 +32,6 @@ export function txParams(step: SequenceStep): TxBuildParams {
   return step.buildParams;
 }
 
-/** Narrows a step's buildParams to BridgeQuoteParams or fails the test. */
 export function bridgeParams(step: SequenceStep): BridgeQuoteParams {
   if ('action' in step.buildParams) {
     throw new Error(`Step ${step.id} does not carry BridgeQuoteParams`);
@@ -50,7 +39,6 @@ export function bridgeParams(step: SequenceStep): BridgeQuoteParams {
   return step.buildParams;
 }
 
-/** Finds a step by id or fails the test. */
 export function getStep(plan: SequencePlan, id: string): SequenceStep {
   const found = plan.steps.find((s) => s.id === id);
   if (!found) {

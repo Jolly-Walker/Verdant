@@ -1,11 +1,3 @@
-/**
- * Drizzle schema — the single typed source of truth for the Postgres database.
- *
- * This mirrors the applied SQL migrations in `supabase/migrations/`. When you add
- * a migration there, reflect the change here so the inferred types stay in sync.
- * Numeric columns are returned by the driver as strings (Postgres `numeric` has
- * arbitrary precision); repositories convert them to `number` at their boundary.
- */
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -21,7 +13,6 @@ import {
 import type { SequencePlan, SerializedSequenceStep } from '@/types/sequencer';
 import type { BridgeQuote } from '@/types/shared';
 
-/** 001_user_settings.sql, 009_add_min_usd_threshold.sql */
 export const userSettings = pgTable('user_settings', {
   walletAddress: text('wallet_address').primaryKey(),
   minUsdThreshold: numeric('min_usd_threshold').default('1'),
@@ -29,7 +20,6 @@ export const userSettings = pgTable('user_settings', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow(),
 });
 
-/** 002_auto_compound_settings.sql */
 export const autoCompoundSettings = pgTable(
   'auto_compound_settings',
   {
@@ -47,7 +37,6 @@ export const autoCompoundSettings = pgTable(
   }),
 );
 
-/** 005_sequence_plans.sql, 010_add_position_size_usd.sql */
 export const sequencePlans = pgTable(
   'sequence_plans',
   {
@@ -69,7 +58,6 @@ export const sequencePlans = pgTable(
   }),
 );
 
-/** 003_execution_history.sql, 006_update_execution_history.sql */
 export const executionHistory = pgTable(
   'execution_history',
   {
@@ -96,7 +84,6 @@ export const executionHistory = pgTable(
   }),
 );
 
-/** 004_harvest_history.sql, 008_harvest_history_update.sql */
 export const harvestHistory = pgTable(
   'harvest_history',
   {
@@ -119,7 +106,6 @@ export const harvestHistory = pgTable(
   }),
 );
 
-/** 007_bridge_quotes_cache.sql */
 export const bridgeQuotesCache = pgTable(
   'bridge_quotes_cache',
   {

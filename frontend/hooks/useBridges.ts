@@ -2,6 +2,7 @@
 
 import { useCallback } from 'react';
 import { useDemoBridges } from '@/hooks/useDemoBridges';
+import { isDemoMode } from '@/lib/demo/wallet';
 import { fetchWithTimeout } from '@/lib/utils/fetch';
 import type {
   BridgeId,
@@ -10,11 +11,6 @@ import type {
   BridgeStatus,
   ChainId,
 } from '@/types/shared';
-
-// process.env.NEXT_PUBLIC_DEMO_MODE is a build-time constant — it never
-// changes between renders, so branching on it is safe and the eslint
-// rules-of-hooks suppression below is intentional and documented.
-const IS_DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
 
 export interface BridgeQuotesRequest extends BridgeQuoteParams {
   /** The bridge the plan step names. Demo quotes lead with it; live re-quotes every bridge. */
@@ -33,14 +29,7 @@ export interface UseBridgesReturn {
   }) => Promise<BridgeStatus>;
 }
 
-export function useBridges(): UseBridgesReturn {
-  if (IS_DEMO) {
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    return useDemoBridges();
-  }
-  // eslint-disable-next-line react-hooks/rules-of-hooks
-  return useRealBridges();
-}
+export const useBridges: () => UseBridgesReturn = isDemoMode() ? useDemoBridges : useRealBridges;
 
 function useRealBridges(): UseBridgesReturn {
   const getQuotes = useCallback(async (params: BridgeQuotesRequest): Promise<BridgeQuote[]> => {

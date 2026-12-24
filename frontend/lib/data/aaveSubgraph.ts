@@ -2,13 +2,13 @@ import 'server-only';
 import type { ChainId } from '@/types/shared';
 import { fetchWithTimeout } from '../utils/fetch';
 
-export const AAVE_SUBGRAPH_URLS: Partial<Record<ChainId, string>> = {
+const AAVE_SUBGRAPH_URLS: Partial<Record<ChainId, string>> = {
   ethereum: 'https://api.thegraph.com/subgraphs/name/aave/protocol-v3',
   arbitrum: 'https://api.thegraph.com/subgraphs/name/aave/protocol-v3-arbitrum',
   base: 'https://api.thegraph.com/subgraphs/name/aave/protocol-v3-base',
 };
 
-export interface AaveUserReserve {
+interface AaveUserReserve {
   reserve: {
     underlyingAsset: string;
     symbol: string;
@@ -19,7 +19,7 @@ export interface AaveUserReserve {
   usageAsCollateralEnabledOnUser: boolean;
 }
 
-export interface AaveUserData {
+interface AaveUserData {
   user: {
     id: string;
     totalCollateralBase: string;
@@ -29,10 +29,6 @@ export interface AaveUserData {
   } | null;
 }
 
-/**
- * Fetches Aave V3 user data from the subgraph.
- * Provides richer data than direct RPC, specifically per-reserve collateral info.
- */
 export async function fetchAaveUserData(
   address: string,
   chain: ChainId,
