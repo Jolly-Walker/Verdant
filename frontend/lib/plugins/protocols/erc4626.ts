@@ -1,5 +1,5 @@
 import 'server-only';
-import { encodeFunctionData, erc20Abi, erc4626Abi, type Hex } from 'viem';
+import { erc4626Abi, type Hex } from 'viem';
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
 import { findListedVault, LISTED_VAULTS, type ListedVault } from '@/constants/vaults';
 import { fetchPoolApys } from '@/lib/data/defillama';
@@ -9,25 +9,25 @@ import { UNLISTED_VAULT } from '@/lib/sequencer/stepSupport';
 import { getPublicClient } from '@/lib/server/rpc';
 import { checkVault } from '@/lib/server/vaultChecks';
 import { getChainId } from '@/lib/utils/chains';
-import { readableAmount, toBaseUnits } from '@/lib/utils/units';
+import { readableAmount } from '@/lib/utils/units';
 import type { ChainId, RawPosition, TxBuildParams, UnsignedTx } from '@/types/shared';
+import { approveTx } from '../erc20';
 import type { ProtocolPlugin } from '../types/protocol-plugin';
 import { PROTOCOL_DISPLAY_MAP } from './metadata';
+import { readAmount } from './stepParams';
+import { depositCall, redeemCall, withdrawCall } from './vaultCalls';
 
-/**
- * Asking for all but this fraction of a holding means asking for all of it: a
- * vault earns between reading the balance and withdrawing it.
- */
-const LEFTOVER_FRACTION = 1000n;
+/** The most a vault earns between showing a balance and withdrawing it, as 1 part in this many. */
+const NEW_INTEREST_FRACTION = 1000n;
 
 interface Holding {
   vault: ListedVault;
   shares: bigint;
-  /** What the shares are worth, in the token's base units. */
+  /** In the token's base units. */
   assets: bigint;
 }
 
-/** Which of `vaults`, all on one chain, the user has money in. */
+/** The ones of `vaults` the user has money in. All of them must be on `chain`. */
 async function readHoldings(
   vaults: ListedVault[],
   chain: ChainId,
@@ -110,18 +110,16 @@ async function fetchPositions(address: string, chain: ChainId): Promise<RawPosit
 }
 
 async function buildTx(params: TxBuildParams): Promise<UnsignedTx[]> {
-  const { action, chain, asset, amount, userAddress, extraParams } = params;
+  const { action, chain, asset, userAddress, extraParams } = params;
   const vault = findListedVault(chain, extraParams?.vaultAddress);
   const token = SUPPORTED_TOKENS[asset];
   const tokenAddress = token?.addresses[chain];
   if (!vault || vault.asset !== asset || !tokenAddress) throw new BuildRefusal(UNLISTED_VAULT);
 
-  const isMax = amount === 'max';
-  const isWei = extraParams?.isWei === true;
-  const units = isMax ? 0n : isWei ? BigInt(amount) : toBaseUnits(amount, token.decimals);
+  const { isMax, units, shown } = readAmount(params, token.decimals);
   const chainId = getChainId(chain);
   const user = userAddress as Hex;
-  const toVault = (data: Hex, description: string): UnsignedTx => ({
+  const callVault = (data: Hex, description: string): UnsignedTx => ({
     chainId,
     to: vault.address,
     data,
@@ -129,90 +127,50 @@ async function buildTx(params: TxBuildParams): Promise<UnsignedTx[]> {
     description,
   });
 
-  if (action === 'supply') {
-    if (isMax) throw new BuildRefusal('A vault deposit needs an exact amount.');
-    const check = await checkVault(vault, { fresh: true });
-    if (!check.ok) throw new BuildRefusal(check.problem);
-
-    const shown = `${readableAmount(amount, asset, isWei)} ${asset}`;
-    return [
-      {
-        chainId,
-        to: tokenAddress,
-        data: encodeFunctionData({
-          abi: erc20Abi,
-          functionName: 'approve',
-          args: [vault.address as Hex, units],
-        }),
-        value: 0n,
-        description: `Approve ${vault.name} to spend ${shown}`,
-      },
-      toVault(
-        encodeFunctionData({ abi: erc4626Abi, functionName: 'deposit', args: [units, user] }),
-        `Deposit ${shown} into ${vault.name}`,
-      ),
-    ];
-  }
-
-  if (action === 'withdraw') {
-    // The checks above guard new money. Getting money out must never wait on them.
-    const [holding] = await readHoldings([vault], chain, userAddress);
-    if (!holding) throw new BuildRefusal(`You have nothing in ${vault.name} to withdraw.`);
-
-    const { shares, assets } = holding;
-    const leftover = assets / LEFTOVER_FRACTION;
-    // The steps after this one spend what was asked for, so less must not pass for it.
-    if (!isMax && units > assets + leftover) {
-      const held = readableAmount(assets.toString(), asset, true);
-      throw new BuildRefusal(
-        `You have ${held} ${asset} in ${vault.name}, which is less than this step withdraws. Start a new sequence with that amount.`,
-      );
-    }
-    if (isMax || units >= assets - leftover) {
+  switch (action) {
+    case 'supply': {
+      if (isMax) throw new BuildRefusal('A vault deposit needs an exact amount.');
+      const check = await checkVault(vault, { fresh: true });
+      if (!check.ok) throw new BuildRefusal(check.problem);
       return [
-        toVault(
-          encodeFunctionData({
-            abi: erc4626Abi,
-            functionName: 'redeem',
-            args: [shares, user, user],
-          }),
-          `Withdraw all your ${asset} from ${vault.name}`,
-        ),
+        approveTx({
+          chainId,
+          token: tokenAddress,
+          spender: vault.address,
+          amount: units,
+          description: `Approve ${vault.name} to spend ${shown}`,
+        }),
+        callVault(depositCall(units, user), `Deposit ${shown} into ${vault.name}`),
       ];
     }
-    return [
-      toVault(
-        encodeFunctionData({
-          abi: erc4626Abi,
-          functionName: 'withdraw',
-          args: [units, user, user],
-        }),
-        `Withdraw ${readableAmount(amount, asset, isWei)} ${asset} from ${vault.name}`,
-      ),
-    ];
-  }
+    case 'withdraw': {
+      const [holding] = await readHoldings([vault], chain, userAddress);
+      if (!holding) throw new BuildRefusal(`You have nothing in ${vault.name} to withdraw.`);
 
-  throw new Error(`Vaults do not support ${action}`);
+      const { shares, assets } = holding;
+      const newInterest = assets / NEW_INTEREST_FRACTION;
+      if (!isMax && units > assets + newInterest) {
+        const held = readableAmount(assets.toString(), asset, true);
+        throw new BuildRefusal(
+          `You have ${held} ${asset} in ${vault.name}, which is less than this step withdraws. Start a new sequence with that amount.`,
+        );
+      }
+      const wantsAll = units >= assets - newInterest;
+      return [
+        wantsAll
+          ? callVault(redeemCall(shares, user), `Withdraw all your ${asset} from ${vault.name}`)
+          : callVault(withdrawCall(units, user), `Withdraw ${shown} from ${vault.name}`),
+      ];
+    }
+    default:
+      throw new Error(`Vaults do not support ${action}`);
+  }
 }
 
-/**
- * One connector for every standard ERC-4626 vault in `LISTED_VAULTS`. To offer
- * another, check it and add it to that list.
- */
 export const erc4626Plugin: ProtocolPlugin = {
   id: 'erc4626',
   displayName: PROTOCOL_DISPLAY_MAP.erc4626.displayName,
   supportedChains: ['ethereum', 'base'],
-  supportedPositionTypes: ['supply'],
-  addresses: {},
   fetcher: { fetchPositions },
-  builder: {
-    buildTx,
-    describeAction: ({ action, asset, chain, extraParams }) => {
-      const name = findListedVault(chain, extraParams?.vaultAddress)?.name ?? 'a vault';
-      return action === 'withdraw'
-        ? `Withdraw ${asset} from ${name}`
-        : `Deposit ${asset} into ${name}`;
-    },
-  },
+  builder: { buildTx },
 };
