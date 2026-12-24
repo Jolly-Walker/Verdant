@@ -17,7 +17,7 @@ export interface QuoteStaleness {
 
 const ALL_FRESH: QuoteStaleness = { stale: new Set(), expired: new Set() };
 
-/** Step ids by quote age. Every expired step is stale too. */
+/** Step ids by quote age. Every expired step is in `stale` too. */
 export function computeQuoteStaleness(
   costSteps: ReadonlyArray<StepCost>,
   quoteFetchedAtMs: number,

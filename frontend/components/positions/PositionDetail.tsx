@@ -20,7 +20,6 @@ import {
 } from './describe';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** A maturity closer than this needs a decision soon. */
 const MATURES_SOON_DAYS = 30;
 
 const sumUsd = (positions: Position[]) => positions.reduce((sum, p) => sum + p.amountUsd, 0);
@@ -30,19 +29,15 @@ export type Claim = Pick<UseHarvestReturn, 'isSimulating' | 'isSigning' | 'error
 interface PositionDetailProps {
   position: Position;
   chainName: string;
-  /** What is known to back it, when it is a debt. */
   backing: Position[];
-  /** The debts it is known to back, when it is a supply. */
   debts: Position[];
   claim: Claim;
-  /** Another position is being claimed. */
   isBusy: boolean;
   onClaim: () => void;
   onAct: () => void;
   onBuild: () => void;
 }
 
-/** One position in full: what it is worth, what it does for you, and what you can do about it. */
 export function PositionDetail({
   position: p,
   chainName,
@@ -60,11 +55,10 @@ export function PositionDetail({
   const harvestable = canHarvest(p);
   const atRisk = owed ? p : riskiestDebt(debts);
   const health = atRisk?.healthFactor;
-  // One price decides it only when one asset does.
-  const sole = owed ? (backing.length === 1 ? backing[0] : undefined) : p;
-  const liquidation = sole && atRisk?.liquidationPrice;
-  // The health factor's own sentence already gives the price.
-  const showPrice = !owed && p.priceUsd > 0 && p.priceUsd !== 1 && !liquidation;
+  const soleCollateral = owed ? (backing.length === 1 ? backing[0] : undefined) : p;
+  const liquidation = soleCollateral && atRisk?.liquidationPrice;
+  const isPriceShownBelow = !!liquidation;
+  const showPrice = !owed && p.priceUsd > 0 && p.priceUsd !== 1 && !isPriceShownBelow;
 
   return (
     <article className="px-5 pb-[172px] pt-9 sm:px-10 lg:pb-[110px] lg:pt-10 xl:px-14">
@@ -75,7 +69,7 @@ export function PositionDetail({
         </span>
       </h2>
       <div className="mt-2">
-        <BigFigure max={152} owed={owed}>
+        <BigFigure maxPx={152} owed={owed}>
           {worth(p)}
         </BigFigure>
       </div>
@@ -97,8 +91,8 @@ export function PositionDetail({
         )}
         {backing.length > 0 && (
           <Figure label="Backed by">
-            {sole
-              ? `${formatToken(sole.amount)} ${sole.asset}`
+            {soleCollateral
+              ? `${formatToken(soleCollateral.amount)} ${soleCollateral.asset}`
               : `${money(sumUsd(backing))} in ${backing.length} assets`}
           </Figure>
         )}
@@ -114,8 +108,8 @@ export function PositionDetail({
       {health !== undefined && (
         <Health
           value={health}
-          asset={sole?.asset}
-          price={sole?.priceUsd}
+          asset={soleCollateral?.asset}
+          price={soleCollateral?.priceUsd}
           liquidation={liquidation}
         />
       )}
@@ -180,7 +174,8 @@ function Maturity({ date }: { date: Date }) {
   );
 }
 
-/** Health factor: the number, and how far along the bar it is from liquidation. */
+const lossToLiquidation = (healthFactor: number) => 1 - 1 / healthFactor;
+
 function Health({
   value,
   asset,
@@ -223,12 +218,12 @@ function Health({
               {money(price)} now.
             </>
           ) : inDebt && value > 1 ? (
-            // Debt and threshold held, health falls in step with the collateral's
-            // value and reaches 1 when 1 / HF of it is left.
             <>
               Liquidated if the collateral loses{' '}
-              <span className="font-semibold text-lichen">{formatPercent(1 - 1 / value)}</span> of
-              its value.
+              <span className="font-semibold text-lichen">
+                {formatPercent(lossToLiquidation(value))}
+              </span>{' '}
+              of its value.
             </>
           ) : (
             'Liquidated at 1.00.'

@@ -8,18 +8,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAccount } from 'wagmi';
 import { useWallet } from '../useWallet';
 
-// Mock wagmi
 vi.mock('wagmi', () => ({
   useAccount: vi.fn(),
   useDisconnect: vi.fn(() => ({ disconnect: vi.fn() })),
 }));
 
-// Mock solana wallet adapter
 vi.mock('@solana/wallet-adapter-react', () => ({
   useWallet: vi.fn(),
 }));
 
-// Mock localStorage
 const localStorageMock = (() => {
   let store: Record<string, string> = {};
   return {
@@ -41,7 +38,6 @@ describe('useWallet', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
-    // Default mock implementation
     vi.mocked(useAccount).mockReturnValue({
       address: undefined,
       isConnected: false,

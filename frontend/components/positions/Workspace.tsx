@@ -89,7 +89,6 @@ export function Workspace({
     choose(p);
     harvest.harvest(p.protocol, p.chain);
   };
-  /** From the totals, whose button goes once the position is shown, so focus moves to its row. */
   const claimFromTotals = (p: Position) => {
     if (kind && kindOf(p) !== kind) setKind(null);
     claim(p);
@@ -170,7 +169,6 @@ export function Workspace({
                   }
                 />
               )}
-              {/* After the list, not under its placeholder, or the list would push it down. */}
               {!isLoading && (
                 <div className="max-w-[482px] px-3 pt-6 text-sm">
                   <DemoNotice className="inline" />{' '}
@@ -209,8 +207,7 @@ export function Workspace({
             aria-live="polite"
             className={`relative flex-1 ${ROOM_FOR_MOSS_ABOVE}`}
           >
-            {/* The key makes a move show up as new content, which is what the moss watches for. */}
-            <div key={drop} aria-hidden="true" style={{ height: drop }} />
+            <div aria-hidden="true" style={{ height: drop }} />
             <div ref={detail}>
               <AnimatePresence mode="popLayout" initial={false}>
                 {chosen && (
@@ -271,10 +268,6 @@ function NothingHere({ failed, children }: { failed: boolean; children: React.Re
   );
 }
 
-/**
- * Below `lg` the chosen position is a view with its own place in the browser's
- * history, so Back leaves it. Focus follows from the row to the view and back.
- */
 function useOpenedView(chosen: Position | undefined, hasChosen: boolean) {
   const inView = useSearchParams().get('view') === 'position';
   const opened = inView && hasChosen && chosen !== undefined;
@@ -282,7 +275,6 @@ function useOpenedView(chosen: Position | undefined, hasChosen: boolean) {
   const was = useRef(opened);
   const row = chosen && rowId(chosen);
 
-  // After a reload nothing is chosen, so the page starts from the list again.
   useEffect(() => {
     if (inView && !hasChosen) window.history.replaceState(null, '', window.location.pathname);
   }, [inView, hasChosen]);
@@ -308,11 +300,6 @@ function useOpenedView(chosen: Position | undefined, hasChosen: boolean) {
   };
 }
 
-/**
- * Beside a list longer than the window, the detail stands where the reader is:
- * placed on choosing, and again once it has been scrolled out of sight. It never
- * moves while it can be seen.
- */
 function useKeepLevel(on: boolean) {
   const detail = useRef<HTMLDivElement>(null);
   const [drop, setDrop] = useState(0);

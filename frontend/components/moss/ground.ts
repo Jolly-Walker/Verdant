@@ -10,10 +10,10 @@ import {
   trailBetween,
 } from './geometry';
 
-/** Something on the page that the ground takes its shape from. */
 export type Place =
   | {
       kind: 'clearing';
+      key: string;
       el: HTMLElement;
       wet: boolean;
       bleed: ReadonlySet<Side>;
@@ -22,13 +22,12 @@ export type Place =
     }
   | { kind: 'path'; from: string; to: string };
 
-/** Put a place on the ground. Returns how to take it away again. */
-export type PlaceOnGround = (key: string, place: Place) => () => void;
+type TakeAway = () => void;
+export type PlaceOnGround = (place: Place) => TakeAway;
 
 export const NO_GROUND = null;
 export const GroundContext = createContext<PlaceOnGround | null>(NO_GROUND);
 
-/** Where `el` settles inside `host`. Offsets ignore the transforms an entrance animation uses. */
 function boxWithin(el: HTMLElement, host: HTMLElement): Box | null {
   let x = 0;
   let y = 0;
@@ -36,21 +35,18 @@ function boxWithin(el: HTMLElement, host: HTMLElement): Box | null {
   while (at && at !== host) {
     x += at.offsetLeft;
     y += at.offsetTop;
-    // `offsetParent` is typed Element, but only HTML elements are ever returned.
-    at = at.offsetParent as HTMLElement | null;
+    const parent: Element | null = at.offsetParent;
+    at = parent instanceof HTMLElement ? parent : null;
   }
-  // Hidden elements have no offsetParent, so the walk never reaches the host.
-  // What a closed <details> holds still has both, and only this says it is hidden.
-  if (el.checkVisibility?.() === false) return null;
-  return at && el.offsetWidth > 0 ? [x, y, el.offsetWidth, el.offsetHeight] : null;
+  const isAttached = at === host;
+  // Inside a closed <details>, offsetParent and the size still read as if it were open.
+  const isHidden = el.checkVisibility?.() === false;
+  return isAttached && !isHidden && el.offsetWidth > 0
+    ? [x, y, el.offsetWidth, el.offsetHeight]
+    : null;
 }
 
-/** Measure every place on the ground as it stands now. */
-export function survey(
-  host: HTMLElement,
-  places: ReadonlyMap<string, Place>,
-  edges: Planting,
-): Lay {
+export function survey(host: HTMLElement, places: ReadonlySet<Place>, edges: Planting): Lay {
   const width = host.offsetWidth;
   const height = host.offsetHeight;
   const plants = edgePlants(edges, width, height);
@@ -58,25 +54,24 @@ export function survey(
   const trails: Lay['trails'][number][] = [];
   const cleared = new Set<Element>();
 
-  for (const [key, place] of places) {
+  for (const place of places) {
     if (place.kind !== 'clearing') continue;
     const box = boxWithin(place.el, host);
     if (!box) continue;
     cleared.add(place.el);
-    const clearing = clearingFrom({ ...place, key, box }, width, height);
+    const clearing = clearingFrom({ ...place, box }, width, height);
     clearings.push(clearing);
     plants.push(...bankPlants(clearing, place.bank, width));
   }
-  for (const place of places.values()) {
+  for (const place of places) {
     if (place.kind === 'path') {
       const from = document.getElementById(place.from);
       const to = document.getElementById(place.to);
       const fromBox = from && boxWithin(from, host);
       const toBox = to && boxWithin(to, host);
       if (!fromBox || !toBox) continue;
-      // A clearing is already open ground. Anything else is trodden down too.
-      const key = `${place.from} ${place.to}`;
-      trails.push(trailBetween(key, fromBox, toBox, !cleared.has(from)));
+      const leavesOpenGround = cleared.has(from);
+      trails.push(trailBetween(`${place.from} ${place.to}`, fromBox, toBox, !leavesOpenGround));
     }
   }
   return { plants, clearings, trails };

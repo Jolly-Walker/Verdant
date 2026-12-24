@@ -1,13 +1,14 @@
 'use client';
 
 import { useState } from 'react';
+import { isChainId } from '@/components/chainName';
 import { money } from '@/components/positions/describe';
 import { Row } from '@/components/ui/Row';
 import { Spinner } from '@/components/ui/Spinner';
 import { TxLink } from '@/components/ui/TxLink';
 import { WarningBanner } from '@/components/ui/WarningBanner';
 import { useHarvestHistory } from '@/hooks/useHarvestHistory';
-import { isChainId, place } from './place';
+import { place } from './place';
 
 const SHOWN_AT_FIRST = 4;
 

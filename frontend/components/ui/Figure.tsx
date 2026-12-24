@@ -3,11 +3,9 @@ import type { ReactNode } from 'react';
 interface FigureProps {
   label: ReactNode;
   children: ReactNode;
-  /** Debt, cost or risk. */
   owed?: boolean;
 }
 
-/** A number and what it is. Goes inside a `<dl>`. */
 export function Figure({ label, children, owed = false }: FigureProps) {
   return (
     <div>

@@ -33,7 +33,6 @@ vi.mock('@/lib/data/sequencePlans', () => ({
 }));
 vi.mock('@/lib/server/rpc', () => ({ getPublicClient: vi.fn() }));
 
-// External I/O — no live network in tests.
 vi.mock('@/lib/utils/fetch', () => ({
   fetchWithTimeout: vi.fn(),
 }));
@@ -55,8 +54,6 @@ vi.mock('@solana/web3.js', () => ({
   VersionedTransaction: { deserialize: vi.fn() },
 }));
 
-// Sibling hooks: mock the wallet identity and the demo variant (IS_DEMO is
-// false in tests, but the module is still imported at the top of useSequencer).
 vi.mock('../useWallet', () => ({
   useWallet: vi.fn(),
 }));
@@ -126,8 +123,7 @@ const BRIDGE_PARAMS: BridgeAndDepositParams = {
 };
 
 function jsonResponse(body: unknown, ok = true, status = ok ? 200 : 409): Response {
-  // Minimal Response stand-in — the hook only reads .ok, .status and .json().
-  return { ok, status, json: async () => body } as unknown as Response;
+  return Response.json(body, { status });
 }
 
 function lastFetchBody(callIndex: number): Record<string, unknown> {
@@ -167,11 +163,9 @@ beforeEach(() => {
   } as unknown as ReturnType<typeof useSolanaWallet>);
 });
 
-/** What the server has saved. */
 let saved: SequencePlan;
 const onChain = { getTransactionCount: vi.fn(), getCode: vi.fn(), getTransaction: vi.fn() };
 
-/** The real step route over a plan in memory, so the hook meets the rules it will meet live. */
 async function server(url: string, init?: RequestInit): Promise<Response> {
   if (init?.method !== 'PATCH') return Response.json({ plan: serializeSequencePlan(saved) });
   const stepId = url.split('/').pop() ?? '';
@@ -194,7 +188,6 @@ function startServer(plan: SerializedSequencePlan) {
   vi.mocked(fetchWithTimeout).mockImplementation(server);
 }
 
-/** Renders the hook and seeds it with a deserialized plan via setPlan. */
 function renderSeeded(serialized: SerializedSequencePlan = makeSerializedPlan()) {
   startServer(serialized);
   const rendered = renderHook(() => useSequencer());
@@ -227,7 +220,6 @@ describe('useSequencer — createPlan', () => {
       params: BRIDGE_PARAMS,
     });
 
-    // Deserialization: ISO date -> Date, string value/gasLimit -> BigInt.
     expect(result.current.plan?.id).toBe('plan-1');
     expect(result.current.plan?.createdAt).toBeInstanceOf(Date);
     expect(result.current.plan?.steps[0].transactions?.[0].unsignedTx.value).toBe(
@@ -236,7 +228,6 @@ describe('useSequencer — createPlan', () => {
     expect(result.current.plan?.steps[0].transactions?.[0].unsignedTx.gasLimit).toBe(210000n);
     expect(created).toBe(result.current.plan);
 
-    // First dependency-free pending step is active.
     expect(result.current.currentStep?.id).toBe('s1');
   });
 
@@ -311,7 +302,6 @@ describe('useSequencer — simulateStep (simulation gate)', () => {
       simPromise = result.current.simulateStep('s1');
     });
 
-    // In-flight: step is visibly simulating and the flag is up.
     expect(result.current.plan?.steps[0].status).toBe('simulating');
 
     const updatedStep = makeSerializedStep({
@@ -400,7 +390,7 @@ describe('useSequencer — executeStep', () => {
     ]);
 
   it('refuses a step that has not passed the simulation gate', async () => {
-    const { result } = renderSeeded(); // s1 still 'pending'
+    const { result } = renderSeeded();
 
     await act(async () => {
       await expect(result.current.executeStep('s1')).rejects.toThrow(
@@ -424,7 +414,6 @@ describe('useSequencer — executeStep', () => {
     const { result } = renderSeeded(readyPlan());
     sendTransactionAsync.mockResolvedValueOnce('0xtxhash');
 
-    // Nothing is active while s1 awaits its signature.
     expect(result.current.currentStep).toBeNull();
 
     let txHash = '';
@@ -438,10 +427,9 @@ describe('useSequencer — executeStep', () => {
       to: SERIALIZED_TX.to,
       data: SERIALIZED_TX.data,
       value: 1000000000000000000n,
-      chainId: 42161, // arbitrum
+      chainId: 42161,
     });
 
-    // DB updated before the wallet prompt, then after confirmation.
     const urls = vi.mocked(fetchWithTimeout).mock.calls.map((c) => c[0]);
     expect(urls).toEqual(Array(3).fill('/api/sequencer/plan/plan-1/step/s1'));
     expect(lastFetchBody(0)).toMatchObject({ status: 'signing', acknowledged: true });
@@ -455,7 +443,6 @@ describe('useSequencer — executeStep', () => {
     expect(step?.status).toBe('confirmed');
     expect(step?.txHash).toBe('0xtxhash');
 
-    // Only after on-chain confirmation does the dependent step become active.
     expect(result.current.currentStep?.id).toBe('s2');
   });
 
@@ -496,7 +483,6 @@ describe('useSequencer — executeStep', () => {
     });
 
     expect(result.current.plan?.steps[0].status).toBe('ready');
-    // The revert is persisted to the DB too.
     const patchBodies = vi.mocked(fetchWithTimeout).mock.calls.map((_, i) => lastFetchBody(i));
     expect(patchBodies.at(-1)).toMatchObject({ status: 'ready' });
   });
@@ -526,8 +512,6 @@ describe('useSequencer — executeStep', () => {
       await expect(result.current.executeStep('s1')).rejects.toThrow('step moved on');
     });
 
-    // The wallet is never prompted, the step returns to 'ready', and the
-    // generic catch must not overwrite that with a 'failed' PATCH.
     expect(sendTransactionAsync).not.toHaveBeenCalled();
     expect(result.current.plan?.steps[0].status).toBe('ready');
   });
@@ -535,9 +519,9 @@ describe('useSequencer — executeStep', () => {
   it('waits to be checked again when a mined transaction could not be saved', async () => {
     const { result } = renderSeeded(readyPlan());
     vi.mocked(fetchWithTimeout)
-      .mockImplementationOnce(server) // signing PATCH
-      .mockImplementationOnce(server) // hash PATCH
-      .mockResolvedValueOnce(jsonResponse({}, false, 400)); // confirm PATCH
+      .mockImplementationOnce(server)
+      .mockImplementationOnce(server)
+      .mockResolvedValueOnce(jsonResponse({}, false, 400));
     sendTransactionAsync.mockResolvedValueOnce('0xtxhash');
 
     await act(async () => {
@@ -545,7 +529,6 @@ describe('useSequencer — executeStep', () => {
         /Transaction successful on-chain/,
       );
     });
-    // Not moved on here, or the next simulation would start before the server knows.
     expect(result.current.plan?.steps[0].status).toBe('signing');
 
     await act(async () => {
@@ -575,7 +558,6 @@ describe('useSequencer — executeStep', () => {
       done = result.current.executeStep('s1');
       await vi.waitFor(() => expect(lastFetchBody(2)).toMatchObject({ status: 'confirmed' }));
     });
-    // The next step would start its simulation here, and the server would refuse it.
     expect(result.current.plan?.steps[0].status).toBe('signing');
     expect(result.current.currentStep).toBeNull();
 
@@ -614,7 +596,6 @@ describe('useSequencer — executeStep', () => {
     signSolanaTransaction.mockResolvedValueOnce({ serialize: () => signedBytes });
     const sendRawTransaction = vi.fn().mockResolvedValueOnce('solTxHash');
     const confirmTransaction = vi.fn().mockResolvedValueOnce({ value: { err: null } });
-    // Regular function (not arrow) so the mocked class can be `new`-ed.
     vi.mocked(Connection).mockImplementation(function connectionStub() {
       return { sendRawTransaction, confirmTransaction } as unknown as Connection;
     });
@@ -748,7 +729,6 @@ describe('useSequencer — a step with several transactions', () => {
     expect(lastFetchBody(2)).toMatchObject({ status: 'signing', txHash: '0xapprove' });
   });
 
-  /** The server asked the wallet at nonce 5, and the answer was lost. */
   const lost = () =>
     steps({ status: 'signing', transactions: [{ unsignedTx: APPROVE, nonce: 5 }] });
   const other = { from: WALLET, to: WALLET, input: '0x', value: 0n, nonce: 5, blockNumber: 9n };

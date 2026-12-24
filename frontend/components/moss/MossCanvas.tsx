@@ -2,26 +2,25 @@
 
 import { animate, useReducedMotion } from 'framer-motion';
 import { type RefObject, useEffect, useRef } from 'react';
-import { canvasFor, type Lay, mixLay, pickTier, stepDown, type Tier } from './geometry';
+import { type Lay, mixLay, pickTier, stepDown, type Tier } from './geometry';
 import type { Survey } from './MossGround';
 import type { MossScene } from './scene';
 
 type Run = ReturnType<typeof animate>;
 
 const SPRINGY = { type: 'spring', stiffness: 130, damping: 19, mass: 1 } as const;
-/** How long the pointer rests before the moss it pressed starts to recover, in ms. */
-const REST = 260;
+const RECOVERS_AFTER_MS = 260;
+const PAGE_SETTLES_MS = 60;
 
 interface MossCanvasProps {
   host: RefObject<HTMLElement>;
   surveyed: Survey;
-  /** What is on screen now. `flat` while there is no moss to show. */
   drawn: Tier;
   onDraw: (tier: Tier) => void;
 }
 
 function deviceTier(): Tier {
-  // Chromium only; elsewhere they are undefined and the tier leans on cores.
+  // Only Chromium has these two.
   const nav: Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } } = navigator;
   return pickTier({
     cores: nav.hardwareConcurrency,
@@ -30,18 +29,14 @@ function deviceTier(): Tier {
   });
 }
 
-/** Loads the moss after the page is up, keeps it in step with the survey, and gives up quietly. */
 export function MossCanvas({ host, surveyed, drawn, onDraw }: MossCanvasProps) {
   const holder = useRef<HTMLDivElement>(null);
   const still = useReducedMotion() ?? false;
   const scene = useRef<MossScene | null>(null);
-  /** The lay on screen, which trails the survey while it animates. */
   const shown = useRef<Lay>(surveyed.lay);
   const latest = useRef(surveyed);
-  /** Reports an animation's frame times, so moss that cannot keep up is thinned. */
   const watch = useRef<(frames: number[]) => void>(() => {});
 
-  // ---------- the scene's life ----------
   useEffect(() => {
     const ground = host.current;
     const box = holder.current;
@@ -53,7 +48,7 @@ export function MossCanvas({ host, surveyed, drawn, onDraw }: MossCanvasProps) {
       if (tier === 'flat') return;
       const { MossScene } = await import('./scene');
       if (gone) return;
-      // A fresh canvas every time: one that has lost its context cannot start another.
+      // A canvas that has lost its WebGL context cannot start another.
       const canvas = document.createElement('canvas');
       box.append(canvas);
       let moss: MossScene;
@@ -64,7 +59,7 @@ export function MossCanvas({ host, surveyed, drawn, onDraw }: MossCanvasProps) {
         return;
       }
       const { width, height, lay } = latest.current;
-      moss.resize(canvasFor(width, height, window.devicePixelRatio, tier));
+      moss.resize(width, height);
       moss.plant(lay);
       moss.lay(lay);
       shown.current = lay;
@@ -74,7 +69,8 @@ export function MossCanvas({ host, surveyed, drawn, onDraw }: MossCanvasProps) {
       const inView = new IntersectionObserver(([entry]) => moss.show(entry.isIntersecting));
       inView.observe(box);
       const lost = (e: Event) => {
-        e.preventDefault(); // without this it is never restored
+        // Without this the browser never restores the context.
+        e.preventDefault();
         onDraw('flat');
       };
       const restored = () => swap(tier);
@@ -120,8 +116,7 @@ export function MossCanvas({ host, surveyed, drawn, onDraw }: MossCanvasProps) {
       boot(tier);
     };
 
-    // The page is worth more than its moss, so let it settle first.
-    const start = window.setTimeout(() => boot(deviceTier()), 60);
+    const start = window.setTimeout(() => boot(deviceTier()), PAGE_SETTLES_MS);
     return () => {
       gone = true;
       window.clearTimeout(start);
@@ -129,20 +124,16 @@ export function MossCanvas({ host, surveyed, drawn, onDraw }: MossCanvasProps) {
     };
   }, [host, still, onDraw]);
 
-  // ---------- keeping step with the page ----------
   useEffect(() => {
     const before = latest.current;
     latest.current = surveyed;
     const moss = scene.current;
-    if (!moss || before === surveyed) return;
+    if (!moss || drawn === 'flat' || before === surveyed) return;
     const { width, height, lay } = surveyed;
-    if (before.width !== width || before.height !== height) {
-      const tier = drawn === 'flat' ? 'full' : drawn;
-      moss.resize(canvasFor(width, height, window.devicePixelRatio, tier));
-    }
+    const isWindowResizing = before.width !== width;
+    if (isWindowResizing || before.height !== height) moss.resize(width, height);
     moss.plant(lay);
-    // A window being resized should not make the ground wobble after it.
-    if (still || before.width !== width) {
+    if (still || isWindowResizing) {
       shown.current = lay;
       moss.lay(lay);
       return;
@@ -186,7 +177,6 @@ function frameTimer() {
   };
 }
 
-/** Moss gives under the pointer and stands up again once it moves on. Touch leaves it alone. */
 function pressUnderPointer(ground: HTMLElement, moss: MossScene) {
   let strength = 0;
   let rest = 0;
@@ -210,7 +200,7 @@ function pressUnderPointer(ground: HTMLElement, moss: MossScene) {
           moss.touch(x, y, v);
         },
       });
-    }, REST);
+    }, RECOVERS_AFTER_MS);
   };
   ground.addEventListener('pointermove', press);
   return () => {

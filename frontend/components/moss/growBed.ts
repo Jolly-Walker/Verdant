@@ -1,7 +1,6 @@
 import { createNoise2D } from 'simplex-noise';
 import type { Box } from './geometry';
 
-/** Deterministic PRNG, so the same screen always grows the same moss. */
 function mulberry(seed: number) {
   let a = seed;
   return () => {
@@ -29,13 +28,11 @@ export interface Bed {
   vary: Float32Array;
 }
 
-/** Pitch of the sprig lattice at full density, in px. */
 export const SPACING = 7.4;
 const CELL = 150;
 
 const seedOf = (x: number, y: number) => Math.imul(x, 73856093) ^ Math.imul(y, 19349663);
 
-/** Few large cushions, many small ones that fill in around them. */
 function sowCell(cellX: number, cellY: number): Cushion[] {
   const rand = mulberry(seedOf(cellX, cellY));
   const small = 5 + (rand() < 0.36 ? 1 : 0);
@@ -47,14 +44,6 @@ function sowCell(cellX: number, cellY: number): Cushion[] {
   }));
 }
 
-/**
- * Scatter sprigs over domed cushions. Real cushion moss grows as overlapping
- * domes with dark creases between them; that large form is what reads as moss
- * from a distance, the leaves only confirm it up close.
- *
- * Sprigs stand only in `plots`. Each depends on nothing but where it stands, so
- * growing more plots adds to the moss on screen and never rearranges it.
- */
 export function growBed(plots: readonly Box[], spacing = SPACING): Bed {
   const wobble = createNoise2D(mulberry(11));
   const patch = createNoise2D(mulberry(23));
@@ -100,7 +89,6 @@ export function growBed(plots: readonly Box[], spacing = SPACING): Bed {
     const rand = mulberry(seedOf(col + 9973, row));
     const x = (col + (row & 1) * 0.5 + (rand() - 0.5) * 0.95) * spacing;
     const y = (row + (rand() - 0.5) * 0.95) * spacing;
-    // Warp the lookup so cushions are not circles.
     const wx = x + wobble(x / 85, y / 85) * 26 + wobble(x / 27, y / 27) * 9;
     const wy = y + wobble(x / 85 + 40, y / 85) * 26 + wobble(x / 27, y / 27 + 40) * 9;
 
@@ -140,7 +128,6 @@ export function growBed(plots: readonly Box[], spacing = SPACING): Bed {
   return { count, root, lie, vary };
 }
 
-/** Spore stalks stand in colonies, on the crests of cushions. */
 export function settle(bed: Bed) {
   const field = createNoise2D(mulberry(5));
   const root: number[] = [];
@@ -157,7 +144,6 @@ export function settle(bed: Bed) {
   return { root: new Float32Array(root), vary: new Float32Array(vary) };
 }
 
-/** A spore stalk: side, height and whether the vertex belongs to the capsule. */
 export function stalkMesh(): { position: Float32Array; index: Uint16Array } {
   const position: number[] = [];
   const index: number[] = [];
@@ -180,12 +166,6 @@ export function stalkMesh(): { position: Float32Array; index: Uint16Array } {
   return { position: new Float32Array(position), index: new Uint16Array(index) };
 }
 
-/**
- * One sprig: many fine leaflets with blunt tips, a low ring and a shorter upright
- * one inside it, no two quite the same length. Few broad pointed leaves read as a
- * cannabis leaf, so keep them many and narrow. Each vertex is x, y, z in sprig
- * units plus its distance along the leaflet; all leaflets share the first one.
- */
 export function sprigMesh(): { position: Float32Array; along: Float32Array; index: Uint16Array } {
   const rand = mulberry(41);
   const position: number[] = [0, 0, 0.2];

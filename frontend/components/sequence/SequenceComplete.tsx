@@ -2,14 +2,11 @@ import Link from 'next/link';
 import { isDemoMode } from '@/lib/demo/wallet';
 import { formatUsd } from '@/lib/utils/formatting';
 
-/** The clearing at the end of the trail. The steps themselves stay on the trail beside it. */
 export function SequenceComplete({
   costUsd,
   plannedCostUsd,
 }: {
-  /** `null` until it has loaded. */
   costUsd: number | null;
-  /** What the plan was expected to cost when it was made, to fall back on. */
   plannedCostUsd: number | null;
 }) {
   return (

@@ -71,7 +71,6 @@ export function planUnwind(debt: Position, collateral: Position | undefined): Un
   };
 }
 
-/** What is left of the collateral once it has paid the debt off, at the collateral's own price. */
 export function equityIn(collateral: Position, debt: Position): { amount: number; usd: number } {
   const price = collateral.amount > 0 ? collateral.amountUsd / collateral.amount : 0;
   const debtInCollateral = price > 0 ? debt.amountUsd / price : 0;

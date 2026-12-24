@@ -22,7 +22,6 @@ export type SetTemplateParam = <K extends keyof TemplateParamValues>(
   value: TemplateParamValues[K],
 ) => void;
 
-/** The query of a link to the form. Anything can be in it, so the form validates what it holds. */
 type TemplateLink = Partial<Record<string, string>>;
 
 type VaultChoice = NonNullable<VaultChoices['to']>[number];
@@ -45,7 +44,6 @@ const DEFAULTS: TemplateParamValues = {
   toVault: '',
 };
 
-/** The Morpho vaults that hold `asset` on `chain` for this user. */
 function heldVaults(positions: Position[], asset: string, chain: ChainId): VaultChoice[] {
   return positions.flatMap((p) => {
     const { vaultAddress, vaultName } = p.metadata;

@@ -12,7 +12,6 @@ interface BridgeQuoteSelectorProps {
   isLocked: boolean;
 }
 
-/** The routes a bridge step can take. The chosen one is pressed into darker ground and ticked. */
 export function BridgeQuoteSelector({
   quotes,
   selectedId,

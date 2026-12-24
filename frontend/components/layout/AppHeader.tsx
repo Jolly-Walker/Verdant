@@ -14,16 +14,10 @@ const NAV_LINKS = [
   { href: '/harvest', label: 'Harvest' },
 ];
 
-/** Real wallet buttons, with a balance in them, need far more room than the demo's label, so live mode folds sooner. */
 const FOLD = isDemoMode()
   ? { wide: 'md:flex', narrow: 'md:hidden' }
   : { wide: 'min-[1440px]:flex', narrow: 'min-[1440px]:hidden' };
 
-/**
- * The top of every page: it stands on the open floor with no bar behind it, so
- * keep moss out of the top 80px. On narrow screens the links fold into a panel. Pass
- * `onSequence` to show the primary action.
- */
 export function AppHeader({ onSequence }: { onSequence?: () => void }) {
   const { isConnected, disconnect } = useWallet();
   const canDisconnect = isConnected && !isDemoMode();
@@ -90,7 +84,6 @@ export function AppHeader({ onSequence }: { onSequence?: () => void }) {
           {sequence}
         </div>
 
-        {/* On narrow screens the primary action stays visible and the rest folds away. */}
         <div className={`flex items-center gap-1 ${FOLD.narrow}`}>
           {sequence}
           <button

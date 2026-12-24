@@ -86,7 +86,7 @@ function Harvest({ address }: { address?: string }) {
             {!none && (
               <>
                 <div className="mt-2">
-                  <BigFigure max={152}>{money(totalUsd)}</BigFigure>
+                  <BigFigure maxPx={152}>{money(totalUsd)}</BigFigure>
                 </div>
                 {error && (
                   <div className="mt-5 max-w-xl">

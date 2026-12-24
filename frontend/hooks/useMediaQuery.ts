@@ -2,7 +2,6 @@
 
 import { useCallback, useSyncExternalStore } from 'react';
 
-/** Tailwind's `lg:` in script. */
 export const LG_UP = '(min-width: 1024px)';
 
 export function useMediaQuery(query: string): boolean {

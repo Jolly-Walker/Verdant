@@ -2,27 +2,16 @@ import type { ReactNode } from 'react';
 import { Chevron } from './Chevron';
 
 interface RowProps {
-  /** Names the row for a `MossPath`. */
   id?: string;
   title: ReactNode;
   detail?: ReactNode;
   value?: ReactNode;
   valueDetail?: ReactNode;
-  /** The value is a debt or a cost. */
   owed?: boolean;
-  /** One `btn btn-quiet btn-sm` at most. */
   action?: ReactNode;
-  /**
-   * Makes the whole row a toggle, or with `opens` the way to a view of its own,
-   * which a chevron says. `label` is its accessible name.
-   */
   select?: { label: string; pressed: boolean; onSelect: () => void; opens?: boolean };
 }
 
-/**
- * One line of a list, as an `<li>`. A chosen row marks itself only with
- * `aria-pressed`: the `MossPath` that leaves from its `id` is what shows it.
- */
 export function Row({
   id,
   title,

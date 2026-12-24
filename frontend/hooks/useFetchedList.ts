@@ -3,7 +3,6 @@ import { useCallback, useEffect, useState } from 'react';
 const get = (url: string) => fetch(url);
 
 interface FetchedListOptions {
-  /** `null` while there is nobody to ask for. */
   url: string | null;
   field: string;
   failureMessage: string;

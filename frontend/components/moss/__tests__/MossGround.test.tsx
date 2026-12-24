@@ -6,6 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Clearing } from '@/components/ui/Clearing';
 import { MossGround, MossPath } from '../MossGround';
 
+vi.mock('../MossCanvas', () => ({ MossCanvas: () => null }));
+
 const boxOf = (el: HTMLElement) => (el.dataset.box ?? '0 0 1440 900').split(' ').map(Number);
 const measured = { offsetLeft: 0, offsetTop: 1, offsetWidth: 2, offsetHeight: 3 };
 

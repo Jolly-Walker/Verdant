@@ -59,7 +59,6 @@ const supply = (fields: Partial<SequenceStep>): SequenceStep => ({
   ...fields,
 });
 
-/** Renders the page on a plan with this one step, as a fresh object each time. */
 async function open(step: SequenceStep, view?: ReturnType<typeof render>) {
   const plan: SequencePlan = {
     id: 'p',

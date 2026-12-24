@@ -49,7 +49,6 @@ export function AutoCompound({ address }: { address: string }) {
 
 interface AutoCompoundSwitchProps {
   setting: AutoCompoundSetting;
-  /** Rejects when the change was not saved. */
   onToggle: (enabled: boolean) => Promise<void>;
 }
 
