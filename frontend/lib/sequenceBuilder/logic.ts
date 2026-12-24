@@ -237,7 +237,7 @@ export function builderStepsToSequencePlan(
           asset: step.tokenOut.token,
           amount: toTokenBaseUnits(step.tokenOut.amount, step.tokenOut.token),
           userAddress: walletAddress,
-          extraParams: { isWei: true },
+          extraParams: { isWei: true, vaultAddress: collateralPos?.metadata.vaultAddress },
         },
       });
 
@@ -262,7 +262,7 @@ export function builderStepsToSequencePlan(
           asset: step.tokenIn.token,
           amount: toTokenBaseUnits(step.tokenIn.amount, step.tokenIn.token),
           userAddress: walletAddress,
-          extraParams: { isWei: true },
+          extraParams: { isWei: true, vaultAddress: pos?.metadata.vaultAddress },
         };
         break;
       }
@@ -307,7 +307,7 @@ export function builderStepsToSequencePlan(
           asset: step.tokenIn.token,
           amount: toTokenBaseUnits(step.tokenIn.amount, step.tokenIn.token),
           userAddress: walletAddress,
-          extraParams: { isWei: true },
+          extraParams: { isWei: true, vaultAddress: step.destination.vaultAddress },
         };
         break;
       }

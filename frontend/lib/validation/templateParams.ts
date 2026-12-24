@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
-import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
+import { getProtocolDisplayName, PROTOCOL_DISPLAY_MAP } from '@/lib/plugins/protocols/metadata';
 import { canSplitUnwind, type HeldLoan } from '@/lib/sequencer/loanSafety';
 import { SAFE_TARGET_HF } from '@/lib/sequencer/templates/deleverageAave';
 import { getChainDisplayName } from '@/lib/utils/chains';
@@ -11,6 +11,33 @@ import { positiveAmountSchema } from './primitives';
 
 /** Blocks the form like an error does, but it is a wait and passes by itself. */
 export const READING_POSITIONS = 'Reading your positions';
+
+export const LOADING_VAULTS = 'Loading the Morpho vaults';
+
+/** Problems that pass by themselves, so they are not shown as errors. */
+export const isWait = (message?: string) =>
+  message === READING_POSITIONS || message === LOADING_VAULTS;
+
+export interface VaultChoice {
+  address: string;
+  name: string;
+}
+
+/** The Morpho vaults the form can use. `null` while they load. */
+export interface VaultChoices {
+  /** Those the user has the asset in, on the source chain. */
+  from: VaultChoice[] | null;
+  /** Those that take the asset on the destination chain. */
+  to: VaultChoice[] | null;
+  /** The destination vaults did not load. */
+  toFailed: boolean;
+}
+
+/** The chosen vault, or the only one there is. */
+export function pickVault(chosen: string, choices: VaultChoice[] | null): string | undefined {
+  if (choices?.length === 1) return choices[0].address;
+  return choices?.find((v) => v.address === chosen)?.address;
+}
 
 /** Every field the shared template-parameter form can edit. */
 export interface TemplateParamValues {
@@ -25,6 +52,9 @@ export interface TemplateParamValues {
   fromProtocol: ProtocolId;
   toProtocol: ProtocolId;
   ptAddress: string;
+  /** Morpho vault addresses, or blank until one is chosen. */
+  fromVault: string;
+  toVault: string;
 }
 
 export type TemplateParamErrors = Partial<Record<keyof TemplateParamValues, string>>;
@@ -50,12 +80,13 @@ export function isDebtTemplate(templateId: TemplateId): boolean {
 /**
  * Problems with the fields `templateId` uses, keyed by field. Empty when the form can submit.
  * `loan` is the held loan the values name, which debt templates are checked against;
- * `null` while the positions load.
+ * `null` while the positions load. `vaults` is left out in the demo, which needs none.
  */
 export function validateTemplateParams(
   templateId: TemplateId,
   values: TemplateParamValues,
   loan: HeldLoan | null,
+  vaults?: VaultChoices,
 ): TemplateParamErrors {
   const errors: TemplateParamErrors = {};
   const repayProtocols = REPAY_PROTOCOLS[templateId];
@@ -78,6 +109,30 @@ export function validateTemplateParams(
     }
   };
 
+  const checkAvailable = (field: 'fromProtocol' | 'toProtocol') => {
+    const reason = vaults && PROTOCOL_DISPLAY_MAP[values[field]]?.unavailableReason;
+    if (reason) errors[field] ??= `Not available yet. ${reason}`;
+  };
+  const checkVault = (side: 'from' | 'to') => {
+    const protocol = side === 'from' ? 'fromProtocol' : 'toProtocol';
+    const vault = side === 'from' ? 'fromVault' : 'toVault';
+    if (!vaults || values[protocol] !== 'morpho' || errors[protocol]) return;
+    const choices = vaults[side];
+    const market = getChainDisplayName(side === 'from' ? values.fromChain : values.toChain);
+    if (side === 'to' && vaults.toFailed) {
+      errors.toVault = 'The Morpho vaults did not load. Try again, or choose another protocol.';
+    } else if (!choices) {
+      errors[vault] = side === 'from' ? READING_POSITIONS : LOADING_VAULTS;
+    } else if (choices.length === 0) {
+      errors[protocol] =
+        side === 'from'
+          ? `You have no ${values.asset} in a Morpho vault on ${market}.`
+          : `Verdant found no Morpho vault for ${values.asset} on ${market}.`;
+    } else if (!pickVault(values[vault], choices)) {
+      errors[vault] = 'Choose a vault.';
+    }
+  };
+
   check('amount', positiveAmountSchema);
   checkOption('fromChain', FORM_CHAINS);
 
@@ -86,6 +141,7 @@ export function validateTemplateParams(
     checkToken('borrowAsset', values.fromChain);
     checkToken('collateralAsset', values.fromChain);
     checkOption('fromProtocol', FORM_PROTOCOLS);
+    checkAvailable('fromProtocol');
     if (!errors.fromProtocol && !repayProtocols.includes(values.fromProtocol)) {
       const supported = repayProtocols.map(getProtocolDisplayName).join(' or ');
       errors.fromProtocol = `This sequence cannot repay ${getProtocolDisplayName(values.fromProtocol)} loans. Choose ${supported}.`;
@@ -101,9 +157,15 @@ export function validateTemplateParams(
   checkToken('asset', values.fromChain);
   checkToken('asset', values.toChain);
   checkOption('toChain', FORM_CHAINS);
-  if (templateId !== 'exitPendle') checkOption('toProtocol', FORM_PROTOCOLS);
+  if (templateId !== 'exitPendle') {
+    checkOption('toProtocol', FORM_PROTOCOLS);
+    checkAvailable('toProtocol');
+    checkVault('to');
+  }
   if (templateId === 'crossChainRebalance') {
     checkOption('fromProtocol', FORM_PROTOCOLS);
+    checkAvailable('fromProtocol');
+    checkVault('from');
     if (values.fromChain === values.toChain && values.fromProtocol === values.toProtocol) {
       errors.toProtocol = 'The funds are already there. Choose another protocol or chain.';
     }

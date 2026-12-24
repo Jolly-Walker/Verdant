@@ -1,6 +1,7 @@
 import 'server-only';
-import { encodeFunctionData, parseAbi } from 'viem';
+import { encodeFunctionData, erc20Abi, type Hex, isAddress, parseAbi } from 'viem';
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
+import { BuildRefusal } from '@/lib/plugins/errors';
 import { readableAmount, toBaseUnits } from '@/lib/utils/units';
 import type { ChainId, RawPosition, Reward, TxBuildParams, UnsignedTx } from '@/types/shared';
 import type { ClaimParams, ProtocolPlugin, RewardFetcher } from '../types/protocol-plugin';
@@ -94,14 +95,21 @@ async function fetchPendleUserRewards(
 interface PendleConvertResult {
   to: string;
   data: string;
-  value: string;
   amountOut?: string;
 }
 
+/** The part of the Convert API's answer Verdant reads. The best route comes first. */
+interface PendleConvertResponse {
+  routes?: {
+    tx?: { to?: string; data?: string; value?: string };
+    outputs?: { token: string; amount: string }[];
+  }[];
+}
+
 /**
- * Calls Pendle's universal Convert API to build a swap/redeem transaction
- * (e.g. PT → underlying). Returns the unsigned tx and expected output.
- * Source: https://docs.pendle.finance/Developers/Backend/HostedSdk
+ * Calls Pendle's Convert API to turn a token into another (PT to underlying, before
+ * or after maturity) and checks that the transaction pays `receiver` and sends no ETH.
+ * Source: https://docs.pendle.finance/pendle-v2-dev/Backend/HostedSdk
  */
 async function fetchPendleConvert(opts: {
   chainId: number;
@@ -123,17 +131,23 @@ async function fetchPendleConvert(opts: {
   const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
   if (!res.ok) throw new Error(`Pendle convert API error: ${res.status}`);
 
-  const json = await res.json();
-  // The Convert API returns { tx: { to, data, value }, data: { amountOut } }.
-  const tx = json.tx ?? json.transactions?.[0];
-  if (!tx?.to || !tx?.data) {
-    throw new Error('Pendle convert API returned no transaction');
+  const json: PendleConvertResponse = await res.json();
+  const route = json.routes?.[0];
+  const { to, data, value } = route?.tx ?? {};
+  if (!to || !isAddress(to, { strict: false }) || !data) {
+    throw new BuildRefusal('Pendle has no way to redeem this right now. Please try again later.');
+  }
+  if (!data.toLowerCase().includes(opts.receiver.slice(2).toLowerCase())) {
+    throw new BuildRefusal('Pendle returned a transaction that does not pay your wallet.');
+  }
+  if (BigInt(value ?? 0) !== 0n) {
+    throw new BuildRefusal('Pendle returned a transaction that would also send ETH.');
   }
   return {
-    to: tx.to,
-    data: tx.data,
-    value: String(tx.value ?? '0'),
-    amountOut: json.data?.amountOut != null ? String(json.data.amountOut) : undefined,
+    to,
+    data,
+    amountOut: route?.outputs?.find((o) => o.token.toLowerCase() === opts.tokenOut.toLowerCase())
+      ?.amount,
   };
 }
 
@@ -257,8 +271,8 @@ export const pendlePlugin: ProtocolPlugin = {
         resolveAddress(params.asset);
 
       if (!tokenIn || !tokenOut) {
-        throw new Error(
-          'Pendle buildTx requires extraParams.tokenIn/ptAddress and a resolvable output token',
+        throw new BuildRefusal(
+          'Verdant needs the address of the Pendle token (tokenIn) and a token it knows to redeem it for.',
         );
       }
 
@@ -299,13 +313,26 @@ export const pendlePlugin: ProtocolPlugin = {
         tokenOut,
       });
 
+      const shown = `${readableAmount(params.amount, params.asset, isWei)} ${params.asset}`;
       return [
+        {
+          chainId: evmChainId,
+          to: tokenIn,
+          data: encodeFunctionData({
+            abi: erc20Abi,
+            functionName: 'approve',
+            // Pendle may move its router, so it says to use the one each answer names.
+            args: [result.to as Hex, BigInt(amountIn)],
+          }),
+          value: 0n,
+          description: `Approve Pendle to spend ${shown}`,
+        },
         {
           chainId: evmChainId,
           to: result.to,
           data: result.data,
-          value: BigInt(result.value),
-          description: `Redeem ${readableAmount(params.amount, params.asset, isWei)} ${params.asset} on Pendle`,
+          value: 0n,
+          description: `Redeem ${shown} on Pendle`,
         },
       ];
     },

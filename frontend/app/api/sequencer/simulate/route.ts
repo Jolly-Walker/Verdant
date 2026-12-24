@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { getNativeAssetPrice } from '@/lib/data/prices';
 import { getSequencePlan, updateSequencePlanStep } from '@/lib/data/sequencePlans';
 import { BRIDGE_REGISTRY } from '@/lib/plugins/bridges';
+import { BuildRefusal } from '@/lib/plugins/errors';
 import { PROTOCOL_REGISTRY } from '@/lib/plugins/protocols';
 import { SWAP_REGISTRY } from '@/lib/plugins/swaps';
 import {
@@ -11,6 +12,7 @@ import {
   dependenciesConfirmed,
   isBridgeStep,
   serializeSequenceStep,
+  withDeliveredAmount,
   withRemainingTransactions,
 } from '@/lib/sequencer/engine';
 import { enforceRateLimit } from '@/lib/server/rateLimit';
@@ -99,6 +101,9 @@ async function buildTransactions(
 
   const protocol = PROTOCOL_REGISTRY[pluginId as keyof typeof PROTOCOL_REGISTRY];
   if (protocol) {
+    if (protocol.unavailableReason) {
+      return { error: `${protocol.displayName} is not available. ${protocol.unavailableReason}` };
+    }
     const txs = await protocol.builder.buildTx(step.buildParams);
     if (!txs?.length) {
       return { error: 'Step has no transaction to simulate and failed to build one' };
@@ -128,6 +133,7 @@ function toRoute(quote: BridgeQuote): BridgeRoute {
     feeUsd: quote.feeUsd,
     estimatedTimeSeconds: quote.estimatedTimeSeconds,
     expiresAt: quote.expiresAt.toISOString(),
+    outputAmount: quote.minOutputAmount,
     depositAddress:
       raw && typeof raw === 'object' && 'depositAddress' in raw
         ? String(raw.depositAddress)
@@ -156,24 +162,36 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const step = plan.steps.find((s) => s.id === stepId);
-    if (!step) {
+    const planned = plan.steps.find((s) => s.id === stepId);
+    if (!planned) {
       return NextResponse.json({ error: 'Step not found' }, { status: 404 });
     }
 
     // Signing again could send the same funds twice, so what is under way must finish.
-    if (['signing', 'bridging', 'confirmed'].includes(step.status)) {
+    if (['signing', 'bridging', 'confirmed'].includes(planned.status)) {
       return NextResponse.json(
         { error: 'This step has already been sent to your wallet. Finish it before simulating.' },
         { status: 409 },
       );
     }
-    if (!dependenciesConfirmed(plan, step)) {
+    if (!dependenciesConfirmed(plan, planned)) {
       return NextResponse.json(
         { error: 'The steps before this one are not confirmed yet.' },
         { status: 409 },
       );
     }
+
+    const buildParams = withDeliveredAmount(plan, planned);
+    if (!buildParams) {
+      return NextResponse.json(
+        {
+          error:
+            'Verdant does not know how much arrived from the bridge, so it cannot size this step. Start a new sequence for the steps that are left.',
+        },
+        { status: 400 },
+      );
+    }
+    const step = { ...planned, buildParams };
 
     const isBridge = isBridgeStep(step);
     const pluginId = (isBridge && bridgeId) || step.pluginId;
@@ -248,6 +266,7 @@ export async function POST(req: Request) {
 
     const updateData = {
       status: newStatus,
+      buildParams,
       transactions: withRemainingTransactions(step, remaining),
       route: quote && toRoute(quote),
       simulation: {
@@ -290,6 +309,9 @@ export async function POST(req: Request) {
       updatedStep: serializeSequenceStep(returnStep),
     });
   } catch (error) {
+    if (error instanceof BuildRefusal) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
     console.error('Error in /api/sequencer/simulate:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }

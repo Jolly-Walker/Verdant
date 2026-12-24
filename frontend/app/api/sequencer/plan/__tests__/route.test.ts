@@ -100,4 +100,34 @@ describe('Plan API Route', () => {
     const data = await res.json();
     expect(data.error).toBe('customPlan is required for templateId custom');
   });
+
+  it.each([
+    ['a Morpho deposit without a vault', 'morpho', {}, 'vault'],
+    ['Euler, which is withheld', 'euler', {}, 'Euler'],
+  ])('refuses %s', async (_, pluginId, extraParams, message) => {
+    const { createSequencePlan } = await import('@/lib/data/sequencePlans');
+    const res = await POST(
+      createMockRequest({
+        templateId: 'custom',
+        walletAddress: '0x8ab71ad4037a06002fdcfbef051f2fa9799df240',
+        customPlan: {
+          description: 'Deposit',
+          steps: [
+            {
+              id: 'deposit',
+              label: 'Deposit',
+              chain: 'ethereum',
+              pluginId,
+              dependsOn: [],
+              status: 'pending',
+              buildParams: { action: 'supply', asset: 'USDC', amount: '1', extraParams },
+            },
+          ],
+        },
+      }),
+    );
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain(message);
+    expect(createSequencePlan).not.toHaveBeenCalled();
+  });
 });

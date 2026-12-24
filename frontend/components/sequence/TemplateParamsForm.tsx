@@ -9,10 +9,12 @@ import {
   FORM_CHAINS,
   FORM_PROTOCOLS,
   isDebtTemplate,
+  isWait,
   MAX_CYCLES,
-  READING_POSITIONS,
+  pickVault,
   type TemplateParamErrors,
   type TemplateParamValues,
+  type VaultChoices,
 } from '@/lib/validation/templateParams';
 import type { TemplateId } from '@/types/sequencer';
 import type { ChainId, ProtocolId } from '@/types/shared';
@@ -25,6 +27,8 @@ interface TemplateParamsFormProps {
   errors: TemplateParamErrors;
   /** The held loan the values name, whose health the debt templates show. */
   loan: HeldLoan | null;
+  /** The Morpho vaults to choose from. Left out in the demo. */
+  vaults?: VaultChoices;
   setValue: SetTemplateParam;
 }
 
@@ -38,16 +42,17 @@ export function TemplateParamsForm({
   values,
   errors,
   loan,
+  vaults,
   setValue,
 }: TemplateParamsFormProps) {
   const errorProps = (field: keyof TemplateParamValues) => ({
-    'aria-invalid': field in errors && errors[field] !== READING_POSITIONS,
+    'aria-invalid': field in errors && !isWait(errors[field]),
     'aria-describedby': field in errors ? `seq-${field}-error` : undefined,
   });
   const errorText = (field: keyof TemplateParamValues) =>
-    errors[field] === READING_POSITIONS ? (
+    isWait(errors[field]) ? (
       <p id={`seq-${field}-error`} role="status" className="mt-1.5 text-sm text-lichen-soft">
-        {READING_POSITIONS}
+        {errors[field]}
       </p>
     ) : (
       errors[field] && <FieldError id={`seq-${field}-error`}>{errors[field]}</FieldError>
@@ -66,6 +71,35 @@ export function TemplateParamsForm({
     templateId === 'exitPendle';
   const showFromProtocol = templateId === 'crossChainRebalance' || isDebt;
   const showToProtocol = !isDebt && templateId !== 'exitPendle';
+
+  const vaultSelect = (field: 'fromVault' | 'toVault', label: string) => {
+    const choices = vaults?.[field === 'fromVault' ? 'from' : 'to'];
+    return (
+      <div>
+        <label htmlFor={`seq-${field}`} className="field-label">
+          {label}
+        </label>
+        <select
+          id={`seq-${field}`}
+          className="field-input"
+          value={pickVault(values[field], choices ?? null) ?? ''}
+          disabled={!choices?.length}
+          onChange={(e) => setValue(field, e.target.value)}
+          {...errorProps(field)}
+        >
+          <option value="" disabled>
+            Choose a vault
+          </option>
+          {choices?.map((v) => (
+            <option key={v.address} value={v.address}>
+              {v.name}
+            </option>
+          ))}
+        </select>
+        {errorText(field)}
+      </div>
+    );
+  };
 
   return (
     <div className="grid items-start gap-x-6 gap-y-5 sm:grid-cols-2">
@@ -242,6 +276,11 @@ export function TemplateParamsForm({
         </div>
       )}
 
+      {vaults &&
+        templateId === 'crossChainRebalance' &&
+        values.fromProtocol === 'morpho' &&
+        vaultSelect('fromVault', 'Vault to withdraw from')}
+
       {showToChain && (
         <div>
           <label htmlFor="seq-to-chain" className="field-label">
@@ -285,6 +324,11 @@ export function TemplateParamsForm({
           {errorText('toProtocol')}
         </div>
       )}
+
+      {vaults &&
+        showToProtocol &&
+        values.toProtocol === 'morpho' &&
+        vaultSelect('toVault', 'Vault to deposit into')}
     </div>
   );
 }

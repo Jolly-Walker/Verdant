@@ -30,6 +30,7 @@ export interface DepositDestination {
   outputTokenSymbol: string; // e.g. 'gauntletUSDC' — derived from DeFi Llama symbol
   apyType: 'variable' | 'fixed';
   tvlUsd: number;
+  vaultAddress?: string; // the vault to deposit into, for a protocol that has many per token
   rewardTokens: string[]; // reward token addresses — for future zap feature
   lockPeriodDays: number | null; // null = no lock; number = explicit lock duration
   lockDescription: string | null; // human-readable lock description if locked

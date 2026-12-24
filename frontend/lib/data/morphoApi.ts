@@ -109,3 +109,62 @@ export async function fetchMorphoVaultPositions(
     return [];
   }
 }
+
+const MORPHO_REST_API = 'https://api.morpho.org';
+const VAULT_LIST_TTL_MS = 15 * 60 * 1000;
+const MAX_VAULT_PAGES = 5;
+
+export interface ListedMorphoVault {
+  address: string;
+  name: string;
+  symbol: string;
+  /** Address of the token it takes. */
+  asset: string;
+}
+
+const vaultLists = new Map<number, { vaults: ListedMorphoVault[]; fetchedAt: number }>();
+
+/** Clears the cached vault lists, for tests. */
+export function resetMorphoVaultCache(): void {
+  vaultLists.clear();
+}
+
+/**
+ * The V1 vaults Morpho itself lists on a chain. Unlisted ones, which anyone can
+ * create, are not in this feed. Throws when it cannot be read in full: a deposit
+ * must not go ahead on a guess.
+ * Docs: https://docs.morpho.org/api/vaults-v1/list-v1-vaults/
+ */
+export async function fetchListedMorphoVaults(chainId: number): Promise<ListedMorphoVault[]> {
+  const cached = vaultLists.get(chainId);
+  if (cached && Date.now() - cached.fetchedAt < VAULT_LIST_TTL_MS) return cached.vaults;
+
+  const vaults: ListedMorphoVault[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < MAX_VAULT_PAGES; page++) {
+    const query = new URLSearchParams({ chain_ids: String(chainId), limit: '1000' });
+    if (cursor) query.set('cursor', cursor);
+    const res = await fetchWithTimeout(`${MORPHO_REST_API}/v0/vaults-v1?${query}`, {
+      timeout: 10_000,
+    });
+    if (!res.ok) throw new Error(`Morpho vault list error: ${res.status}`);
+    const json: { data?: Record<string, unknown>[]; cursor?: string | null } = await res.json();
+    if (!Array.isArray(json.data)) throw new Error('Morpho vault list has no data');
+
+    for (const v of json.data) {
+      if (v.chain_id !== chainId || !v.vault_address || !v.asset_address) continue;
+      vaults.push({
+        address: String(v.vault_address),
+        name: String(v.name ?? ''),
+        symbol: String(v.symbol ?? ''),
+        asset: String(v.asset_address),
+      });
+    }
+    cursor = json.cursor ?? undefined;
+    if (!cursor) {
+      vaultLists.set(chainId, { vaults, fetchedAt: Date.now() });
+      return vaults;
+    }
+  }
+  throw new Error('Morpho vault list is longer than expected');
+}

@@ -155,6 +155,38 @@ describe('Sequence Builder Logic', () => {
   });
 
   describe('builderStepsToSequencePlan', () => {
+    it('carries the Morpho vaults to withdraw from and deposit into', () => {
+      const held = {
+        ...mockPositions[0],
+        protocol: 'morpho',
+        metadata: { vaultAddress: '0xfrom' },
+      };
+      const usdc: TokenState = {
+        token: 'USDC',
+        chain: 'arbitrum',
+        amount: 10,
+        amountUsd: 10,
+        sourcePositionId: held.id,
+      };
+      const plan = builderStepsToSequencePlan(
+        [
+          { kind: 'source', tokenOut: usdc },
+          { kind: 'withdraw', tokenIn: usdc, sourcePositionId: held.id, tokenOut: usdc },
+          {
+            kind: 'deposit',
+            tokenIn: usdc,
+            destination: { ...DEPOSIT_DESTINATIONS[3], vaultAddress: '0xto' },
+          },
+        ],
+        '0xwallet',
+        [held],
+      );
+      const vaults = plan.steps.map(
+        (s) => 'extraParams' in s.buildParams && s.buildParams.extraParams?.vaultAddress,
+      );
+      expect(vaults).toEqual(['0xfrom', '0xto']);
+    });
+
     it('should map builder steps to a full sequence plan with dependencies', () => {
       const steps: BuilderStep[] = [
         {

@@ -24,6 +24,7 @@ vi.mock('@/lib/plugins/protocols', () => ({
   PROTOCOL_REGISTRY: {
     aave: { builder: { buildTx: vi.fn() } },
     pendle: { builder: { buildTx: vi.fn() } },
+    euler: { displayName: 'Euler', unavailableReason: 'No verified vaults.' },
   },
 }));
 vi.mock('@/lib/plugins/bridges', () => ({
@@ -55,6 +56,7 @@ const QUOTE: BridgeQuote = {
   feeUsd: 0.9,
   estimatedTimeSeconds: 30,
   expectedOutputAmount: '99',
+  minOutputAmount: '98',
   slippagePercent: 0.5,
   expiresAt: new Date('2099-01-01'),
   rawQuote: { depositAddress: '0xdep' },
@@ -212,6 +214,7 @@ describe('a bridge step', () => {
       feeUsd: 0.9,
       estimatedTimeSeconds: 30,
       expiresAt: '2099-01-01T00:00:00.000Z',
+      outputAmount: '98',
       depositAddress: '0xdep',
     });
   });
@@ -232,4 +235,52 @@ describe('a bridge step', () => {
     expect((await simulate()).status).toBe(400);
     expect(BRIDGE_REGISTRY.across.getQuote).not.toHaveBeenCalled();
   });
+});
+
+describe('a step that spends what a bridge delivered', () => {
+  const bridged = (outputAmount?: string): SequenceStep => ({
+    id: 'bridge',
+    label: 'Bridge',
+    chain: 'arbitrum',
+    pluginId: 'across',
+    status: 'confirmed',
+    dependsOn: [],
+    buildParams: { ...BRIDGE, fromChain: 'arbitrum', toChain: 'ethereum' },
+    route: {
+      bridgeId: 'across',
+      feeUsd: 1,
+      estimatedTimeSeconds: 1,
+      expiresAt: '2099-01-01T00:00:00.000Z',
+      outputAmount,
+    },
+  });
+
+  it('never asks for more than arrived, and saves the amount it uses', async () => {
+    given({ dependsOn: ['bridge'] }, [bridged('98')]);
+    expect((await simulate()).status).toBe(200);
+    expect(PROTOCOL_REGISTRY.aave.builder.buildTx).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: '98' }),
+    );
+    expect(step.buildParams.amount).toBe('98');
+  });
+
+  it('never asks for more than planned either', async () => {
+    given({ dependsOn: ['bridge'] }, [bridged('500')]);
+    await simulate();
+    expect(step.buildParams.amount).toBe('100');
+  });
+
+  it('refuses to guess when the delivered amount is unknown', async () => {
+    given({ dependsOn: ['bridge'] }, [bridged()]);
+    const res = await simulate();
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('how much arrived');
+  });
+});
+
+it('refuses a protocol that is withheld', async () => {
+  given({ pluginId: 'euler' });
+  const res = await simulate();
+  expect(res.status).toBe(400);
+  expect(res.body.error).toContain('No verified vaults.');
 });

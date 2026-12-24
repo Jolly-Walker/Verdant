@@ -49,6 +49,8 @@ export interface BridgeRoute {
   estimatedTimeSeconds: number;
   /** ISO time. */
   expiresAt: string;
+  /** The amount the bridge delivers at least, in base units. The next step spends no more. */
+  outputAmount?: string;
   /** NEAR Intents tracks delivery by this, not by transaction hash. */
   depositAddress?: string;
 }
@@ -140,6 +142,8 @@ export interface BridgeAndDepositParams {
   toChain: ChainId;
   fromProtocol: ProtocolId | 'wallet';
   toProtocol: ProtocolId;
+  /** The vault to deposit into, for Morpho. */
+  toVaultAddress?: string;
   walletAddress: string;
   preferredBridgeId?: BridgeId;
   slippagePercent: number;
@@ -163,6 +167,9 @@ export interface CrossChainRebalanceParams {
   fromProtocol: ProtocolId;
   fromChain: ChainId;
   toProtocol: ProtocolId;
+  /** The vaults to withdraw from and deposit into, for Morpho. */
+  fromVaultAddress?: string;
+  toVaultAddress?: string;
   toChain: ChainId;
   walletAddress: string;
   preferredBridgeId?: BridgeId;

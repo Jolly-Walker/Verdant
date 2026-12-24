@@ -20,7 +20,6 @@ export interface DefillamaPool {
   totalBorrowUsd: number | null;
   stablecoin: boolean;
   // Filtering fields
-  audits: string | null; // null = not audited; any string = audited
   exposure: 'single' | 'multi' | null; // 'multi' = LP, exclude
   poolMeta: string | null; // free text, may contain lock/vesting info
   underlyingTokens: string[] | null; // token contract addresses
@@ -68,7 +67,6 @@ export async function fetchPoolApys(): Promise<DefillamaPool[]> {
     totalSupplyUsd: (p.totalSupplyUsd as number) ?? null,
     totalBorrowUsd: (p.totalBorrowUsd as number) ?? null,
     stablecoin: (p.stablecoin as boolean) || false,
-    audits: (p.audits as string | null) ?? null,
     exposure: (p.exposure as 'single' | 'multi') ?? null,
     poolMeta: (p.poolMeta as string) ?? null,
     underlyingTokens: (p.underlyingTokens as string[]) ?? null,
