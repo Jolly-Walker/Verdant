@@ -41,7 +41,6 @@ export const PALETTE_METADATA: Record<
 export type PaletteFilter = 'all' | ActionType;
 export type PaletteItem = { action: ActionType } & (typeof PALETTE_METADATA)[ActionType];
 
-/** The dataTransfer type of a palette row dragged onto the canvas. */
 export const ACTION_DRAG_MIME = 'application/x-verdant-action';
 
 export function isActionType(value: string): value is ActionType {

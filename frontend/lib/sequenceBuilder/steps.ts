@@ -15,7 +15,6 @@ import type {
   UnsetStep,
 } from './types';
 
-/** Every step that has a place on the trail. */
 export type PlacedStep = SourceStep | UnsetStep | ActionStep;
 
 export type Place = {
@@ -37,7 +36,6 @@ export function isPaletteOpen(steps: BuilderStep[]): boolean {
   return steps.length > 0 && steps[steps.length - 1].kind === 'action-select';
 }
 
-/** The token a next step can act on, if this one leaves any. */
 export function stepOutputToken(step: BuilderStep): TokenState | null {
   return 'tokenOut' in step && step.tokenOut && step.tokenOut.amount > 0 ? step.tokenOut : null;
 }
@@ -134,7 +132,6 @@ export function positionToken(pos: Position, amount = pos.amount): TokenState {
   };
 }
 
-/** The holding that repays `loan` in the fewest steps, then the largest. */
 function findRepaySource(loan: Position, positions: Position[]): Position | undefined {
   const stepsSaved = (p: Position) =>
     (p.chain === loan.chain ? 2 : 0) + (p.positionType === 'wallet' ? 1 : 0);

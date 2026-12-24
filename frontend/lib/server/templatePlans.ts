@@ -9,11 +9,11 @@ import { buildCrossChainRebalancePlan } from '@/lib/sequencer/templates/crossCha
 import { buildDeleverageAavePlan } from '@/lib/sequencer/templates/deleverageAave';
 import { buildExitPendlePlan } from '@/lib/sequencer/templates/exitPendle';
 import { buildRepayAndWithdrawPlan } from '@/lib/sequencer/templates/repayAndWithdraw';
-import { chainSchema, evmAddressSchema } from '@/lib/validation/primitives';
+import { chainSchema, evmAddressSchema, slippagePercentSchema } from '@/lib/validation/primitives';
 import type { SequencePlan, TemplateId } from '@/types/sequencer';
 import { ALL_BRIDGES, ALL_PROTOCOLS } from '@/types/shared';
 
-const slippagePercent = z.number().min(0).max(100).default(0.5);
+const slippagePercent = slippagePercentSchema.default(0.5);
 const preferredBridgeId = z.enum(ALL_BRIDGES).optional();
 
 const bridgeAndDepositSchema = z.object({

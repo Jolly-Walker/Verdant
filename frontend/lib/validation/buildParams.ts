@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { BridgeQuoteParams, TxBuildParams } from '@/types/shared';
-import { chainSchema } from './primitives';
+import { chainSchema, slippagePercentSchema } from './primitives';
 
 const bridgeParamsSchema = z.looseObject({
   fromChain: chainSchema,
@@ -8,7 +8,7 @@ const bridgeParamsSchema = z.looseObject({
   token: z.string(),
   amount: z.string(),
   recipientAddress: z.string(),
-  slippagePercent: z.number(),
+  slippagePercent: slippagePercentSchema,
   feeUsd: z.number().optional(),
 }) satisfies z.ZodType<BridgeQuoteParams>;
 
