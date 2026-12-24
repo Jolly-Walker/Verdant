@@ -367,6 +367,30 @@ describe('useSequencer — simulateStep (simulation gate)', () => {
   });
 });
 
+it('forgets the last simulation when the next one fails', async () => {
+  const { result } = renderSeeded(
+    makeSerializedPlan([
+      { status: 'ready', simulation: { success: true, simulatedAt: '2026-07-11T00:01:00.000Z' } },
+    ]),
+  );
+  vi.mocked(fetchWithTimeout).mockRejectedValueOnce(new Error('offline'));
+  await act(async () => {
+    await expect(result.current.simulateStep('s1')).rejects.toThrow('offline');
+  });
+  expect(result.current.plan?.steps[0].status).toBe('failed');
+  expect(result.current.plan?.steps[0].simulation).toBeUndefined();
+});
+
+it('takes what the server has when it says the step has moved on', async () => {
+  const { result } = renderSeeded();
+  saved = deserializeSequencePlan(makeSerializedPlan([{ status: 'confirmed' }, { id: 's2' }]));
+  vi.mocked(fetchWithTimeout).mockResolvedValueOnce(jsonResponse({ error: 'Moved on' }, false));
+  await act(async () => {
+    await expect(result.current.simulateStep('s1')).rejects.toThrow('Moved on');
+  });
+  expect(result.current.plan?.steps.map((s) => s.status)).toEqual(['confirmed', 'pending']);
+});
+
 describe('useSequencer — executeStep', () => {
   const readyPlan = () =>
     makeSerializedPlan([
