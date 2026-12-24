@@ -1,49 +1,44 @@
 import type { BridgeId, ChainId, ProtocolId } from '@/types/shared';
 
-export type ActionType =
-  | 'deposit' // terminal
-  | 'repay' // terminal
-  | 'withdraw' // transit
-  | 'repayAndWithdraw' // transit
-  | 'bridge' // transit
-  | 'swap'; // transit
-
+/** An amount of one token at one point in the sequence, in token units. */
 export type TokenState = {
-  token: string; // e.g. 'USDC'
+  token: string;
   chain: ChainId;
-  amount: number; // in human units
+  amount: number;
   amountUsd: number;
-  sourcePositionId?: string; // set if token came from a position (supply/borrow), else undefined (wallet)
-  positionType?: 'wallet' | 'supply'; // what type of holding this token represents at this point
+  /** Unset for a wallet balance. */
+  sourcePositionId?: string;
+  positionType?: 'wallet' | 'supply';
 };
 
+/** A market to deposit into. Rates and changes are decimals: 0.068 is 6.8%. */
 export interface DepositDestination {
-  id: string; // DeFi Llama pool UUID — stable across fetches
+  /** DefiLlama pool id. */
+  id: string;
   protocol: ProtocolId;
   chain: ChainId;
-  token: string; // input token symbol (matched from DeFi Llama symbol)
-  apy: number; // current APY, decimal (e.g. 0.068)
-  apyMean30d: number | null; // 30-day mean APY, decimal — null if unavailable
-  apyBase: number | null; // base lending APY, decimal
-  apyReward: number | null; // reward APY on top, decimal
-  displayName: string; // e.g. 'Morpho — Gauntlet USDC'
-  outputTokenSymbol: string; // e.g. 'gauntletUSDC' — derived from DeFi Llama symbol
+  token: string;
+  apy: number;
+  apyMean30d: number | null;
+  apyBase: number | null;
+  apyReward: number | null;
+  displayName: string;
+  outputTokenSymbol: string;
   apyType: 'variable' | 'fixed';
   tvlUsd: number;
-  vaultAddress?: string; // the vault to deposit into, for a protocol that has many per token
-  /** How a checked vault has moved, as decimals. A rate alone hides a loss or a run on the vault. */
+  vaultAddress?: string;
   vaultHistory?: { shareValueChange30d: number; depositsChange90d: number };
-  rewardTokens: string[]; // reward token addresses — for future zap feature
-  lockPeriodDays: number | null; // null = no lock; number = explicit lock duration
-  lockDescription: string | null; // human-readable lock description if locked
+  rewardTokens: string[];
+  lockPeriodDays: number | null;
+  lockDescription: string | null;
 }
 
-export type BuilderStep =
-  | { kind: 'source'; tokenOut: TokenState }
-  | { kind: 'action-select'; tokenIn: TokenState }
+export type TerminalStep =
   | { kind: 'deposit'; tokenIn: TokenState; destination: DepositDestination }
-  | { kind: 'repay'; tokenIn: TokenState; targetPositionId: string }
-  | { kind: 'withdraw'; tokenIn: TokenState; sourcePositionId: string; tokenOut: TokenState }
+  | { kind: 'repay'; tokenIn: TokenState; targetPositionId: string };
+
+export type TransitStep =
+  | { kind: 'withdraw'; tokenIn: TokenState; tokenOut: TokenState }
   | {
       kind: 'repayAndWithdraw';
       tokenIn: TokenState;
@@ -53,12 +48,29 @@ export type BuilderStep =
   | {
       kind: 'bridge';
       tokenIn: TokenState;
-      toChain: ChainId;
       bridgeId: BridgeId;
       feeUsd: number;
       tokenOut: TokenState;
     }
-  | { kind: 'swap'; tokenIn: TokenState; toToken: string; feeUsd: number; tokenOut: TokenState };
+  | { kind: 'swap'; tokenIn: TokenState; feeUsd: number; tokenOut: TokenState };
 
-/** A step the user configures via a card — everything but the root and the pending action-select. */
-export type ActionStep = Exclude<BuilderStep, { kind: 'source' | 'action-select' }>;
+export type ActionStep = TransitStep | TerminalStep;
+export type ActionType = ActionStep['kind'];
+
+export type SourceStep = { kind: 'source'; tokenOut: TokenState | null };
+
+/** An action the user has added and not filled in. */
+export type UnsetStep = { kind: 'unset'; action: ActionType; tokenIn: TokenState };
+
+export type BuilderStep =
+  | SourceStep
+  | { kind: 'action-select'; tokenIn: TokenState }
+  | UnsetStep
+  | ActionStep;
+
+/** A sequence with every step filled in, as `checkSteps` returns it. */
+export interface ReadySequence {
+  source: TokenState;
+  transit: TransitStep[];
+  end: TerminalStep;
+}

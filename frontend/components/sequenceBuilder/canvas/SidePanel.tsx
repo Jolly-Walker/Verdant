@@ -2,18 +2,18 @@
 
 import { useEffect, useRef } from 'react';
 import { MoveOutlook } from '@/components/execute/MoveOutlook';
-import { activeStep, isPaletteOpen, PALETTE_METADATA } from '@/lib/sequenceBuilder/canvas';
 import { movePayback } from '@/lib/sequenceBuilder/logic';
+import { PALETTE_METADATA } from '@/lib/sequenceBuilder/palette';
+import { actionOf, formatTokenAmount, isPaletteOpen } from '@/lib/sequenceBuilder/steps';
 import type {
+  ActionStep,
   ActionType,
   BuilderStep,
-  DepositDestination,
-  TokenState,
+  ReadySequence,
+  SourceStep,
 } from '@/lib/sequenceBuilder/types';
 import { getChainDisplayName } from '@/lib/utils/chains';
-import { formatToken } from '@/lib/utils/formatting';
 import type { Position } from '@/types/position';
-import type { BridgeId, ChainId } from '@/types/shared';
 import { BridgeCard } from '../BridgeCard';
 import { DepositCard } from '../DepositCard';
 import { RepayAndWithdrawCard } from '../RepayAndWithdrawCard';
@@ -25,43 +25,27 @@ import { PalettePanel } from './PalettePanel';
 
 interface SidePanelProps {
   steps: BuilderStep[];
+  ready: ReadySequence | null;
   activeStepIndex: number;
   userPositions: Position[];
-  /**
-   * Bumped by the parent whenever the control the user was on has just been
-   * unmounted (a step added or removed, the palette pulled forward). Each bump
-   * parks focus on this panel's heading instead of letting it fall to `<body>`
-   * and restart the dialog's tab trap. `0` means "nothing happened yet".
-   */
-  focusNonce: number;
+  /** Each increase moves focus to the heading. */
+  headingFocusCount: number;
   onFocusPalette: () => void;
   onAddAction: (kind: ActionType) => void;
-  onSourceSelect: (tokenOut: TokenState) => void;
-  onDepositSelect: (destination: DepositDestination) => void;
-  onRepaySelect: (targetPositionId: string) => void;
-  onWithdrawConfirm: (tokenOut: TokenState) => void;
-  onRepayAndWithdrawSelect: (targetPositionId: string, tokenOut: TokenState) => void;
-  onBridgeSelect: (
-    toChain: ChainId,
-    bridgeId: BridgeId,
-    feeUsd: number,
-    tokenOut: TokenState,
-  ) => void;
-  onSwapSelect: (toToken: string, feeUsd: number, tokenOut: TokenState) => void;
+  onConfigure: (step: SourceStep | ActionStep) => void;
   onStepEdit: () => void;
 }
 
-/** What the panel is about to do, said with the amount it acts on. */
 function introduce(step: BuilderStep): { heading: string; line?: string } {
   if (step.kind === 'source') return { heading: 'Source of funds' };
-  const { token, chain, amount } = step.tokenIn;
-  const funds = `${formatToken(amount)} ${token}`;
-  const place = getChainDisplayName(chain);
-  const heading =
-    step.kind === 'action-select' ? 'Add an action' : PALETTE_METADATA[step.kind].label;
-  switch (step.kind) {
-    case 'action-select':
-      return { heading, line: `${funds} is on ${place}.` };
+  const funds = formatTokenAmount(step.tokenIn);
+  const place = getChainDisplayName(step.tokenIn.chain);
+  if (step.kind === 'action-select') {
+    return { heading: 'Add an action', line: `${funds} is on ${place}.` };
+  }
+  const action = actionOf(step);
+  const heading = PALETTE_METADATA[action].label;
+  switch (action) {
     case 'bridge':
       return { heading, line: `${funds} leaves ${place}.` };
     case 'swap':
@@ -76,39 +60,109 @@ function introduce(step: BuilderStep): { heading: string; line?: string } {
   }
 }
 
-/**
- * Palette ⇄ config-form switcher. When the active step is the trailing
- * action-select the palette shows; otherwise the active step's per-kind card
- * is mounted. Forms never live on the canvas. Sits straight on the dialog's
- * floor, so it draws no ground of its own.
- */
+type StepFormProps = Pick<
+  SidePanelProps,
+  'userPositions' | 'onAddAction' | 'onConfigure' | 'onStepEdit'
+> & { step: BuilderStep };
+
+function StepForm({ step, userPositions, onAddAction, onConfigure, onStepEdit }: StepFormProps) {
+  if (step.kind === 'source') {
+    return (
+      <SourceCard
+        source={step.tokenOut}
+        userPositions={userPositions}
+        onSelect={(tokenOut) => onConfigure({ kind: 'source', tokenOut })}
+      />
+    );
+  }
+
+  const { tokenIn } = step;
+  if (step.kind === 'action-select') {
+    return (
+      <PalettePanel tokenIn={tokenIn} userPositions={userPositions} onAddAction={onAddAction} />
+    );
+  }
+
+  switch (actionOf(step)) {
+    case 'deposit':
+      return (
+        <DepositCard
+          tokenIn={tokenIn}
+          selectedDestination={step.kind === 'deposit' ? step.destination : undefined}
+          onSelect={(destination) => onConfigure({ kind: 'deposit', tokenIn, destination })}
+        />
+      );
+    case 'repay':
+      return (
+        <RepayCard
+          tokenIn={tokenIn}
+          userPositions={userPositions}
+          selectedPositionId={step.kind === 'repay' ? step.targetPositionId : undefined}
+          onSelect={(targetPositionId) => onConfigure({ kind: 'repay', tokenIn, targetPositionId })}
+        />
+      );
+    case 'repayAndWithdraw':
+      return (
+        <RepayAndWithdrawCard
+          tokenIn={tokenIn}
+          userPositions={userPositions}
+          selectedPositionId={step.kind === 'repayAndWithdraw' ? step.targetPositionId : undefined}
+          onSelect={(targetPositionId, tokenOut) =>
+            onConfigure({ kind: 'repayAndWithdraw', tokenIn, targetPositionId, tokenOut })
+          }
+        />
+      );
+    case 'bridge':
+      return (
+        <BridgeCard
+          tokenIn={tokenIn}
+          selectedToChain={step.kind === 'bridge' ? step.tokenOut.chain : undefined}
+          selectedBridgeId={step.kind === 'bridge' ? step.bridgeId : undefined}
+          onSelect={(bridgeId, feeUsd, tokenOut) =>
+            onConfigure({ kind: 'bridge', tokenIn, bridgeId, feeUsd, tokenOut })
+          }
+          onEdit={onStepEdit}
+        />
+      );
+    case 'swap':
+      return (
+        <SwapCard
+          tokenIn={tokenIn}
+          userPositions={userPositions}
+          selectedToToken={step.kind === 'swap' ? step.tokenOut.token : undefined}
+          onSelect={(feeUsd, tokenOut) => onConfigure({ kind: 'swap', tokenIn, feeUsd, tokenOut })}
+          onEdit={onStepEdit}
+        />
+      );
+    case 'withdraw':
+      return (
+        <WithdrawCard
+          tokenIn={tokenIn}
+          position={userPositions.find((p) => p.id === tokenIn.sourcePositionId)}
+          onConfirm={(tokenOut) => onConfigure({ kind: 'withdraw', tokenIn, tokenOut })}
+        />
+      );
+  }
+}
+
 export function SidePanel({
   steps,
+  ready,
   activeStepIndex,
   userPositions,
-  focusNonce,
+  headingFocusCount,
   onFocusPalette,
-  onAddAction,
-  onSourceSelect,
-  onDepositSelect,
-  onRepaySelect,
-  onWithdrawConfirm,
-  onRepayAndWithdrawSelect,
-  onBridgeSelect,
-  onSwapSelect,
-  onStepEdit,
+  ...formProps
 }: SidePanelProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (focusNonce > 0) headingRef.current?.focus();
-  }, [focusNonce]);
+    if (headingFocusCount > 0) headingRef.current?.focus();
+  }, [headingFocusCount]);
 
-  const step = activeStep(steps, activeStepIndex);
+  const step = steps[activeStepIndex];
   const { heading, line } = introduce(step);
-  const earned = step.kind === 'deposit' ? movePayback(steps, userPositions) : null;
-  // The palette is open behind a step the user navigated back to (or is still
-  // typing into), so offer the way forward without stealing the form.
-  const showContinue = step.kind !== 'action-select' && isPaletteOpen(steps);
+  const payback = step.kind === 'deposit' && ready ? movePayback(ready, userPositions) : null;
+  const canContinue = step.kind !== 'action-select' && isPaletteOpen(steps);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -121,86 +175,22 @@ export function SidePanel({
       </h3>
       {line && <p className="mt-1 text-[15px] text-lichen-soft">{line}</p>}
 
-      {/* Re-key on index so switching between two steps of the same kind
-          remounts the card and re-seeds its internal state from the step. The
-          side gutters give the options' hover and the focus rings room. */}
       <div
         key={activeStepIndex}
         className="-mx-3 mt-4 min-h-0 flex-1 overflow-y-auto px-3 pb-1 [scrollbar-width:thin]"
       >
-        {step.kind === 'action-select' && (
-          <PalettePanel
-            tokenIn={step.tokenIn}
-            userPositions={userPositions}
-            onAddAction={onAddAction}
-          />
-        )}
-        {step.kind === 'source' && (
-          <SourceCard step={step} userPositions={userPositions} onSelect={onSourceSelect} />
-        )}
-        {step.kind === 'deposit' && (
-          <DepositCard
-            tokenIn={step.tokenIn}
-            selectedDestination={step.destination.id ? step.destination : undefined}
-            onSelect={onDepositSelect}
-          />
-        )}
-        {step.kind === 'repay' && (
-          <RepayCard
-            tokenIn={step.tokenIn}
-            userPositions={userPositions}
-            selectedPositionId={step.targetPositionId || undefined}
-            onSelect={onRepaySelect}
-          />
-        )}
-        {step.kind === 'repayAndWithdraw' && (
-          <RepayAndWithdrawCard
-            tokenIn={step.tokenIn}
-            userPositions={userPositions}
-            selectedPositionId={step.targetPositionId || undefined}
-            onSelect={onRepayAndWithdrawSelect}
-          />
-        )}
-        {step.kind === 'bridge' && (
-          <BridgeCard
-            tokenIn={step.tokenIn}
-            selectedToChain={step.toChain || undefined}
-            selectedBridgeId={step.bridgeId || undefined}
-            onSelect={onBridgeSelect}
-            onEdit={onStepEdit}
-          />
-        )}
-        {step.kind === 'swap' && (
-          <SwapCard
-            tokenIn={step.tokenIn}
-            userPositions={userPositions}
-            selectedToToken={step.toToken || undefined}
-            onSelect={onSwapSelect}
-            onEdit={onStepEdit}
-          />
-        )}
-        {step.kind === 'withdraw' && (
-          <WithdrawCard
-            tokenIn={step.tokenIn}
-            position={userPositions.find((p) => p.id === step.sourcePositionId)}
-            onConfirm={onWithdrawConfirm}
-          />
+        <StepForm step={step} userPositions={userPositions} {...formProps} />
+      </div>
+
+      <div aria-live="polite" className="max-sm:[@media(max-height:699px)]:hidden">
+        {payback && (
+          <div className="pt-3">
+            <MoveOutlook {...payback} stacked />
+          </div>
         )}
       </div>
 
-      {/* Under the scrolling markets, so it is in view for whichever is chosen. A short
-          phone has no room for both; the plan page shows it there. */}
-      {step.kind === 'deposit' && (
-        <div aria-live="polite" className="max-sm:[@media(max-height:699px)]:hidden">
-          {earned && (
-            <div className="pt-3">
-              <MoveOutlook {...earned} stacked />
-            </div>
-          )}
-        </div>
-      )}
-
-      {showContinue && (
+      {canContinue && (
         <button type="button" onClick={onFocusPalette} className="btn btn-primary mt-3 w-full">
           Choose next action
         </button>

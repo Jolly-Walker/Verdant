@@ -2,49 +2,39 @@
 
 import { useStore, ViewportPortal } from '@xyflow/react';
 import { useId } from 'react';
-import {
-  describePlace,
-  type GraphNode,
-  NODE_WIDTH,
-  type stepsToGraph,
-  type TrailRun,
-} from '@/lib/sequenceBuilder/canvas';
+import { describePlace } from '@/lib/sequenceBuilder/steps';
+import { type Graph, NODE_WIDTH, type TrailRun } from '@/lib/sequenceBuilder/trail';
 import styles from './canvas.module.css';
 import { doors, hollow, midway, type Point, stones, strip } from './trailShape';
 
-/** Until React Flow has measured a place. */
-const UNMEASURED = 88;
+const HEIGHT_BEFORE_MEASURED = 88;
 
-/** The widening an amount sits in, from its text: 16px semibold, so no glyph is much wider. */
-const amountWidth = (label: string) => label.length * 9.2 + 26;
+const WIDEST_GLYPH = 9.2;
+const amountWidth = (label: string) => label.length * WIDEST_GLYPH + 26;
 const AMOUNT_HEIGHT = 38;
 const SPOT_HEIGHT = 56;
 
 interface TrailProps {
-  graph: ReturnType<typeof stepsToGraph>;
+  graph: Graph;
   run: TrailRun;
 }
 
-/**
- * The ground of the canvas: one trodden trail that widens under each step, with
- * the amount that moves along it written between them. Drawn as a single shape so
- * places and path are the same hollow. Lies under the nodes, in their coordinates.
- */
 export function Trail({ graph, run }: TrailProps) {
   const bankId = useId();
   const { nodes, edges, next } = graph;
-  // One string, not an array: this selector runs on every store commit.
   const measured = useStore((state) =>
-    nodes.map((n) => state.nodeLookup.get(n.id)?.measured.height ?? UNMEASURED).join(' '),
+    nodes
+      .map((n) => state.nodeLookup.get(n.id)?.measured.height ?? HEIGHT_BEFORE_MEASURED)
+      .join(' '),
   );
   const heights = measured.split(' ').map(Number);
 
-  const legs: { id: string; from: Point; to: Point; label: string; onto: GraphNode | null }[] =
-    edges.map((edge, i) => ({
-      id: edge.id,
-      ...doors(nodes[i].position, nodes[i + 1].position, run),
-      label: edge.label,
-      onto: nodes[i + 1],
+  const legs: { id: string; from: Point; to: Point; label: string; isTrodden: boolean }[] =
+    edges.map(({ id, source, target, label }) => ({
+      id,
+      ...doors(source.position, target.position, run),
+      label,
+      isTrodden: true,
     }));
   const last = nodes[nodes.length - 1];
   if (next && last) {
@@ -52,7 +42,7 @@ export function Trail({ graph, run }: TrailProps) {
       id: 'to-next',
       ...doors(last.position, next.position, run),
       label: next.label,
-      onto: null,
+      isTrodden: false,
     });
   }
 
@@ -66,8 +56,6 @@ export function Trail({ graph, run }: TrailProps) {
         height="1"
         className="pointer-events-none absolute top-0 left-0 -z-10 overflow-visible"
       >
-        {/* Runs the shapes together so the path opens into each place, then lets the bank
-            throw its shadow in from the upper left, as on every hollow. */}
         <filter
           id={bankId}
           x="-5%"
@@ -92,9 +80,9 @@ export function Trail({ graph, run }: TrailProps) {
         </filter>
 
         <g filter={`url(#${bankId})`} className="fill-floor-wet">
-          {legs.map(({ id, from, to, label, onto }, i) => (
+          {legs.map(({ id, from, to, label, isTrodden }, i) => (
             <g key={id} className={extend}>
-              {onto && <path d={strip(from, to, i)} />}
+              {isTrodden && <path d={strip(from, to, i)} />}
               {label && <path d={hollow(midway(from, to), amountWidth(label), AMOUNT_HEIGHT, i)} />}
             </g>
           ))}
@@ -109,8 +97,8 @@ export function Trail({ graph, run }: TrailProps) {
           )}
         </g>
 
-        {legs.map(({ id, from, to, onto }, i) => {
-          if (onto) return null;
+        {legs.map(({ id, from, to, isTrodden }, i) => {
+          if (isTrodden) return null;
           const rise = Math.abs(to.y - from.y);
           const middle = (rise - AMOUNT_HEIGHT) / 2;
           return (
@@ -135,7 +123,6 @@ export function Trail({ graph, run }: TrailProps) {
           const d = hollow(n.position, NODE_WIDTH, heights[i], n.index);
           return (
             <g key={n.id} strokeWidth={2.5} fill="none">
-              {/* Marked out but not trodden yet: open ground inside a broken line. */}
               {state === 'unset' && (
                 <path
                   d={d}
@@ -158,7 +145,6 @@ export function Trail({ graph, run }: TrailProps) {
             style={{ transform: `translate(${x}px, ${y}px) translate(-50%, -50%)` }}
             className="pointer-events-none absolute top-0 left-0 -z-10 whitespace-nowrap font-semibold"
           >
-            {/* Keyed on the amount, so a changed one settles into place. */}
             <span key={label} className={styles.amount}>
               {label}
             </span>
