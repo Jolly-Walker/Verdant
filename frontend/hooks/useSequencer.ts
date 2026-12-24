@@ -3,6 +3,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import type { Hex } from 'viem';
 import { useConfig, useSendTransaction, useSwitchChain } from 'wagmi';
 import { isDemoMode } from '@/lib/demo/wallet';
+import { EVM_CHAIN_IDS } from '@/lib/plugins/chains/metadata';
 import {
   applyStepUpdate,
   computePlanStatus,
@@ -15,7 +16,6 @@ import {
   recordVoided,
 } from '@/lib/sequencer/engine';
 import {
-  EVM_CHAIN_IDS,
   type MinedOutcome,
   requireNetwork,
   sendOnSolana,
@@ -179,8 +179,11 @@ function useRealSequencer() {
   );
 
   const patchStepOnce = useCallback(
-    async (stepId: string, body: Record<string, unknown>): Promise<void> => {
-      const planId = latestPlan.current?.id;
+    async (
+      planId: string | undefined,
+      stepId: string,
+      body: Record<string, unknown>,
+    ): Promise<void> => {
       const res = await fetchWithTimeout(
         `/api/sequencer/plan/${planId}/step/${stepId}`,
         jsonRequest('PATCH', { ...body, walletAddress: address }),
@@ -200,9 +203,10 @@ function useRealSequencer() {
 
   const patchStep = useCallback(
     async (stepId: string, body: Record<string, unknown>, tries = 1): Promise<void> => {
+      const planId = latestPlan.current?.id;
       for (let attempt = 1; ; attempt++) {
         try {
-          return await patchStepOnce(stepId, body);
+          return await patchStepOnce(planId, stepId, body);
         } catch (err) {
           if (err instanceof RefusedByServerError || attempt >= tries) throw err;
         }

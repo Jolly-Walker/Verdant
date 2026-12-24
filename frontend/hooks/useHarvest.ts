@@ -6,13 +6,12 @@ import { useSendTransaction } from 'wagmi';
 import { useDemoHarvest } from '@/hooks/useDemoHarvest';
 import { useWallet } from '@/hooks/useWallet';
 import { isDemoMode } from '@/lib/demo/wallet';
-import { EVM_CHAIN_IDS } from '@/lib/sequencer/wallet';
+import { evmChainId } from '@/lib/plugins/chains/metadata';
 import { fetchWithTimeout } from '@/lib/utils/fetch';
 import type { SerializedUnsignedTx } from '@/types/sequencer';
 import type { ChainId } from '@/types/shared';
 
 const TIMEOUT_MS = 12_000;
-const CHAIN_IDS: Partial<Record<ChainId, number>> = EVM_CHAIN_IDS;
 
 interface HarvestState {
   isSimulating: boolean;
@@ -105,7 +104,7 @@ function useRealHarvest(): UseHarvestReturn {
             to: tx.to as Hex,
             data: tx.data as Hex,
             value: BigInt(tx.value),
-            chainId: CHAIN_IDS[chain],
+            chainId: evmChainId(chain),
           });
         }
         update({ lastTxHash });

@@ -729,6 +729,24 @@ describe('useSequencer — a step with several transactions', () => {
     expect(lastFetchBody(2)).toMatchObject({ status: 'signing', txHash: '0xapprove' });
   });
 
+  it('saves a hash again to its own plan, even if another plan was opened', async () => {
+    const { result } = renderSeeded(steps());
+    sendTransactionAsync.mockResolvedValueOnce('0xapprove');
+    vi.mocked(fetchWithTimeout)
+      .mockImplementationOnce(server)
+      .mockImplementationOnce(async () => {
+        result.current.setPlan(
+          deserializeSequencePlan(makeSerializedPlan([{ id: 's1' }], { id: 'plan-2' })),
+        );
+        throw new Error('offline');
+      });
+    await act(async () => {
+      await result.current.executeStep('s1').catch(() => {});
+    });
+    const [firstTry, secondTry] = vi.mocked(fetchWithTimeout).mock.calls.slice(1, 3);
+    expect(secondTry[0]).toBe(firstTry[0]);
+  });
+
   const lost = () =>
     steps({ status: 'signing', transactions: [{ unsignedTx: APPROVE, nonce: 5 }] });
   const other = { from: WALLET, to: WALLET, input: '0x', value: 0n, nonce: 5, blockNumber: 9n };
