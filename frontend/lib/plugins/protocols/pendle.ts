@@ -193,7 +193,7 @@ export const pendlePlugin: ProtocolPlugin = {
   displayName: 'Pendle',
   supportedChains: ['ethereum', 'arbitrum'],
   supportedPositionTypes: ['pendle-pt', 'pendle-yt'],
-  defillamaSlug: 'pendle',
+  defillamaSlug: 'pendle-v2',
   addresses: {
     ethereum: { poolAddress: '0x888888888889758F76e7103c6CbF23ABbF58F946' },
     arbitrum: { poolAddress: '0x888888888889758F76e7103c6CbF23ABbF58F946' },

@@ -130,7 +130,7 @@ describe('fetchDepositDestinations', () => {
     const mockPools: Partial<defillama.DefillamaPool>[] = [
       {
         pool: 'pool-1',
-        project: 'pendle', // Pendle is registered but doesn't support 'supply'
+        project: 'pendle-v2', // Pendle is registered but doesn't support 'supply'
         chain: 'Ethereum',
         symbol: 'USDC',
         apy: 5.0,
@@ -168,30 +168,16 @@ describe('fetchDepositDestinations', () => {
   });
 
   it('correctly parses lock period days from poolMeta', async () => {
-    const mockPools: Partial<defillama.DefillamaPool>[] = [
-      {
-        pool: 'pool-1',
-        project: 'aave-v3',
-        chain: 'Ethereum',
-        symbol: 'USDC',
-        apy: 5.0,
-        tvlUsd: 2_000_000,
-        exposure: 'single',
-        poolMeta: '90-day lock period',
-      },
-      {
-        pool: 'pool-2',
-        project: 'aave-v3',
-        chain: 'Ethereum',
-        symbol: 'USDC',
-        apy: 5.0,
-        tvlUsd: 2_000_000,
-        exposure: 'single',
-        poolMeta: 'Vested / Locked duration',
-      },
-    ];
-
-    vi.spyOn(defillama, 'fetchPoolApys').mockResolvedValue(mockPools as defillama.DefillamaPool[]);
+    const asset = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
+    const pool = { project: 'morpho-blue', underlyingTokens: [asset] };
+    given([
+      { ...pool, pool: 'pool-1', symbol: 'AUSDC', poolMeta: '90-day lock period' },
+      { ...pool, pool: 'pool-2', symbol: 'BUSDC', poolMeta: 'Vested / Locked duration' },
+    ]);
+    vi.mocked(fetchListedMorphoVaults).mockResolvedValue([
+      { address: '0x1', name: 'A', symbol: 'aUSDC', asset },
+      { address: '0x2', name: 'B', symbol: 'bUSDC', asset },
+    ]);
 
     const result = await fetchDepositDestinations('USDC', 'ethereum');
     expect(result.length).toBe(2);

@@ -110,7 +110,9 @@ function extractLockInfo(pool: DefillamaPool): {
 }
 
 /**
- * Filters a DeFi Llama pool against Verdant's inclusion criteria.
+ * Filters a DeFi Llama pool against Verdant's inclusion criteria. The feed says
+ * nothing about audits: only protocols in the registry are offered, and that is
+ * the vetting.
  */
 function isEligible(pool: DefillamaPool): boolean {
   // Must be above TVL floor
@@ -225,6 +227,11 @@ export async function fetchDepositDestinations(
     const protocolPlugin = PROTOCOL_REGISTRY[protocolId];
 
     if (protocolPlugin.unavailableReason) continue;
+
+    // The Aave plugin deposits into each chain's main market. The feed names every
+    // other one in `poolMeta` (Umbrella, Prime, Horizon), so offering them would
+    // show a rate the deposit does not earn.
+    if (protocolId === 'aave' && pool.poolMeta) continue;
 
     // Ensure the protocol supports supply/deposit operations
     if (!protocolPlugin.supportedPositionTypes.includes('supply')) continue;

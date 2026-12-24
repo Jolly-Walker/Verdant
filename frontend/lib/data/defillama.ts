@@ -125,6 +125,21 @@ export async function fetchBorrowApyMap(): Promise<Map<string, number>> {
 }
 
 /**
+ * Whether a pool's rate is the rate of holding `asset`.
+ *
+ * Pendle lists each market twice under the underlying's symbol, told apart only by
+ * `poolMeta`: 'For LP | Maturity 25FEB2027' and 'For buying PT-sUSDE-25FEB2027'.
+ * Every PT has its own fixed rate, so only its exact name matches.
+ */
+function isPoolForAsset(pool: DefillamaPool, asset: string): boolean {
+  const wanted = asset.toUpperCase();
+  const meta = pool.poolMeta?.toUpperCase() ?? '';
+  if (meta.startsWith('FOR LP')) return false;
+  if (meta.startsWith('FOR BUYING ')) return meta === `FOR BUYING ${wanted}`;
+  return pool.symbol.toUpperCase().includes(wanted);
+}
+
+/**
  * Find the best matching pool for a given protocol/chain/asset combo.
  * Returns supply APY (decimal), borrow APY (decimal, if the pool is borrowable),
  * TVL, utilisation ratio, and the pool UUID for the highest-TVL match.
@@ -141,13 +156,11 @@ export async function findPoolApy(
   utilisationDecimal: number | null;
 } | null> {
   const [pools, borrowMap] = await Promise.all([fetchPoolApys(), fetchBorrowApyMap()]);
-  const assetUpper = asset.toUpperCase();
 
   const matches = pools.filter((p) => {
     const matchProject = p.project.toLowerCase() === defillamaSlug.toLowerCase();
     const matchChain = p.chain.toLowerCase() === defillamaChain.toLowerCase();
-    const matchSymbol = p.symbol.toUpperCase().includes(assetUpper);
-    return matchProject && matchChain && matchSymbol;
+    return matchProject && matchChain && isPoolForAsset(p, asset);
   });
 
   if (matches.length === 0) {
