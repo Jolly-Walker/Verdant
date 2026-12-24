@@ -1,7 +1,8 @@
 import 'server-only';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { PROTOCOL_REGISTRY } from '@/lib/plugins/protocols';
+import { REWARD_SOURCES } from '@/lib/plugins/rewards';
+import { serializeUnsignedTx } from '@/lib/sequencer/engine';
 import { jsonError, parseJson } from '@/lib/validation/http';
 import { chainSchema, evmAddressSchema } from '@/lib/validation/primitives';
 
@@ -17,7 +18,7 @@ export async function POST(req: NextRequest) {
 
   const { protocol, chain, address } = parsed.data;
 
-  const plugin = PROTOCOL_REGISTRY[protocol];
+  const plugin = REWARD_SOURCES[protocol];
   if (!plugin) {
     return jsonError(`Unknown protocol: ${protocol}`, 404);
   }
@@ -32,7 +33,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const txs = await plugin.rewards.buildClaimTx({ address, chain });
-    return NextResponse.json({ txs });
+    return NextResponse.json({ txs: txs.map(serializeUnsignedTx) });
   } catch (err) {
     console.error(`[rewards/claim] buildClaimTx failed for ${protocol} on ${chain}:`, err);
     return jsonError('Failed to build claim transaction. Please try again.', 502);
