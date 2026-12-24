@@ -130,6 +130,13 @@ describe('withdraw', () => {
     expect(checkVault).not.toHaveBeenCalled();
   });
 
+  it('refuses more than is held, since later steps would count on it arriving', async () => {
+    holds(1_000_000_000n, 1_200_000_000n);
+    await expect(build({ action: 'withdraw', amount: '5000000000' })).rejects.toThrow(
+      /You have 1,200 USDC in Fluid USDC/,
+    );
+  });
+
   it('refuses when nothing is held there', async () => {
     holds(0n, 0n);
     await expect(build({ action: 'withdraw' })).rejects.toThrow(/nothing in/);
@@ -181,11 +188,31 @@ describe('positions', () => {
     expect(await plugin.fetcher.fetchPositions(USER, 'ethereum')).toHaveLength(ethVaults.length);
   });
 
+  it('still shows what is held when prices are down', async () => {
+    multicall
+      .mockResolvedValueOnce(ethVaults.map(() => 1_000_000_000n))
+      .mockResolvedValueOnce(ethVaults.map(() => 1_200_000_000n));
+    vi.mocked(fetchTokenPrices).mockRejectedValue(new Error('down'));
+    vi.mocked(fetchPoolApys).mockResolvedValue([]);
+    const positions = await plugin.fetcher.fetchPositions(USER, 'ethereum');
+    expect(positions[0]).toMatchObject({ amount: 1200, amountUsd: 0 });
+  });
+
   it('asks for nothing more when nothing is held', async () => {
     multicall.mockResolvedValueOnce(ethVaults.map(() => 0n));
     expect(await plugin.fetcher.fetchPositions(USER, 'ethereum')).toEqual([]);
     expect(fetchTokenPrices).not.toHaveBeenCalled();
   });
+});
+
+it('lets people leave a vault that is closed to new deposits', async () => {
+  vault.closed = true;
+  try {
+    multicall.mockResolvedValueOnce([1_000_000_000n]).mockResolvedValueOnce([1_200_000_000n]);
+    expect(await build({ action: 'withdraw', amount: 'max' })).toHaveLength(1);
+  } finally {
+    delete vault.closed;
+  }
 });
 
 it('lists each vault once, with real addresses', () => {

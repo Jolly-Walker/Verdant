@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { LISTED_VAULTS } from '@/constants/vaults';
 import type { SequencePlan } from '@/types/sequencer';
 import { POST } from '../route';
 
@@ -104,8 +105,15 @@ describe('Plan API Route', () => {
   it.each([
     ['a Morpho deposit without a vault', 'morpho', {}, 'vault'],
     ['Euler, which is withheld', 'euler', {}, 'Euler'],
+    [
+      'a listed vault with a token it does not take',
+      'erc4626',
+      { vaultAddress: LISTED_VAULTS[0].address },
+      "Verdant's list",
+      'USDT',
+    ],
     ['a vault that is not listed', 'erc4626', { vaultAddress: '0x1234' }, "Verdant's list"],
-  ])('refuses %s', async (_, pluginId, extraParams, message) => {
+  ])('refuses %s', async (_, pluginId, extraParams, message, asset = 'USDC') => {
     const { createSequencePlan } = await import('@/lib/data/sequencePlans');
     const res = await POST(
       createMockRequest({
@@ -121,7 +129,7 @@ describe('Plan API Route', () => {
               pluginId,
               dependsOn: [],
               status: 'pending',
-              buildParams: { action: 'supply', asset: 'USDC', amount: '1', extraParams },
+              buildParams: { action: 'supply', chain: 'ethereum', asset, amount: '1', extraParams },
             },
           ],
         },

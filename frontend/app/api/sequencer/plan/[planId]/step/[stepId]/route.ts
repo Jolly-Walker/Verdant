@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { Hex } from 'viem';
 import { z } from 'zod';
+import { findListedVault } from '@/constants/vaults';
 import { getSequencePlan, updateSequencePlanStep } from '@/lib/data/sequencePlans';
 import {
   applyStepUpdate,
@@ -14,7 +15,9 @@ import {
   recordVoided,
   serializeSequencePlan,
 } from '@/lib/sequencer/engine';
+import { UNLISTED_VAULT } from '@/lib/sequencer/stepSupport';
 import { getPublicClient } from '@/lib/server/rpc';
+import { checkVault } from '@/lib/server/vaultChecks';
 import { parseJson } from '@/lib/validation/http';
 import type { SequenceStep } from '@/types/sequencer';
 
@@ -68,6 +71,7 @@ async function nextStep(
     if (isRouteExpired(step)) {
       throw new Refusal('The bridge quote has expired. Get a new one before signing.');
     }
+    await assertVaultStillPasses(step);
     return beginSigning(step, await nextNonce(step, walletAddress));
   }
 
@@ -96,6 +100,16 @@ async function nextStep(
     }
   }
   throw new Refusal(`Invalid status transition from ${step.status} to ${status}`);
+}
+
+/** A step can stay ready for days, and a vault can go bad in that time. */
+async function assertVaultStillPasses({ pluginId, buildParams }: SequenceStep): Promise<void> {
+  if (pluginId !== 'erc4626' || 'fromChain' in buildParams) return;
+  if (buildParams.action !== 'supply') return;
+  const vault = findListedVault(buildParams.chain, buildParams.extraParams?.vaultAddress);
+  if (!vault) throw new Refusal(UNLISTED_VAULT);
+  const check = await checkVault(vault, { fresh: true });
+  if (!check.ok) throw new Refusal(check.problem);
 }
 
 /** Needed before the wallet is asked: it is how a lost answer is told apart from a sent one. */

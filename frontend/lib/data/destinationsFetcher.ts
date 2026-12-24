@@ -288,6 +288,7 @@ async function fetchVaultDestinations(
 ): Promise<DepositDestination[]> {
   const wanted = LISTED_VAULTS.filter(
     (v) =>
+      !v.closed &&
       (!filterToken || v.asset === filterToken.toUpperCase()) &&
       (!filterChain || v.chain === filterChain),
   );

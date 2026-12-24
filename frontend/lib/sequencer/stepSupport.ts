@@ -16,8 +16,9 @@ export function unsupportedStepReason({ pluginId, buildParams }: SequenceStep): 
     return 'Verdant does not know which Morpho vault to use. Choose a vault and try again.';
   }
   if (pluginId === 'erc4626') {
-    const { chain, extraParams } = buildParams;
-    if (!findListedVault(chain, extraParams?.vaultAddress)) return UNLISTED_VAULT;
+    const { chain, asset, extraParams } = buildParams;
+    const vault = findListedVault(chain, extraParams?.vaultAddress);
+    if (vault?.asset !== asset) return UNLISTED_VAULT;
   }
   return null;
 }

@@ -2,7 +2,7 @@ import 'server-only';
 import type { RawPosition } from '@/types/shared';
 
 const marketKey = (pos: RawPosition) =>
-  `${pos.protocol}-${pos.chain}-${pos.assetAddress || pos.asset}-${pos.positionType}`;
+  `${pos.protocol}-${pos.chain}-${(pos.assetAddress || pos.asset).toLowerCase()}-${pos.positionType}`;
 
 const vaultOf = ({ metadata }: RawPosition) =>
   typeof metadata?.vaultAddress === 'string' ? metadata.vaultAddress.toLowerCase() : '';

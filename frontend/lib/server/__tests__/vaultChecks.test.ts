@@ -12,11 +12,17 @@ const DAY = 86_400;
 const vault = LISTED_VAULTS[0];
 const USDC = SUPPORTED_TOKENS.USDC.addresses.ethereum!;
 
+interface Call {
+  address: string;
+  functionName: string;
+  args?: unknown[];
+}
+
 interface World {
   asset: string;
   /** Deposits in dollars, and what 1 share is worth, by days ago. */
   deposits: (daysAgo: number) => number;
-  share: (daysAgo: number) => number;
+  share: (daysAgo: number, address?: string) => number;
   /** How far off the asked date the node's answer is, in days. */
   drift: number;
   depositWorks: boolean;
@@ -54,14 +60,14 @@ beforeEach(() => {
     const nowS = Math.floor(Date.now() / 1000);
     const at = blockNumber === undefined ? nowS : Number(blockNumber) + world.drift * DAY;
     const daysAgo = Math.round((nowS - at) / DAY);
-    const answer = ({ functionName, args }: { functionName: string; args?: unknown[] }) => {
+    const answer = ({ address, functionName, args }: Call) => {
       switch (functionName) {
         case 'getCurrentBlockTimestamp':
           return BigInt(at);
         case 'totalAssets':
           return BigInt(Math.round(world.deposits(daysAgo) * 1e6));
         case 'convertToAssets':
-          return BigInt(Math.round(Number(args?.[0]) * world.share(daysAgo)));
+          return BigInt(Math.round(Number(args?.[0]) * world.share(daysAgo, address)));
         case 'balanceOf':
           return BigInt(Math.round((world.holdings * 1e6) / world.share(0)));
         case 'convertToShares':
@@ -70,7 +76,7 @@ beforeEach(() => {
           throw new Error(`unexpected read ${functionName}`);
       }
     };
-    return contracts.map((c: Parameters<typeof answer>[0]) =>
+    return contracts.map((c: Call) =>
       allowFailure ? { status: 'success', result: answer(c) } : answer(c),
     );
   });
@@ -168,6 +174,20 @@ describe('checkVault', () => {
     const result = await checkVault(vault);
     expect(result.ok).toBe(false);
     expect(!result.ok && result.problem).toMatch(reason);
+  });
+
+  it("judges each vault on its own past, although a chain's vaults are read together", async () => {
+    const [first, second] = LISTED_VAULTS.filter((v) => v.chain === 'ethereum');
+    world.share = (d, address) => (address === second.address && d === 180 ? 2 : 1.1 - d * 0.0001);
+    world.exit = () => ({ works: true, paidShare: 1 });
+    expect((await checkVault(first)).ok).toBe(true);
+    const result = await checkVault({ ...second, holders: first.holders });
+    expect(!result.ok && result.problem).toMatch(/Spark Savings USDC became worth less/);
+  });
+
+  it('fails a vault that is closed to new deposits', async () => {
+    const result = await checkVault({ ...vault, closed: true });
+    expect(!result.ok && result.problem).toMatch(/no longer takes deposits/);
   });
 
   it('is satisfied by one holder who is paid, since another may be locked for its own reasons', async () => {

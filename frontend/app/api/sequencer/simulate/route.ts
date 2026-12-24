@@ -104,6 +104,10 @@ async function buildTransactions(
     if (protocol.unavailableReason) {
       return { error: `${protocol.displayName} is not available. ${protocol.unavailableReason}` };
     }
+    // Plans are posted by the browser, and this address is who a deposit belongs to.
+    if (step.buildParams.userAddress.toLowerCase() !== walletAddress.toLowerCase()) {
+      return { error: 'A step must act for the wallet that owns this plan.' };
+    }
     const txs = await protocol.builder.buildTx(step.buildParams);
     if (!txs?.length) {
       return { error: 'Step has no transaction to simulate and failed to build one' };

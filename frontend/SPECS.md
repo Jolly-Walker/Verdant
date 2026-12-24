@@ -508,8 +508,9 @@ vault is offered only while all of these hold (`lib/server/vaultChecks.ts`):
 - its deposits have not fallen by more than 25% in 30 days
 - its share value has not fallen between any two of the past year's 30-day samples
 
-A check that cannot run counts as failed. The checks run again when a deposit is simulated, before it
-is signed. They never hold up a withdrawal.
+A check that cannot run counts as failed. The checks run again when a deposit is simulated and
+once more just before the wallet is asked. They never hold up a withdrawal. To stop offering a vault,
+mark it `closed` rather than remove it, so people in it can still withdraw.
 
 Vaults are listed by name after the lending markets, never ranked or recommended. Each shows how its
 share value (30 days) and deposits (90 days) moved, beside its rate.

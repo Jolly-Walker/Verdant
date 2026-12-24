@@ -271,6 +271,18 @@ describe('fetchDepositDestinations', () => {
       expect(found.map((d) => d.displayName)).toEqual([onEthereum[1].name]);
     });
 
+    it('leaves out a vault that is closed to new deposits', async () => {
+      given(pools);
+      vi.mocked(checkVault).mockResolvedValue(passed);
+      onEthereum[0].closed = true;
+      try {
+        const found = await fetchDepositDestinations('USDC', 'ethereum');
+        expect(found.map((d) => d.vaultAddress)).not.toContain(onEthereum[0].address);
+      } finally {
+        delete onEthereum[0].closed;
+      }
+    });
+
     it('checks only the vaults that were asked for', async () => {
       given(pools);
       await fetchDepositDestinations('WETH', 'ethereum');

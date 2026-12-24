@@ -14,6 +14,11 @@ export interface ListedVault {
    * out. If they have all left, the vault is not offered until new ones are added.
    */
   holders: string[];
+  /**
+   * No new deposits. Set this instead of removing a vault, because people with money
+   * in it could then neither see it nor withdraw it here.
+   */
+  closed?: boolean;
 }
 
 /**

@@ -73,8 +73,13 @@ async function fetchPositions(address: string, chain: ChainId): Promise<RawPosit
 
   const priceId = (v: ListedVault) => `coingecko:${SUPPORTED_TOKENS[v.asset].coingeckoId}`;
   const [prices, pools] = await Promise.all([
-    fetchTokenPrices([...new Set(holdings.map((h) => priceId(h.vault)))]),
-    // Without its rate a holding is still worth showing.
+    // Without its price or rate a holding must still show, or it could not be withdrawn.
+    fetchTokenPrices([...new Set(holdings.map((h) => priceId(h.vault)))]).catch(
+      (err): Record<string, number> => {
+        console.error('[vaults] the prices did not load:', err);
+        return {};
+      },
+    ),
     fetchPoolApys().catch((err) => {
       console.error('[vaults] the rates did not load:', err);
       return [];
@@ -155,7 +160,15 @@ async function buildTx(params: TxBuildParams): Promise<UnsignedTx[]> {
     if (!holding) throw new BuildRefusal(`You have nothing in ${vault.name} to withdraw.`);
 
     const { shares, assets } = holding;
-    if (isMax || units >= assets - assets / LEFTOVER_FRACTION) {
+    const leftover = assets / LEFTOVER_FRACTION;
+    // The steps after this one spend what was asked for, so less must not pass for it.
+    if (!isMax && units > assets + leftover) {
+      const held = readableAmount(assets.toString(), asset, true);
+      throw new BuildRefusal(
+        `You have ${held} ${asset} in ${vault.name}, which is less than this step withdraws. Start a new sequence with that amount.`,
+      );
+    }
+    if (isMax || units >= assets - leftover) {
       return [
         toVault(
           encodeFunctionData({

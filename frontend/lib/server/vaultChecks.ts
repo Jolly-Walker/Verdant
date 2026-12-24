@@ -111,6 +111,7 @@ function withinTime<T>(work: Promise<T>): Promise<T> {
 }
 
 async function runChecks(vault: ListedVault): Promise<VaultCheck> {
+  if (vault.closed) return { ok: false, problem: `${vault.name} no longer takes deposits here.` };
   const client = getPublicClient(vault.chain);
   const token = SUPPORTED_TOKENS[vault.asset];
   const tokenAddress = token.addresses[vault.chain] as Hex;
@@ -172,7 +173,8 @@ async function readHistory(client: PublicClient, vault: ListedVault): Promise<Sa
   const dates = await remember(histories, `${vault.chain}:${today}`, () =>
     Promise.all(SAMPLE_DAYS.map((days) => readSamples(client, vaults, today - days * DAY_S))),
   );
-  return dates.map((samples) => found(samples[vaults.indexOf(vault)]));
+  const index = vaults.findIndex((v) => v.address === vault.address);
+  return dates.map((samples) => found(samples[index]));
 }
 
 const only = ([sample]: (Sample | null)[]) => found(sample);

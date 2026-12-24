@@ -104,8 +104,13 @@ describe('deduplicatePositions', () => {
     });
 
     it('drops a report that does not say which vault, once the vaults are known', () => {
-      const unnamed = inVault({ id: 'zerion', protocol: 'morpho' });
-      const named = inVault({ id: '1', protocol: 'morpho', metadata: { vaultAddress: '0xA' } });
+      const unnamed = inVault({ id: 'zerion', protocol: 'morpho', assetAddress: '0xabc' });
+      const named = inVault({
+        id: '1',
+        protocol: 'morpho',
+        assetAddress: '0xABC',
+        metadata: { vaultAddress: '0xA' },
+      });
       expect(deduplicatePositions([unnamed, named]).map((p) => p.id)).toEqual(['1']);
       expect(deduplicatePositions([unnamed]).map((p) => p.id)).toEqual(['zerion']);
     });
