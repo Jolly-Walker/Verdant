@@ -1,135 +1,104 @@
-/**
- * Defillama Yields API client.
- * Docs: https://defillama.com/docs/api
- */
+import type { DefillamaChain } from '@/lib/plugins/types/chain-plugin';
+import { fetchWithTimeout } from '@/lib/utils/fetch';
 
 const YIELDS_API = 'https://yields.llama.fi/pools';
 const YIELDS_BORROW_API = 'https://yields.llama.fi/poolsBorrow';
+const TIMEOUT_MS = 10_000;
+const CACHE_TTL_MS = 15 * 60 * 1000;
 
+/** One row of the yields feed. Every rate is a percentage. */
 export interface DefillamaPool {
-  pool: string; // pool UUID — use as stable ID
-  project: string; // e.g. 'aave-v3'
-  chain: string; // DeFi Llama chain name e.g. 'Ethereum'
-  symbol: string; // e.g. 'USDC', 'WETH-USDC' for LPs
-  apy: number; // current APY, percentage (not decimal)
-  apyBase: number | null; // base APY (lending rate), percentage
-  apyReward: number | null; // reward APY on top, percentage
-  apyMean30d: number | null; // 30-day mean APY, percentage
+  pool: string;
+  project: string;
+  chain: string;
+  symbol: string;
+  apy: number;
+  apyBase: number | null;
+  apyReward: number | null;
+  apyMean30d: number | null;
   tvlUsd: number;
   totalSupplyUsd: number | null;
   totalBorrowUsd: number | null;
-  stablecoin: boolean;
-  // Filtering fields
-  exposure: 'single' | 'multi' | null; // 'multi' = LP, exclude
-  poolMeta: string | null; // free text, may contain lock/vesting info
-  underlyingTokens: string[] | null; // token contract addresses
-  rewardTokens: string[] | null; // reward token addresses
-  ilRisk: 'yes' | 'no' | null; // IL risk flag (LPs)
-  category: string | null; // 'Lending', 'Staking', 'CDP', etc.
+  exposure: 'single' | 'multi' | null;
+  /** Free text that tells apart pools with the same symbol. */
+  poolMeta: string | null;
+  underlyingTokens: string[] | null;
+  rewardTokens: string[] | null;
+  category: string | null;
 }
 
-let poolCache: { data: DefillamaPool[]; fetchedAt: number } | null = null;
-const CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
+type PoolRow = Pick<DefillamaPool, 'pool' | 'project' | 'chain' | 'symbol'> &
+  Partial<DefillamaPool>;
 
-/**
- * Fetch all pools from Defillama Yields API (with in-memory caching and timeout).
- */
-export async function fetchPoolApys(): Promise<DefillamaPool[]> {
-  if (poolCache && Date.now() - poolCache.fetchedAt < CACHE_TTL_MS) {
-    return poolCache.data;
-  }
+const toPool = (row: PoolRow): DefillamaPool => ({
+  pool: row.pool,
+  project: row.project,
+  chain: row.chain,
+  symbol: row.symbol,
+  apy: row.apy || 0,
+  apyBase: row.apyBase ?? null,
+  apyReward: row.apyReward ?? null,
+  apyMean30d: row.apyMean30d ?? null,
+  tvlUsd: row.tvlUsd || 0,
+  totalSupplyUsd: row.totalSupplyUsd ?? null,
+  totalBorrowUsd: row.totalBorrowUsd ?? null,
+  exposure: row.exposure ?? null,
+  poolMeta: row.poolMeta ?? null,
+  underlyingTokens: row.underlyingTokens ?? null,
+  rewardTokens: row.rewardTokens ?? null,
+  category: row.category ?? null,
+});
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 10_000);
-
-  let res: Response;
-  try {
-    res = await fetch(YIELDS_API, { signal: controller.signal });
-  } finally {
-    clearTimeout(timeoutId);
-  }
-
-  if (!res.ok) {
-    throw new Error(`Defillama API error: ${res.status}`);
-  }
-
-  const json = await res.json();
-  const pools: DefillamaPool[] = (json.data || []).map((p: Record<string, unknown>) => ({
-    pool: p.pool as string,
-    project: p.project as string,
-    chain: p.chain as string,
-    symbol: p.symbol as string,
-    apy: (p.apy as number) || 0,
-    apyBase: (p.apyBase as number) ?? null,
-    apyReward: (p.apyReward as number) ?? null,
-    apyMean30d: (p.apyMean30d as number) ?? null,
-    tvlUsd: (p.tvlUsd as number) || 0,
-    totalSupplyUsd: (p.totalSupplyUsd as number) ?? null,
-    totalBorrowUsd: (p.totalBorrowUsd as number) ?? null,
-    stablecoin: (p.stablecoin as boolean) || false,
-    exposure: (p.exposure as 'single' | 'multi') ?? null,
-    poolMeta: (p.poolMeta as string) ?? null,
-    underlyingTokens: (p.underlyingTokens as string[]) ?? null,
-    rewardTokens: (p.rewardTokens as string[]) ?? null,
-    ilRisk: (p.ilRisk as 'yes' | 'no') ?? null,
-    category: (p.category as string) ?? null,
-  }));
-
-  poolCache = { data: pools, fetchedAt: Date.now() };
-  return pools;
+interface Cached<T> {
+  data: T;
+  fetchedAt: number;
 }
 
-let borrowCache: { data: Map<string, number>; fetchedAt: number } | null = null;
+const isFresh = (cached: Cached<unknown>) => Date.now() - cached.fetchedAt < CACHE_TTL_MS;
 
-/** Clears the in-memory pool/borrow caches — for tests. */
+let poolCache: Cached<DefillamaPool[]> | null = null;
+let borrowCache: Cached<Map<string, number>> | null = null;
+
 export function resetDefillamaCache(): void {
   poolCache = null;
   borrowCache = null;
 }
 
-/**
- * Fetch the borrow-APY map (pool UUID → borrow APR as a decimal) from
- * Defillama's /poolsBorrow endpoint. Cached for 15 minutes. Fails soft to an
- * empty map so a borrow-rate outage never blocks position display.
- */
-async function fetchBorrowApyMap(): Promise<Map<string, number>> {
-  if (borrowCache && Date.now() - borrowCache.fetchedAt < CACHE_TTL_MS) {
-    return borrowCache.data;
-  }
+export async function fetchPoolApys(): Promise<DefillamaPool[]> {
+  if (poolCache && isFresh(poolCache)) return poolCache.data;
 
-  const map = new Map<string, number>();
+  const res = await fetchWithTimeout(YIELDS_API, { timeout: TIMEOUT_MS });
+  if (!res.ok) throw new Error(`Defillama API error: ${res.status}`);
+
+  const json: { data?: PoolRow[] } = await res.json();
+  const data = (json.data ?? []).map(toPool);
+  poolCache = { data, fetchedAt: Date.now() };
+  return data;
+}
+
+/** Borrow rate per pool, as a decimal. Empty when it cannot be read, so supply rates still show. */
+async function fetchBorrowRates(): Promise<Map<string, number>> {
+  if (borrowCache && isFresh(borrowCache)) return borrowCache.data;
+
+  const data = new Map<string, number>();
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10_000);
-    let res: Response;
-    try {
-      res = await fetch(YIELDS_BORROW_API, { signal: controller.signal });
-    } finally {
-      clearTimeout(timeoutId);
+    const res = await fetchWithTimeout(YIELDS_BORROW_API, { timeout: TIMEOUT_MS });
+    const json: { data?: { pool?: string; apyBaseBorrow?: number | null }[] } = res.ok
+      ? await res.json()
+      : {};
+    for (const { pool, apyBaseBorrow } of json.data ?? []) {
+      if (pool && apyBaseBorrow != null) data.set(pool, apyBaseBorrow / 100);
     }
-    if (res.ok) {
-      const json = await res.json();
-      for (const p of json.data || []) {
-        const apyBaseBorrow = (p.apyBaseBorrow as number) ?? null;
-        if (p.pool && apyBaseBorrow !== null) {
-          map.set(p.pool as string, apyBaseBorrow / 100); // percentage → decimal
-        }
-      }
-    }
-  } catch {
-    // Fall through to empty map.
+  } catch (e) {
+    console.warn('[defillama] could not read borrow rates:', e);
   }
-
-  borrowCache = { data: map, fetchedAt: Date.now() };
-  return map;
+  borrowCache = { data, fetchedAt: Date.now() };
+  return data;
 }
 
 /**
- * Whether a pool's rate is the rate of holding `asset`.
- *
- * Pendle lists each market twice under the underlying's symbol, told apart only by
- * `poolMeta`: 'For LP | Maturity 25FEB2027' and 'For buying PT-sUSDE-25FEB2027'.
- * Every PT has its own fixed rate, so only its exact name matches.
+ * Whether a pool's rate is the rate of holding `asset`. Pendle lists a market once 'For LP'
+ * and once 'For buying PT-sUSDE-25FEB2027', both under the symbol of the underlying token.
  */
 function isPoolForAsset(pool: DefillamaPool, asset: string): boolean {
   const wanted = asset.toUpperCase();
@@ -139,14 +108,10 @@ function isPoolForAsset(pool: DefillamaPool, asset: string): boolean {
   return pool.symbol.toUpperCase().includes(wanted);
 }
 
-/**
- * Find the best matching pool for a given protocol/chain/asset combo.
- * Returns supply APY (decimal), borrow APY (decimal, if the pool is borrowable),
- * TVL, utilisation ratio, and the pool UUID for the highest-TVL match.
- */
+/** The rates of a project's largest pool for an asset. Every rate is a decimal. */
 export async function findPoolApy(
-  defillamaSlug: string, // was: protocol string looked up in PROJECT_MAP
-  defillamaChain: string, // was: chain string looked up in CHAIN_MAP
+  project: string,
+  chain: DefillamaChain,
   asset: string,
 ): Promise<{
   poolId: string;
@@ -155,32 +120,27 @@ export async function findPoolApy(
   tvlUsd: number;
   utilisationDecimal: number | null;
 } | null> {
-  const [pools, borrowMap] = await Promise.all([fetchPoolApys(), fetchBorrowApyMap()]);
+  const [pools, borrowRates] = await Promise.all([fetchPoolApys(), fetchBorrowRates()]);
 
-  const matches = pools.filter((p) => {
-    const matchProject = p.project.toLowerCase() === defillamaSlug.toLowerCase();
-    const matchChain = p.chain.toLowerCase() === defillamaChain.toLowerCase();
-    return matchProject && matchChain && isPoolForAsset(p, asset);
-  });
+  const matches = pools.filter(
+    (p) =>
+      p.project.toLowerCase() === project.toLowerCase() &&
+      p.chain.toLowerCase() === chain.toLowerCase() &&
+      isPoolForAsset(p, asset),
+  );
+  if (matches.length === 0) return null;
 
-  if (matches.length === 0) {
-    return null;
-  }
-
-  // Return the highest-TVL match
-  const best = matches.reduce((a, b) => (a.tvlUsd > b.tvlUsd ? a : b));
-
-  // Compute utilisation = borrows / supply (lending pools only)
-  let utilisationDecimal: number | null = null;
-  if (best.totalSupplyUsd && best.totalSupplyUsd > 0 && best.totalBorrowUsd !== null) {
-    utilisationDecimal = best.totalBorrowUsd / best.totalSupplyUsd;
-  }
-
+  const { pool, apy, tvlUsd, totalSupplyUsd, totalBorrowUsd } = matches.reduce((a, b) =>
+    a.tvlUsd > b.tvlUsd ? a : b,
+  );
   return {
-    poolId: best.pool,
-    apy: best.apy / 100, // Convert percentage to decimal
-    borrowApyDecimal: borrowMap.get(best.pool) ?? null,
-    tvlUsd: best.tvlUsd,
-    utilisationDecimal,
+    poolId: pool,
+    apy: apy / 100,
+    borrowApyDecimal: borrowRates.get(pool) ?? null,
+    tvlUsd,
+    utilisationDecimal:
+      totalSupplyUsd && totalSupplyUsd > 0 && totalBorrowUsd !== null
+        ? totalBorrowUsd / totalSupplyUsd
+        : null,
   };
 }

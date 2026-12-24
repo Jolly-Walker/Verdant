@@ -3,7 +3,6 @@ import { eq } from 'drizzle-orm';
 import { getDb } from '@/lib/db/client';
 import { autoCompoundSettings } from '@/lib/db/schema';
 
-/** Shape returned to the client (snake_case to match the harvest UI). */
 export interface AutoCompoundSetting {
   protocol: string;
   chain: string;
@@ -21,7 +20,6 @@ interface UpsertAutoCompoundSettingInput {
   minThresholdUsd?: number;
 }
 
-/** Returns auto-compound settings for all positions belonging to a wallet. */
 export async function getAutoCompoundSettings(
   walletAddress: string,
 ): Promise<AutoCompoundSetting[]> {
@@ -45,7 +43,6 @@ export async function getAutoCompoundSettings(
   }));
 }
 
-/** Inserts or updates the auto-compound setting for a wallet+protocol+chain+asset. */
 export async function upsertAutoCompoundSetting(
   input: UpsertAutoCompoundSettingInput,
 ): Promise<void> {

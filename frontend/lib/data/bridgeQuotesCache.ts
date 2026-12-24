@@ -8,21 +8,14 @@ interface BridgeQuoteCacheKey {
   fromChain: ChainId;
   toChain: ChainId;
   token: string;
-  /** Amount in wei (stored as text to preserve precision). */
+  /** In base units. */
   amount: string;
   recipientAddress: string;
-  /**
-   * Slippage tolerance for the quote. Part of the key because it changes the
-   * executable outputAmount derived from the cached quote — a quote cached at one
-   * slippage must not be served to a request asking for a different one.
-   */
   slippagePercent: number;
 }
 
-/** How long a cached set of quotes stays valid. */
 const CACHE_TTL_MS = 30 * 1000;
 
-/** Returns the freshest non-expired cached quotes for a route, or null on a miss. */
 export async function getCachedBridgeQuotes(
   key: BridgeQuoteCacheKey,
 ): Promise<BridgeQuote[] | null> {
@@ -46,7 +39,6 @@ export async function getCachedBridgeQuotes(
   return row ? row.quotes : null;
 }
 
-/** Stores a fresh set of quotes for a route with a short TTL. */
 export async function cacheBridgeQuotes(
   key: BridgeQuoteCacheKey,
   quotes: BridgeQuote[],

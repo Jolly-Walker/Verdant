@@ -33,141 +33,90 @@ export interface ZerionPosition {
   };
 }
 
-interface ZerionResponse {
-  data: ZerionPosition[];
-}
-
-const ZERION_CHAIN_TO_VERDANT: Record<string, ChainId> = {
-  ethereum: 'ethereum',
-  arbitrum: 'arbitrum',
-  base: 'base',
-};
+/** Zerion uses the same ids for these. */
+const CHAINS: ChainId[] = ['ethereum', 'arbitrum', 'base'];
 
 const ZERION_BASE = 'https://api.zerion.io/v1';
 
-function zerionAuthHeader(): string {
+function authHeader(): string {
   const { ZERION_API_KEY: apiKey } = getServerEnv();
-  if (!apiKey) {
-    throw new Error('ZERION_API_KEY is missing from environment variables');
-  }
-  const encoded = Buffer.from(`${apiKey}:`).toString('base64');
-  return `Basic ${encoded}`;
+  if (!apiKey) throw new Error('ZERION_API_KEY is missing from environment variables');
+  return `Basic ${Buffer.from(`${apiKey}:`).toString('base64')}`;
 }
 
+/** Zerion leaves out the protocol of some receipt tokens, so their names are read too. */
 export function getVerdantProtocol(
   protocol: string | null,
   symbol: string,
   name: string,
 ): ProtocolId | null {
-  const p = (protocol || '').toLowerCase();
+  const p = (protocol ?? '').toLowerCase();
   const s = symbol.toLowerCase();
   const n = name.toLowerCase();
 
-  // 1. Check direct mapping from PROTOCOL_DISPLAY_MAP
-  for (const metadata of Object.values(PROTOCOL_DISPLAY_MAP)) {
-    if (metadata.zerionIds.some((id) => p.includes(id))) {
-      return metadata.id;
-    }
-  }
+  const named = Object.values(PROTOCOL_DISPLAY_MAP).find(({ zerionIds }) =>
+    zerionIds.some((id) => p.includes(id)),
+  );
+  if (named) return named.id;
 
-  // 2. Fallbacks for heuristics
   if (p.includes('aave') || (s.startsWith('a') && n.includes('aave'))) return 'aave';
-  if (p.includes('morpho') || n.includes('morpho') || s.includes('morpho') || s === 'hyperusdc')
-    return 'morpho';
-  if (p.includes('pendle') || n.includes('pendle')) return 'pendle';
+  if (n.includes('morpho') || s.includes('morpho') || s === 'hyperusdc') return 'morpho';
+  if (n.includes('pendle')) return 'pendle';
   if (p.includes('euler') || n.includes('euler')) return 'euler';
   return null;
 }
 
-const SUPPORTED_CHAIN_IDS = ['ethereum', 'arbitrum', 'base'];
-
 export async function fetchZerionPositions(address: string): Promise<Position[]> {
   const params = new URLSearchParams({
-    'filter[chain_ids]': SUPPORTED_CHAIN_IDS.join(','),
+    'filter[chain_ids]': CHAINS.join(','),
     'filter[position_types]': 'wallet,deposited,borrowed,staked',
     currency: 'usd',
   });
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 10000);
-
-  try {
-    const res = await fetch(`${ZERION_BASE}/wallets/${address}/positions/?${params}`, {
-      headers: {
-        Authorization: zerionAuthHeader(),
-        Accept: 'application/json',
-      },
-      signal: controller.signal,
-    });
-
-    if (!res.ok) {
-      const text = await res.text();
-      console.error('Zerion 400 text:', text);
-      throw new Error(`Zerion API error: ${res.status} ${res.statusText}`);
-    }
-
-    const json = (await res.json()) as ZerionResponse;
-
-    return normaliseZerionPositions(json.data ?? []);
-  } finally {
-    clearTimeout(timeout);
+  const res = await fetch(`${ZERION_BASE}/wallets/${address}/positions/?${params}`, {
+    headers: { Authorization: authHeader(), Accept: 'application/json' },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) {
+    console.error('[zerion] refused the request:', await res.text());
+    throw new Error(`Zerion API error: ${res.status} ${res.statusText}`);
   }
+  const json: { data?: ZerionPosition[] } = await res.json();
+  return normaliseZerionPositions(json.data ?? []);
 }
 
+const POSITION_TYPES: Partial<
+  Record<ZerionPosition['attributes']['position_type'], Position['positionType']>
+> = { wallet: 'wallet', loan: 'borrow', staked: 'lp', locked: 'lp' };
+
 export function normaliseZerionPositions(raw: ZerionPosition[]): Position[] {
-  return raw
-    .map((p) => {
-      let symbol = 'UNKNOWN';
-      let address = ''; // fallback
-      let name = p.attributes.name || '';
+  return raw.flatMap(({ id, attributes, relationships }): Position[] => {
+    const { fungible_info: token, position_type, quantity, value } = attributes;
+    const zerionChain = relationships?.chain?.data?.id;
+    const chain = CHAINS.find((c) => c === zerionChain);
+    if (!chain) return [];
 
-      const fungible = p.attributes.fungible_info;
-      const chainId = p.relationships?.chain?.data?.id;
-      if (fungible) {
-        symbol = fungible.symbol;
-        name = fungible.name;
-        const implementation = fungible.implementations?.find((impl) => impl.chain_id === chainId);
-        if (implementation?.address) {
-          address = implementation.address;
-        }
-      } else {
-        symbol = p.attributes.name;
-      }
+    const asset = token ? token.symbol : attributes.name;
+    const protocol =
+      getVerdantProtocol(attributes.protocol, asset, token ? token.name : attributes.name || '') ??
+      (position_type === 'wallet' ? 'wallet' : null);
+    if (!protocol) return [];
 
-      const protocolName = p.attributes.protocol || '';
-      const mappedProtocol = getVerdantProtocol(protocolName, symbol, name);
-      const mappedChain = ZERION_CHAIN_TO_VERDANT[chainId || ''];
-
-      if (!mappedChain) return null;
-      if (!mappedProtocol && p.attributes.position_type !== 'wallet') return null;
-
-      const posType = p.attributes.position_type;
-      let mappedPosType: Position['positionType'] = 'supply';
-
-      if (posType === 'wallet') {
-        mappedPosType = 'wallet';
-      } else if (posType === 'loan') {
-        mappedPosType = 'borrow';
-      } else if (posType === 'staked' || posType === 'locked') {
-        mappedPosType = 'lp';
-      }
-
-      return {
-        id: p.id,
-        protocol: mappedProtocol || 'wallet', // Fallback for wallet tokens
-        chain: mappedChain,
-        asset: symbol,
-        assetAddress: address,
-        amount: p.attributes.quantity?.float ?? 0,
-        amountUsd: p.attributes.value ?? 0,
-        currentApy: p.attributes.apy ?? 0,
+    return [
+      {
+        id,
+        protocol,
+        chain,
+        asset,
+        assetAddress:
+          token?.implementations?.find((impl) => impl.chain_id === zerionChain)?.address || '',
+        amount: quantity?.float ?? 0,
+        amountUsd: value ?? 0,
+        currentApy: attributes.apy ?? 0,
         claimableRewards: [],
-        positionType: mappedPosType,
+        positionType: POSITION_TYPES[position_type] ?? 'supply',
         metadata: {},
-        priceUsd: (p.attributes.value ?? 0) / (p.attributes.quantity?.float || 1),
-      } as Position;
-    })
-    .filter(
-      (p): p is Position => p !== null && (p.protocol !== 'wallet' || p.positionType === 'wallet'),
-    );
+        priceUsd: (value ?? 0) / (quantity?.float || 1),
+      },
+    ];
+  });
 }

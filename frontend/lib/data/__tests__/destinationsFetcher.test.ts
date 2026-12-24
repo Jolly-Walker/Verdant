@@ -1,38 +1,40 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Mock server-only before other imports
 vi.mock('server-only', () => ({}));
 
 import { LISTED_VAULTS } from '@/constants/vaults';
 import { checkVault } from '@/lib/server/vaultChecks';
-import * as defillama from '../defillama';
+import { type DefillamaPool, fetchPoolApys } from '../defillama';
 import { fetchDepositDestinations } from '../destinationsFetcher';
 import { fetchListedMorphoVaults } from '../morphoApi';
 
 vi.mock('../morphoApi', () => ({ fetchListedMorphoVaults: vi.fn() }));
 vi.mock('@/lib/server/vaultChecks', () => ({ checkVault: vi.fn() }));
 
-vi.mock('../defillama', () => {
-  return {
-    fetchPoolApys: vi.fn(),
-  };
-});
+vi.mock('../defillama', () => ({ fetchPoolApys: vi.fn() }));
 
-/** Pools with only the fields DefiLlama's public feed returns: no `audits`, no `category`. */
-function given(pools: Partial<defillama.DefillamaPool>[]) {
-  vi.spyOn(defillama, 'fetchPoolApys').mockResolvedValue(
-    pools.map((p, i) => ({
-      pool: `pool-${i}`,
-      project: 'aave-v3',
-      chain: 'Ethereum',
-      symbol: 'USDC',
-      apy: 5,
-      tvlUsd: 2_000_000,
-      exposure: 'single',
-      poolMeta: null,
-      ...p,
-    })) as defillama.DefillamaPool[],
-  );
+/** A pool with only the fields DefiLlama's public feed returns: no `category`. */
+const feedPool: DefillamaPool = {
+  pool: 'pool-1',
+  project: 'aave-v3',
+  chain: 'Ethereum',
+  symbol: 'USDC',
+  apy: 5,
+  apyBase: 5,
+  apyReward: null,
+  apyMean30d: null,
+  tvlUsd: 2_000_000,
+  totalSupplyUsd: null,
+  totalBorrowUsd: null,
+  exposure: 'single',
+  poolMeta: null,
+  underlyingTokens: null,
+  rewardTokens: null,
+  category: null,
+};
+
+function given(pools: Partial<DefillamaPool>[]) {
+  vi.mocked(fetchPoolApys).mockResolvedValue(pools.map((pool) => ({ ...feedPool, ...pool })));
 }
 
 describe('fetchDepositDestinations', () => {
@@ -41,124 +43,38 @@ describe('fetchDepositDestinations', () => {
     vi.mocked(checkVault).mockResolvedValue({ ok: false, problem: 'not under test' });
   });
 
+  const offered = async () =>
+    (await fetchDepositDestinations('USDC', 'ethereum')).map((destination) => destination.id);
+
   it('filters by TVL floor ($1,000,000)', async () => {
-    const mockPools: Partial<defillama.DefillamaPool>[] = [
-      {
-        pool: 'pool-1',
-        project: 'aave-v3',
-        chain: 'Ethereum',
-        symbol: 'USDC',
-        apy: 5.0,
-        apyBase: 5.0,
-        apyReward: null,
-        apyMean30d: null,
-        tvlUsd: 2_000_000,
-        stablecoin: true,
-        exposure: 'single',
-        poolMeta: null,
-        underlyingTokens: ['0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'],
-        rewardTokens: null,
-        ilRisk: 'no',
-        category: 'Lending',
-      },
-      {
-        pool: 'pool-2',
-        project: 'aave-v3',
-        chain: 'Ethereum',
-        symbol: 'USDC',
-        apy: 5.0,
-        apyBase: 5.0,
-        apyReward: null,
-        apyMean30d: null,
-        tvlUsd: 500_000, // below floor
-        stablecoin: true,
-        exposure: 'single',
-        poolMeta: null,
-        underlyingTokens: ['0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'],
-        rewardTokens: null,
-        ilRisk: 'no',
-        category: 'Lending',
-      },
-    ];
-
-    vi.spyOn(defillama, 'fetchPoolApys').mockResolvedValue(mockPools as defillama.DefillamaPool[]);
-
-    const result = await fetchDepositDestinations('USDC', 'ethereum');
-    expect(result.length).toBe(1);
-    expect(result[0].id).toBe('pool-1');
+    given([{ pool: 'large' }, { pool: 'small', tvlUsd: 500_000 }]);
+    expect(await offered()).toEqual(['large']);
   });
 
   it('filters out LP exposure and LP categories', async () => {
-    const mockPools: Partial<defillama.DefillamaPool>[] = [
-      {
-        pool: 'pool-1',
-        project: 'aave-v3',
-        chain: 'Ethereum',
-        symbol: 'USDC',
-        apy: 5.0,
-        tvlUsd: 2_000_000,
-        exposure: 'single',
-        poolMeta: null,
-      },
-      {
-        pool: 'pool-2',
-        project: 'aave-v3',
-        chain: 'Ethereum',
-        symbol: 'USDC',
-        apy: 5.0,
-        tvlUsd: 2_000_000,
-        exposure: 'multi', // LP exposure
-        poolMeta: null,
-      },
-      {
-        pool: 'pool-3',
-        project: 'aave-v3',
-        chain: 'Ethereum',
-        symbol: 'USDC',
-        apy: 5.0,
-        tvlUsd: 2_000_000,
-        exposure: 'single',
-        category: 'Liquidity Pool', // LP category
-        poolMeta: null,
-      },
-    ];
-
-    vi.spyOn(defillama, 'fetchPoolApys').mockResolvedValue(mockPools as defillama.DefillamaPool[]);
-
-    const result = await fetchDepositDestinations('USDC', 'ethereum');
-    expect(result.length).toBe(1);
-    expect(result[0].id).toBe('pool-1');
+    given([
+      { pool: 'single' },
+      { pool: 'pair', exposure: 'multi' },
+      { pool: 'pair-by-category', category: 'Liquidity Pool' },
+      { pool: 'lending', category: 'Lending' },
+      { pool: 'unknown-category', category: 'Insurance' },
+    ]);
+    expect(await offered()).toEqual(['single', 'lending']);
   });
 
   it('filters out protocols that do not support supply/deposit (like Pendle)', async () => {
-    const mockPools: Partial<defillama.DefillamaPool>[] = [
-      {
-        pool: 'pool-1',
-        project: 'pendle-v2', // Pendle is registered but doesn't support 'supply'
-        chain: 'Ethereum',
-        symbol: 'USDC',
-        apy: 5.0,
-        tvlUsd: 2_000_000,
-        exposure: 'single',
-        poolMeta: null,
-      },
-      {
-        pool: 'pool-2',
-        project: 'aave-v3', // Aave supports 'supply'
-        chain: 'Ethereum',
-        symbol: 'USDC',
-        apy: 5.0,
-        tvlUsd: 2_000_000,
-        exposure: 'single',
-        poolMeta: null,
-      },
-    ];
+    given([{ pool: 'pendle', project: 'pendle-v2' }, { pool: 'aave' }]);
+    expect(await offered()).toEqual(['aave']);
+  });
 
-    vi.spyOn(defillama, 'fetchPoolApys').mockResolvedValue(mockPools as defillama.DefillamaPool[]);
-
-    const result = await fetchDepositDestinations('USDC', 'ethereum');
-    expect(result.length).toBe(1);
-    expect(result[0].id).toBe('pool-2');
+  it('orders by rate, and pools with the same rate as the feed does', async () => {
+    given([
+      { pool: 'low', apy: 1 },
+      { pool: 'first', apy: 4 },
+      { pool: 'second', apy: 4 },
+      { pool: 'high', apy: 9 },
+    ]);
+    expect(await offered()).toEqual(['high', 'first', 'second', 'low']);
   });
 
   it('names the receipt token of an Aave deposit', async () => {
@@ -198,7 +114,6 @@ describe('fetchDepositDestinations', () => {
   describe('Morpho vaults', () => {
     const USDC = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
     const VAULT = '0x1111111111111111111111111111111111111111';
-    // DefiLlama upper-cases the vault's symbol and strips its spaces.
     const pool = { project: 'morpho-blue', symbol: 'STEAKUSDC', underlyingTokens: [USDC] };
     const vault = { address: VAULT, name: 'Steakhouse USDC', symbol: 'steak USDC', asset: USDC };
 
@@ -216,6 +131,11 @@ describe('fetchDepositDestinations', () => {
     it.each([
       ['two listed vaults share its symbol', [pool], [vault, { ...vault, address: '0x2' }]],
       ['two pools share its symbol', [pool, { ...pool, pool: 'other' }], [vault]],
+      [
+        'a pool too small to offer shares its symbol',
+        [pool, { ...pool, pool: 'other', tvlUsd: 1 }],
+        [vault],
+      ],
       ['no listed vault matches', [pool], []],
       ['the vault takes another token', [pool], [{ ...vault, asset: '0x3' }]],
     ])('leaves a pool out when %s', async (_, pools, vaults) => {
@@ -234,8 +154,12 @@ describe('fetchDepositDestinations', () => {
 
   describe('checked vaults', () => {
     const onEthereum = LISTED_VAULTS.filter((v) => v.chain === 'ethereum');
-    // The feed gives the last by name the best rate, so sorting by rate would show.
-    const pools = onEthereum.map((v, i) => ({ pool: v.poolId, project: 'any', apy: 3 + i }));
+    const ratesAgainstNameOrder = (i: number) => 3 + i;
+    const pools = onEthereum.map((v, i) => ({
+      pool: v.poolId,
+      project: 'any',
+      apy: ratesAgainstNameOrder(i),
+    }));
     const passed = {
       ok: true,
       depositsUsd: 132_000_000,

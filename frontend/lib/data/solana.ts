@@ -6,8 +6,12 @@ import { withTimeout } from '@/lib/utils/fetch';
 import type { RawPosition } from '@/types/shared';
 import { fetchTokenPrices } from './prices';
 
-// Minimal registry for common Solana tokens not in global SUPPORTED_TOKENS
-const SOLANA_TOKEN_REGISTRY: Record<string, { symbol: string; coingeckoId: string }> = {
+const SYSTEM_PROGRAM = '11111111111111111111111111111111';
+const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+const RPC_TIMEOUT_MS = 10_000;
+
+/** By mint. Verdant shows these but has no other use for them. */
+const DISPLAY_ONLY_TOKENS: Record<string, { symbol: string; coingeckoId: string }> = {
   So11111111111111111111111111111111111111112: { symbol: 'wSOL', coingeckoId: 'solana' },
   J1toso9zYvRGbHcvY9PrpCfMmcQykSreSsiS6UvvS8hH: {
     symbol: 'JitoSOL',
@@ -21,105 +25,57 @@ const SOLANA_TOKEN_REGISTRY: Record<string, { symbol: string; coingeckoId: strin
   DezXAZ8z7PnrnMcZE2z49W2n4f38RZ8feY6e8uKdiW1A: { symbol: 'BONK', coingeckoId: 'bonk' },
 };
 
-function getSymbolAndCoingeckoId(mint: string): { symbol: string; coingeckoId: string | null } {
-  if (mint === '11111111111111111111111111111111' || mint === 'SOL') {
-    return { symbol: 'SOL', coingeckoId: 'coingecko:solana' };
-  }
+function describeMint(mint: string): { symbol: string; priceId: string | null } {
+  if (mint === SYSTEM_PROGRAM) return { symbol: 'SOL', priceId: 'coingecko:solana' };
 
-  // 1. Check global registry
-  for (const token of Object.values(SUPPORTED_TOKENS)) {
-    if (token.addresses.solana === mint) {
-      return { symbol: token.symbol, coingeckoId: `coingecko:${token.coingeckoId}` };
-    }
-  }
-
-  // 2. Check Solana-specific local registry
-  const local = SOLANA_TOKEN_REGISTRY[mint];
-  if (local) {
-    return { symbol: local.symbol, coingeckoId: `coingecko:${local.coingeckoId}` };
-  }
-
-  // Fallback to short mint address
-  return { symbol: `${mint.slice(0, 4)}...${mint.slice(-4)}`, coingeckoId: null };
+  const token =
+    Object.values(SUPPORTED_TOKENS).find((t) => t.addresses.solana === mint) ??
+    DISPLAY_ONLY_TOKENS[mint];
+  return token
+    ? { symbol: token.symbol, priceId: `coingecko:${token.coingeckoId}` }
+    : { symbol: `${mint.slice(0, 4)}...${mint.slice(-4)}`, priceId: null };
 }
 
 export async function fetchSolanaTokenBalances(address: string): Promise<RawPosition[]> {
   const connection = getSolanaConnection();
 
   try {
-    const pubkey = new PublicKey(address);
-
-    // Fetch SOL balance and token accounts in parallel with timeout
-    const [balance, tokenAccounts] = await Promise.all([
-      withTimeout(connection.getBalance(pubkey), 10000),
+    const owner = new PublicKey(address);
+    const [lamports, accounts] = await Promise.all([
+      withTimeout(connection.getBalance(owner), RPC_TIMEOUT_MS),
       withTimeout(
-        connection.getParsedTokenAccountsByOwner(pubkey, {
-          programId: new PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'),
+        connection.getParsedTokenAccountsByOwner(owner, {
+          programId: new PublicKey(TOKEN_PROGRAM),
         }),
-        10000,
+        RPC_TIMEOUT_MS,
       ),
     ]);
 
-    const solAmount = balance / 1e9;
-    const positions: RawPosition[] = [];
+    const held = [
+      { id: `solana-sol-${address}`, mint: SYSTEM_PROGRAM, amount: lamports / 1e9 },
+      ...accounts.value.map(({ account }) => {
+        const { mint, tokenAmount } = account.data.parsed.info;
+        return { id: `solana-${mint}-${address}`, mint, amount: tokenAmount.uiAmount };
+      }),
+    ]
+      .filter(({ amount }) => amount > 0)
+      .map((balance) => ({ ...balance, ...describeMint(balance.mint) }));
 
-    if (solAmount > 0) {
-      const { symbol, coingeckoId } = getSymbolAndCoingeckoId('SOL');
-      positions.push({
-        id: `solana-sol-${address}`,
-        protocol: 'wallet',
-        chain: 'solana',
-        asset: symbol,
-        assetAddress: '11111111111111111111111111111111',
-        amount: solAmount,
-        amountUsd: 0,
-        currentApy: 0,
-        positionType: 'wallet',
-        claimableRewards: [],
-        metadata: { coingeckoId },
-      });
-    }
+    const prices = await fetchTokenPrices(held.flatMap(({ priceId }) => priceId ?? []));
 
-    for (const account of tokenAccounts.value) {
-      const data = account.account.data.parsed.info;
-      const mint = data.mint;
-      const amount = data.tokenAmount.uiAmount;
-
-      if (amount > 0) {
-        const { symbol, coingeckoId } = getSymbolAndCoingeckoId(mint);
-        positions.push({
-          id: `solana-${mint}-${address}`,
-          protocol: 'wallet',
-          chain: 'solana',
-          asset: symbol,
-          assetAddress: mint,
-          amount: amount,
-          amountUsd: 0,
-          currentApy: 0,
-          positionType: 'wallet',
-          claimableRewards: [],
-          metadata: { coingeckoId },
-        });
-      }
-    }
-
-    // Enrich with prices
-    const coingeckoIds = positions
-      .map((p) => p.metadata.coingeckoId as string)
-      .filter((id) => !!id);
-
-    if (coingeckoIds.length === 0) return positions;
-
-    const prices = await fetchTokenPrices(coingeckoIds);
-
-    return positions.map((p) => {
-      const cgId = p.metadata.coingeckoId as string;
-      const price = cgId ? prices[cgId] || 0 : 0;
-      return {
-        ...p,
-        amountUsd: p.amount * price,
-      };
-    });
+    return held.map(({ id, mint, amount, symbol, priceId }) => ({
+      id,
+      protocol: 'wallet',
+      chain: 'solana',
+      asset: symbol,
+      assetAddress: mint,
+      amount,
+      amountUsd: amount * ((priceId && prices[priceId]) || 0),
+      currentApy: 0,
+      positionType: 'wallet',
+      claimableRewards: [],
+      metadata: { coingeckoId: priceId },
+    }));
   } catch (err) {
     console.warn(`[solana] failed to fetch balances for ${address}:`, err);
     return [];

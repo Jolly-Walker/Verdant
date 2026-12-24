@@ -1,9 +1,4 @@
 import 'server-only';
-/**
- * Morpho Blue GraphQL API client.
- * Docs: https://docs.morpho.org/tools/offchain/api/
- * Endpoint: https://blue-api.morpho.org/graphql
- */
 import { fetchWithTimeout } from '@/lib/utils/fetch';
 
 const MORPHO_API = 'https://blue-api.morpho.org/graphql';
@@ -14,13 +9,12 @@ interface MorphoVaultPosition {
   assetAddress: string;
   assetSymbol: string;
   assetDecimals: number;
-  /** Supplied assets in smallest units (string). */
+  /** In the asset's base units. */
   assets: string;
   assetsUsd: number | null;
-  /** Spot USD price of one whole asset token, or null if unavailable. */
   assetPriceUsd: number | null;
   shares: string;
-  /** Vault net supply APY as a decimal (e.g. 0.068), or null if unavailable. */
+  /** As a decimal. */
   netApy: number | null;
 }
 
@@ -58,10 +52,7 @@ interface RawVaultPosition {
   };
 }
 
-/**
- * Fetches a wallet's MetaMorpho vault supply positions for a chain. Returns an
- * empty array on any error so a Morpho API outage never blocks the dashboard.
- */
+/** Empty when Morpho cannot be read, so the rest of the dashboard still loads. */
 export async function fetchMorphoVaultPositions(
   address: string,
   chainId: number,
@@ -87,20 +78,16 @@ export async function fetchMorphoVaultPositions(
       const asset = vault?.asset;
       if (!vault?.address || !asset?.address || !asset.symbol) continue;
 
-      // Prefer the nested state (current values) over the top-level snapshot.
-      const assets = String(vp.state?.assets ?? vp.assets ?? '0');
-      const shares = String(vp.state?.shares ?? vp.shares ?? '0');
-
       positions.push({
         vaultAddress: vault.address,
         vaultName: vault.name ?? 'Morpho Vault',
         assetAddress: asset.address,
         assetSymbol: asset.symbol,
         assetDecimals: asset.decimals ?? 18,
-        assets,
+        assets: String(vp.state?.assets ?? vp.assets ?? '0'),
         assetsUsd: vp.state?.assetsUsd ?? null,
         assetPriceUsd: asset.priceUsd ?? null,
-        shares,
+        shares: String(vp.state?.shares ?? vp.shares ?? '0'),
         netApy: vault.state?.netApy ?? null,
       });
     }
@@ -124,16 +111,13 @@ export interface ListedMorphoVault {
 
 const vaultLists = new Map<number, { vaults: ListedMorphoVault[]; fetchedAt: number }>();
 
-/** Clears the cached vault lists, for tests. */
 export function resetMorphoVaultCache(): void {
   vaultLists.clear();
 }
 
 /**
- * The V1 vaults Morpho itself lists on a chain. Unlisted ones, which anyone can
- * create, are not in this feed. Throws when it cannot be read in full: a deposit
- * must not go ahead on a guess.
- * Docs: https://docs.morpho.org/api/vaults-v1/list-v1-vaults/
+ * The V1 vaults Morpho lists on a chain. Anyone can create a vault, but not list it.
+ * Throws when the list cannot be read in full, since deposits are checked against it.
  */
 export async function fetchListedMorphoVaults(chainId: number): Promise<ListedMorphoVault[]> {
   const cached = vaultLists.get(chainId);

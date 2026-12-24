@@ -3,21 +3,7 @@ import { PROTOCOL_REGISTRY } from '@/lib/plugins/protocols';
 import type { ChainId, ProtocolId } from '@/types/shared';
 import { findPoolApy } from './defillama';
 
-/**
- * Resolve an internal `ProtocolId`/`ChainId` to their DefiLlama identifiers
- * (project slug like `aave-v3`, chain name like `Ethereum`) via the plugin
- * registries, then look up the pool APY.
- *
- * `findPoolApy` matches on DefiLlama identifiers, NOT our internal ids — calling
- * it with raw ids (`'aave'`/`'ethereum'`) silently misses and resolves APY to 0.
- * Centralising the resolution here keeps the three call sites (cost-preview
- * calculator, `/api/apys`, and conceptually the protocol fetchers) from each
- * re-deriving it. Returns `null` for unknown protocol/chain ids, and for a protocol
- * whose rates belong to single vaults.
- *
- * Lives here rather than in `defillama.ts` to avoid the circular import
- * protocol-plugins → defillama → protocol-plugins.
- */
+/** `findPoolApy` for a plugin. Null when it has no project in the feed of its own. */
 export function findPoolApyByIds(
   protocol: ProtocolId,
   chain: ChainId,

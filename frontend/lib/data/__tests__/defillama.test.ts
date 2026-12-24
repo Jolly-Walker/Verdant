@@ -6,10 +6,6 @@ import { findPoolApy, resetDefillamaCache } from '../defillama';
 import { fetchDepositDestinations } from '../destinationsFetcher';
 import { findPoolApyByIds } from '../poolApyLookup';
 
-function jsonResponse(body: unknown) {
-  return { ok: true, json: async () => body } as unknown as Response;
-}
-
 describe('findPoolApy', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -47,31 +43,28 @@ describe('findPoolApy', () => {
       .spyOn(global, 'fetch')
       .mockImplementation((url: string | URL | Request) => {
         const u = String(url);
-        return Promise.resolve(jsonResponse(u.includes('poolsBorrow') ? borrow : pools));
+        return Promise.resolve(Response.json(u.includes('poolsBorrow') ? borrow : pools));
       });
 
     const result = await findPoolApy('euler-v2', 'Ethereum', 'USDC');
 
     expect(result).not.toBeNull();
     expect(result?.poolId).toBe('pool-big');
-    expect(result?.apy).toBeCloseTo(0.045, 6); // 4.5% → decimal
-    expect(result?.borrowApyDecimal).toBeCloseTo(0.062, 6); // 6.2% → decimal
+    expect(result?.apy).toBeCloseTo(0.045, 6);
+    expect(result?.borrowApyDecimal).toBeCloseTo(0.062, 6);
     expect(result?.utilisationDecimal).toBeCloseTo(0.5, 6);
     expect(fetchMock).toHaveBeenCalled();
   });
 
   it('returns null when no pool matches the protocol/chain/asset', async () => {
-    vi.spyOn(global, 'fetch').mockImplementation((url: string | URL | Request) => {
-      const u = String(url);
-      return Promise.resolve(jsonResponse(u.includes('poolsBorrow') ? { data: [] } : { data: [] }));
-    });
+    vi.spyOn(global, 'fetch').mockImplementation(async () => Response.json({ data: [] }));
 
     const result = await findPoolApy('euler-v2', 'Ethereum', 'USDC');
     expect(result).toBeNull();
   });
 });
 
-/** Rows with the keys the live feed sends today: no `audits`, no `category`. */
+/** A row as the live feed sends it: no `category`. */
 function feedPool(over: Record<string, unknown>) {
   return {
     pool: 'id',
@@ -83,19 +76,17 @@ function feedPool(over: Record<string, unknown>) {
     apyReward: null,
     apyMean30d: 3.4,
     tvlUsd: 50_000_000,
-    stablecoin: true,
     exposure: 'single',
     poolMeta: null,
     underlyingTokens: ['0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'],
     rewardTokens: null,
-    ilRisk: 'no',
     ...over,
   };
 }
 
 function mockFeed(data: unknown[]) {
   vi.spyOn(global, 'fetch').mockImplementation((url: string | URL | Request) =>
-    Promise.resolve(jsonResponse({ data: String(url).includes('poolsBorrow') ? [] : data })),
+    Promise.resolve(Response.json({ data: String(url).includes('poolsBorrow') ? [] : data })),
   );
 }
 

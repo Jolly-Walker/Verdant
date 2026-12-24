@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Mock server-only before other imports
 vi.mock('server-only', () => ({}));
 
 import { getVerdantProtocol, normaliseZerionPositions, type ZerionPosition } from '../zerion';
@@ -193,7 +192,7 @@ describe('Zerion Data Normalization', () => {
       ];
       const normalized = normaliseZerionPositions(raw);
 
-      expect(normalized[0].priceUsd).toBe(100); // Fallback to / 1
+      expect(normalized[0].priceUsd).toBe(100);
     });
 
     it('should extract correct asset address for the specific chain', () => {
@@ -284,7 +283,7 @@ describe('Zerion Data Normalization', () => {
         createMockPosition({
           attributes: {
             protocol: null,
-            position_type: 'deposit', // getVerdantProtocol returns null, posType becomes supply
+            position_type: 'deposit',
           },
         }),
       ];

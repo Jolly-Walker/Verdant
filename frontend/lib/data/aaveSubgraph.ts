@@ -29,10 +29,6 @@ interface AaveUserData {
   } | null;
 }
 
-/**
- * Fetches Aave V3 user data from the subgraph.
- * Provides richer data than direct RPC, specifically per-reserve collateral info.
- */
 export async function fetchAaveUserData(
   address: string,
   chain: ChainId,
