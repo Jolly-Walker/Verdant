@@ -55,7 +55,7 @@ beforeEach(() => {
   multicall.mockImplementation(async ({ contracts, blockNumber, allowFailure = true }) => {
     const nowS = Math.floor(Date.now() / 1000);
     const at = blockNumber === undefined ? nowS : Number(blockNumber) + world.daysOffAsked * DAY;
-    const daysAgo = Math.round((nowS - at) / DAY);
+    const daysAgo = Math.floor((nowS - at) / DAY);
     const answer = ({ address, functionName, args }: Call) => {
       switch (functionName) {
         case 'getCurrentBlockTimestamp':
