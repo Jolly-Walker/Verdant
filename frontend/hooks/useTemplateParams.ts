@@ -6,7 +6,6 @@ import { usePositions } from '@/hooks/usePositions';
 import { isDemoMode } from '@/lib/demo/wallet';
 import type { DepositDestination } from '@/lib/sequenceBuilder/types';
 import { readHeldLoan } from '@/lib/sequencer/loanSafety';
-import { computeOptimalCycles } from '@/lib/sequencer/templates/deleverageAave';
 import { toTokenBaseUnits } from '@/lib/utils/units';
 import {
   pickVault,
@@ -26,15 +25,13 @@ type TemplateLink = Partial<Record<string, string>>;
 
 type VaultChoice = NonNullable<VaultChoices['to']>[number];
 
-const DEFAULT_CYCLES = 2;
-
 const DEFAULTS: TemplateParamValues = {
   asset: 'USDC',
   borrowAsset: 'USDC',
   collateralAsset: 'WETH',
   amount: '100',
   collateralAmount: '1',
-  cycles: DEFAULT_CYCLES,
+  cycles: 2,
   fromChain: 'ethereum',
   toChain: 'arbitrum',
   fromProtocol: 'aave',
@@ -66,19 +63,7 @@ function morphoVaults(destinations: DepositDestination[]): VaultChoice[] {
   );
 }
 
-function linkedCycles(link: TemplateLink, template: TemplateId | null): number {
-  if (link.cycles) return parseInt(link.cycles, 10) || DEFAULT_CYCLES;
-
-  const canBeDeleverage = template === null || template === 'deleverageAave';
-  const debtUsd = parseFloat(link.totalDebtUsd ?? '');
-  const collateralUsd = parseFloat(link.totalCollateralUsd ?? '');
-  if (!canBeDeleverage || !(debtUsd > 0) || !(collateralUsd > 0)) return DEFAULT_CYCLES;
-
-  const liquidationThreshold = (parseFloat(link.healthFactor ?? '') * debtUsd) / collateralUsd;
-  return computeOptimalCycles(debtUsd, collateralUsd, liquidationThreshold);
-}
-
-function valuesFromLink(link: TemplateLink, template: TemplateId | null): TemplateParamValues {
+function valuesFromLink(link: TemplateLink): TemplateParamValues {
   const chain = link.chain as ChainId | undefined;
   return {
     ...DEFAULTS,
@@ -91,7 +76,7 @@ function valuesFromLink(link: TemplateLink, template: TemplateId | null): Templa
     borrowAsset: link.borrowAsset || DEFAULTS.borrowAsset,
     collateralAsset: link.collateralAsset || DEFAULTS.collateralAsset,
     collateralAmount: link.collateralAmount || DEFAULTS.collateralAmount,
-    cycles: linkedCycles(link, template),
+    cycles: parseInt(link.cycles ?? '', 10) || DEFAULTS.cycles,
   };
 }
 
@@ -140,10 +125,7 @@ export function useTemplateParams() {
     setValues((prev) => ({ ...prev, [key]: value }));
   }, []);
 
-  const hydrate = useCallback(
-    (link: TemplateLink, template: TemplateId | null) => setValues(valuesFromLink(link, template)),
-    [],
-  );
+  const hydrate = useCallback((link: TemplateLink) => setValues(valuesFromLink(link)), []);
 
   const buildParams = useCallback(
     (templateId: TemplateId): TemplateParams => {

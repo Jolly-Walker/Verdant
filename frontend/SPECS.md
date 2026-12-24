@@ -73,7 +73,7 @@ share value (30 days) and deposits (90 days) moved, beside its rate.
 
 The user can also build a sequence step by step.
 
-- **De-leverage** uses the fewest repay and withdraw cycles that never bring the health factor under the safety floor.
+- **De-leverage** repays from the wallet and never swaps. When debt and collateral are the same token, each withdrawal pays for the next repayment, and the dialog starts at the fewest cycles the wallet can fund. When they differ, the wallet needs the whole debt whatever the number of cycles, and the dialog says so. No cycle may bring the health factor under the safety floor.
 - **A step can hold several transactions**, such as an approval and a supply. What is left of a step is simulated together, in order. The step is confirmed only when its last transaction is mined and, for a bridge, the funds have arrived.
 - **Nothing mined is ever offered again.** A reload resumes from what the server recorded. Reporting the same event twice changes nothing.
 - **A lost wallet answer is settled before retrying.** The step is offered again only once the server has checked that the wallet's nonce has not moved, or it resumes from a hash the server has matched to the step.

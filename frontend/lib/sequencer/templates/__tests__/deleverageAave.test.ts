@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { DeleverageAaveParams } from '@/types/sequencer';
-import { buildDeleverageAavePlan, computeOptimalCycles } from '../deleverageAave';
+import { buildDeleverageAavePlan, fewestFundedCycles } from '../deleverageAave';
 import { expectStructurallyValidPlan, getStep, txParams } from './helpers';
 
 const baseParams: DeleverageAaveParams = {
@@ -174,7 +174,7 @@ describe('buildDeleverageAavePlan', () => {
     );
   });
 
-  it('falls back to computeOptimalCycles when cycles is omitted or zero', () => {
+  it('uses one cycle when cycles is omitted or zero', () => {
     const omitted = buildDeleverageAavePlan({ ...baseParams, cycles: undefined });
     expect(omitted.steps).toHaveLength(2);
 
@@ -183,16 +183,53 @@ describe('buildDeleverageAavePlan', () => {
   });
 });
 
-describe('computeOptimalCycles', () => {
-  it('returns 1 for every position, including razor-thin ones (single full repay is always feasible)', () => {
-    const cases: Array<[number, number, number]> = [
-      [1000, 4000, 0.8],
-      [3000, 3100, (1.01 * 3000) / 3100],
-      [10000, 10100, 1.0],
-      [1, 1000000, 0.5],
-    ];
-    for (const [debtUsd, collateralUsd, lt] of cases) {
-      expect(computeOptimalCycles(debtUsd, collateralUsd, lt)).toBe(1);
+describe('fewestFundedCycles', () => {
+  const sameToken: DeleverageAaveParams = {
+    ...baseParams,
+    collateralAsset: 'USDC',
+    totalDebt: '42000000000',
+    totalCollateral: '60000000000',
+    totalDebtUsd: 42000,
+    totalCollateralUsd: 60000,
+    initialHealthFactor: 1.1,
+  };
+  const usdc = (amount: number) => BigInt(amount) * 1_000_000n;
+
+  function lowestBalance(cycles: number, held: bigint): bigint {
+    let balance = held;
+    let lowest = held;
+    for (const step of buildDeleverageAavePlan({ ...sameToken, cycles }).steps) {
+      const amount = BigInt(txParams(step).amount);
+      balance += txParams(step).action === 'repay' ? -amount : amount;
+      if (balance < lowest) lowest = balance;
     }
+    return lowest;
+  }
+
+  it.each([
+    [42000, 1],
+    [41999, 2],
+    [21000, 2],
+    [10000, 5],
+  ])('with %i USDC held, needs %i cycles, and the plan never overdraws', (held, fewest) => {
+    expect(fewestFundedCycles(sameToken, usdc(held))).toBe(fewest);
+    expect(lowestBalance(fewest, usdc(held))).toBeGreaterThanOrEqual(0n);
+    if (fewest > 1) expect(lowestBalance(fewest - 1, usdc(held))).toBeLessThan(0n);
+  });
+
+  it('finds none when the wallet cannot make even the smallest first repayment', () => {
+    expect(fewestFundedCycles(sameToken, 0n)).toBeUndefined();
+    expect(fewestFundedCycles(sameToken, usdc(2000))).toBeUndefined();
+  });
+
+  it('never suggests a split that the plan would refuse as unsafe', () => {
+    const thin = { ...sameToken, initialHealthFactor: 0.9 };
+    expect(() => buildDeleverageAavePlan({ ...thin, cycles: 10 })).toThrow(/limit of 1.05/);
+    expect(fewestFundedCycles(thin, usdc(4500))).toBeUndefined();
+  });
+
+  it('needs the whole debt up front when the collateral is another token', () => {
+    expect(fewestFundedCycles(baseParams, usdc(2999))).toBeUndefined();
+    expect(fewestFundedCycles(baseParams, usdc(3000))).toBe(1);
   });
 });

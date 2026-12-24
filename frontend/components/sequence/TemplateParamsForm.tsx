@@ -184,7 +184,8 @@ export function TemplateParamsForm({
           />
           {errorText('cycles')}
           <p className="mt-1.5 text-[15px] text-lichen-soft">
-            More cycles are safer but cost more gas.
+            Each cycle repays an equal share from your wallet. The collateral you withdraw does not
+            pay for the next one.
           </p>
         </div>
       )}

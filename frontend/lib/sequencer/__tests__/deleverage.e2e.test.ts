@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildDeleverageAavePlan, computeOptimalCycles } from '../templates/deleverageAave';
+import { buildDeleverageAavePlan } from '../templates/deleverageAave';
 
 describe('De-leverage E2E & Template Integration Tests', () => {
-  it('correctly computes optimal cycles based on debt, collateral, and health factor target', () => {
-    const lt = (2.0 * 3000) / 7500;
-    const optimal = computeOptimalCycles(3000, 7500, lt, 1.05);
-    expect(optimal).toBeGreaterThan(0);
-    expect(optimal).toBeLessThanOrEqual(20);
-  });
-
   it('verifies generated plan steps have string-formatted integer amounts (Wei strings)', () => {
     const plan = buildDeleverageAavePlan({
       borrowAsset: 'USDC',
@@ -53,7 +46,7 @@ describe('De-leverage E2E & Template Integration Tests', () => {
     }).toThrow(/limit of 1.05/);
   });
 
-  it('defaults to computed optimal cycles when input cycles is omitted', () => {
+  it('defaults to one cycle when input cycles is omitted', () => {
     const plan = buildDeleverageAavePlan({
       borrowAsset: 'USDC',
       collateralAsset: 'ETH',
@@ -68,7 +61,6 @@ describe('De-leverage E2E & Template Integration Tests', () => {
       walletAddress: '0x123',
     });
 
-    expect(plan.steps.length).toBeGreaterThan(0);
-    expect(plan.steps.length % 2).toBe(0);
+    expect(plan.steps.length).toBe(2);
   });
 });

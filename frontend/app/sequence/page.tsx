@@ -44,7 +44,7 @@ function SequenceTemplatePicker() {
     const link = Object.fromEntries(searchParams);
     const template = isTemplateId(link.template) ? link.template : null;
     if (template) setSelectedTemplate(template);
-    hydrate(link, template);
+    hydrate(link);
   }, [searchParams, hydrate]);
 
   const handleSubmit = async () => {

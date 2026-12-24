@@ -66,7 +66,7 @@ function DashboardView() {
         initialPositionId={builderPositionId}
       />
 
-      {loan && <LoopModal {...loan} onClose={() => setLoan(null)} />}
+      {loan && <LoopModal {...loan} positions={positions} onClose={() => setLoan(null)} />}
     </div>
   );
 }

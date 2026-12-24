@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useState } from 'react';
 import { useSequencer } from '@/hooks/useSequencer';
-import { SAFE_TARGET_HF } from '@/lib/sequencer/templates/deleverageAave';
+import { getChainDisplayName } from '@/lib/utils/chains';
 import { formatPercent, formatToken } from '@/lib/utils/formatting';
 import type { Position } from '@/types/position';
 import { money } from '../positions/describe';
@@ -21,16 +21,25 @@ interface LoopModalProps {
   onClose: () => void;
   debt: Position;
   collateral?: Position;
+  positions: readonly Position[];
 }
 
-export function LoopModal({ onClose, debt, collateral }: LoopModalProps) {
+export function LoopModal({ onClose, debt, collateral, positions }: LoopModalProps) {
   const router = useRouter();
   const { createPlan } = useSequencer();
-  const { blockedReason, params, fewestCycles } = planUnwind(debt, collateral);
+  const { blockedReason, params, held, fewestCycles } = planUnwind(debt, collateral, positions);
   const firstOption = fewestCycles ?? 1;
   const [cycles, setCycles] = useState(firstOption);
   const [isExecuting, setIsExecuting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const wallet = `Your wallet on ${getChainDisplayName(debt.chain)} holds ${formatToken(held ?? 0)} ${debt.asset}`;
+  const shortfall =
+    params &&
+    fewestCycles === undefined &&
+    (params.borrowAsset === params.collateralAsset
+      ? `${wallet}, too little to start this unwind in any number of cycles.`
+      : `${wallet}, and this unwind repays ${formatToken(debt.amount)}. The ${params.collateralAsset} you withdraw cannot repay ${debt.asset}, so more cycles do not lower what you need.`);
 
   const debtRate = debt.borrowApy ?? debt.currentApy;
   const equity = collateral && equityIn(collateral, debt);
@@ -88,6 +97,7 @@ export function LoopModal({ onClose, debt, collateral }: LoopModalProps) {
     >
       <div className="space-y-7 pt-1">
         {blockedReason && <WarningBanner message={blockedReason} />}
+        {shortfall && <WarningBanner message={shortfall} />}
 
         <div>
           <dl className="flex flex-wrap gap-x-10 gap-y-5">
@@ -144,8 +154,8 @@ export function LoopModal({ onClose, debt, collateral }: LoopModalProps) {
             {cycles > 1 && `Each cycle repays ${formatToken(debt.amount / cycles)} ${debt.asset}. `}
             {fewestCycles !== undefined &&
               (fewestCycles === 1
-                ? `One cycle is enough to keep the health factor above ${SAFE_TARGET_HF}.`
-                : `At least ${fewestCycles} cycles are needed to keep the health factor above ${SAFE_TARGET_HF} at every step, so fewer are not offered.`)}
+                ? 'One cycle is enough, because your wallet holds the whole debt.'
+                : `${wallet}, so at least ${fewestCycles} cycles are needed. Each withdrawal then pays for the next repayment.`)}
           </p>
         </div>
 
