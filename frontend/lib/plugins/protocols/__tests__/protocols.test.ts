@@ -780,10 +780,9 @@ describe('Morpho Protocol Plugin', () => {
           assetSymbol: 'USDC',
           assetDecimals: 6,
           assets: '5000000000', // 5,000 USDC
-          assetsUsd: 5000,
           assetPriceUsd: 1,
           shares: '4999000000',
-          netApy: 0.068,
+          apy: 0.068,
         },
       ]);
 
@@ -797,10 +796,13 @@ describe('Morpho Protocol Plugin', () => {
       expect(positions[0].amount).toBe(5000);
       expect(positions[0].amountUsd).toBe(5000);
       expect(positions[0].currentApy).toBe(0.068);
-      expect(positions[0].metadata.vaultAddress).toBe('0xVault1');
+      expect(positions[0].metadata).toMatchObject({
+        vaultAddress: '0xVault1',
+        vaultName: 'Gauntlet USDC Core',
+      });
     });
 
-    it('derives amountUsd from the spot price when assetsUsd is null (never the token count)', async () => {
+    it('values a position at the spot price (never the token count)', async () => {
       const { fetchMorphoVaultPositions } = await import('@/lib/data/morphoApi');
       vi.mocked(fetchMorphoVaultPositions).mockResolvedValueOnce([
         {
@@ -810,10 +812,9 @@ describe('Morpho Protocol Plugin', () => {
           assetSymbol: 'WBTC',
           assetDecimals: 8,
           assets: '50000000', // 0.5 WBTC
-          assetsUsd: null,
           assetPriceUsd: 60000,
           shares: '50000000',
-          netApy: 0.01,
+          apy: 0.01,
         },
       ]);
 
@@ -833,10 +834,9 @@ describe('Morpho Protocol Plugin', () => {
           assetSymbol: 'WBTC',
           assetDecimals: 8,
           assets: '50000000', // 0.5 WBTC
-          assetsUsd: null,
           assetPriceUsd: null,
           shares: '50000000',
-          netApy: 0.01,
+          apy: 0.01,
         },
       ]);
 
@@ -854,10 +854,9 @@ describe('Morpho Protocol Plugin', () => {
           assetSymbol: 'USDC',
           assetDecimals: 6,
           assets: '0',
-          assetsUsd: 0,
           assetPriceUsd: 1,
           shares: '0',
-          netApy: 0.05,
+          apy: 0.05,
         },
       ]);
       const positions = await morphoPlugin.fetcher.fetchPositions('0x123', 'ethereum');
