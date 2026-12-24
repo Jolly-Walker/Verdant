@@ -13,15 +13,6 @@ vi.mock('@/lib/data/prices', () => ({
   }),
 }));
 
-vi.mock('@/lib/data/merkl', () => ({
-  fetchMerklClaims: vi.fn(),
-  MERKL_DISTRIBUTOR_ADDRESS: '0x3Ef3D8bA38EBe18DB133cEc108f4D14CE00Dd9Ae',
-}));
-
-vi.mock('@/lib/data/aaveSubgraph', () => ({
-  fetchAaveUserData: vi.fn(),
-}));
-
 vi.mock('@/lib/data/morphoApi', () => ({
   fetchMorphoVaultPositions: vi.fn().mockResolvedValue([]),
   fetchListedMorphoVaults: async () => [
@@ -36,7 +27,6 @@ vi.mock('@/lib/data/morphoApi', () => ({
 
 global.fetch = vi.fn();
 
-import { fetchMerklClaims } from '@/lib/data/merkl';
 import { fetchTokenPrices } from '@/lib/data/prices';
 import { getPublicClient } from '@/lib/server/rpc';
 import { aavePlugin, healthFactorAfter, MIN_HEALTH_FACTOR } from '../aave';
@@ -44,19 +34,7 @@ import { EULER_CURATED_VAULTS, eulerPlugin } from '../euler';
 import { morphoPlugin } from '../morpho';
 import { pendlePlugin } from '../pendle';
 
-const RAY = 10n ** 27n;
-
-/** A `getReserveData` answer: 5% to supply, 6% to borrow. */
-const reserveData = (aToken: string) => [
-  ...[0n, 0n, 0n, 0n],
-  (RAY * 5n) / 100n,
-  (RAY * 6n) / 100n,
-  ...[0n, 0n, 0n],
-  aToken,
-  '0xStableDebtTokenAddress',
-  '0xVariableDebtTokenAddress',
-  '0xStrategyAddress',
-];
+const reserveData = (aTokenAddress: string) => ({ aTokenAddress });
 
 describe('Aave V3 Protocol Plugin', () => {
   const mockPublicClient = {
@@ -77,69 +55,6 @@ describe('Aave V3 Protocol Plugin', () => {
         'ethereum',
       );
       expect(positions).toEqual([]);
-    });
-
-    it('should return enriched positions when subgraph data exists', async () => {
-      const { fetchAaveUserData } = await import('@/lib/data/aaveSubgraph');
-      vi.mocked(fetchAaveUserData).mockResolvedValueOnce({
-        user: {
-          id: '0x123',
-          totalCollateralBase: '1000',
-          totalDebtBase: '500',
-          healthFactor: '1500000000000000000', // 1.5
-          userReserves: [
-            {
-              reserve: {
-                underlyingAsset: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831', // USDC on Arbitrum
-                symbol: 'USDC',
-                decimals: 6,
-              },
-              currentATokenBalance: '1000000000', // 1000 USDC
-              currentVariableDebt: '0',
-              usageAsCollateralEnabledOnUser: true,
-            },
-          ],
-        },
-      });
-
-      mockPublicClient.readContract.mockResolvedValue(reserveData('0xATokenAddress'));
-
-      const positions = await aavePlugin.fetcher.fetchPositions(
-        '0x1234567890123456789012345678901234567890',
-        'arbitrum',
-      );
-
-      expect(positions.length).toBe(1);
-      expect(positions[0].amount).toBe(1000);
-      expect(positions[0].metadata.healthFactor).toBe(1.5);
-      expect(positions[0].metadata.isCollateral).toBe(true);
-    });
-
-    it('should return positions when balances exist', async () => {
-      mockPublicClient.readContract.mockResolvedValueOnce([1000000n, 500000n, 0n, 0n, 0n, 0n]);
-
-      mockPublicClient.readContract.mockImplementation(
-        async ({ functionName, address }: { functionName: string; address?: string }) => {
-          if (functionName === 'getReserveData') {
-            return reserveData('0xATokenAddress');
-          }
-          if (functionName === 'balanceOf') {
-            if (address === '0xATokenAddress') return 1000000000n;
-            if (address === '0xVariableDebtTokenAddress') return 500000000n;
-          }
-          return 0n;
-        },
-      );
-
-      const positions = await aavePlugin.fetcher.fetchPositions(
-        '0x1234567890123456789012345678901234567890',
-        'ethereum',
-      );
-
-      expect(positions.length).toBeGreaterThan(0);
-      const supplyPos = positions.find((p) => p.positionType === 'supply');
-      expect(supplyPos).toBeDefined();
-      expect(supplyPos?.asset).toBe('USDC');
     });
   });
 
@@ -460,7 +375,6 @@ describe('Euler V2 Protocol Plugin', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(getPublicClient, { partial: true }).mockReturnValue(mockPublicClient);
-    vi.mocked(fetchMerklClaims).mockResolvedValue([]);
     vi.mocked(global.fetch).mockImplementation(async () => Response.json({ coins: {} }));
   });
 
@@ -548,87 +462,11 @@ describe('Euler V2 Protocol Plugin', () => {
       expect(txs[1].description).toContain('Repay 100 USDC');
     });
   });
-
-  describe('rewards.fetchRewards', () => {
-    it('should return empty when no Merkl claims', async () => {
-      vi.mocked(fetchMerklClaims).mockResolvedValue([]);
-      const rewards = await eulerPlugin.rewards!.fetchRewards(
-        '0x1234567890123456789012345678901234567890',
-        'ethereum',
-      );
-      expect(rewards).toEqual([]);
-    });
-
-    it('should return rewards mapped from Merkl claims', async () => {
-      vi.mocked(fetchMerklClaims).mockResolvedValue([
-        {
-          token: '0x3333333333333333333333333333333333333333',
-          symbol: 'EUL',
-          decimals: 18,
-          cumulativeAmount: '10000000000000000000',
-          claimableAmount: '10000000000000000000',
-          proof: ['0xabcd000000000000000000000000000000000000000000000000000000000000'],
-        },
-      ]);
-      vi.mocked(global.fetch).mockImplementation(async () =>
-        Response.json({
-          coins: { 'ethereum:0x3333333333333333333333333333333333333333': { price: 5.0 } },
-        }),
-      );
-
-      const rewards = await eulerPlugin.rewards!.fetchRewards(
-        '0x1234567890123456789012345678901234567890',
-        'ethereum',
-      );
-      expect(rewards.length).toBe(1);
-      expect(rewards[0].token).toBe('EUL');
-      expect(rewards[0].amountUsd).toBeCloseTo(50, 0); // 10 EUL * $5
-    });
-  });
-
-  describe('rewards.buildClaimTx', () => {
-    it('should return empty array when no Merkl claims exist', async () => {
-      vi.mocked(fetchMerklClaims).mockResolvedValue([]);
-      const txs = await eulerPlugin.rewards!.buildClaimTx({
-        address: '0x1234567890123456789012345678901234567890',
-        chain: 'ethereum',
-      });
-      expect(txs).toEqual([]);
-    });
-
-    it('should build a Merkl Distributor claim transaction', async () => {
-      vi.mocked(fetchMerklClaims).mockResolvedValue([
-        {
-          token: '0x4444444444444444444444444444444444444444',
-          symbol: 'EUL',
-          decimals: 18,
-          cumulativeAmount: '5000000000000000000',
-          claimableAmount: '5000000000000000000',
-          proof: ['0xabcd000000000000000000000000000000000000000000000000000000000000'],
-        },
-      ]);
-
-      const txs = await eulerPlugin.rewards!.buildClaimTx({
-        address: '0x1234567890123456789012345678901234567890',
-        chain: 'ethereum',
-      });
-      expect(txs.length).toBe(1);
-      expect(txs[0].to).toBe('0x3Ef3D8bA38EBe18DB133cEc108f4D14CE00Dd9Ae');
-      expect(txs[0].description).toContain('Claim Euler rewards');
-    });
-
-    it('should throw for unsupported chain', async () => {
-      await expect(
-        eulerPlugin.rewards!.buildClaimTx({ address: '0x123', chain: 'solana' }),
-      ).rejects.toThrow('not supported on solana');
-    });
-  });
 });
 
 describe('Morpho Protocol Plugin', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(fetchMerklClaims).mockResolvedValue([]);
     vi.mocked(global.fetch).mockImplementation(async () => Response.json({ coins: {} }));
   });
 
@@ -790,75 +628,6 @@ describe('Morpho Protocol Plugin', () => {
           userAddress: USER,
         }),
       ).rejects.toThrow(/vaultAddress/);
-    });
-  });
-
-  describe('rewards.fetchRewards', () => {
-    it('should return empty when no Merkl claims', async () => {
-      const rewards = await morphoPlugin.rewards!.fetchRewards(
-        '0x1234567890123456789012345678901234567890',
-        'ethereum',
-      );
-      expect(rewards).toEqual([]);
-    });
-
-    it('should map Merkl claims to Reward objects', async () => {
-      vi.mocked(fetchMerklClaims).mockResolvedValue([
-        {
-          token: '0x5555555555555555555555555555555555555555',
-          symbol: 'MORPHO',
-          decimals: 18,
-          cumulativeAmount: '2000000000000000000',
-          claimableAmount: '2000000000000000000',
-          proof: ['0xaabb000000000000000000000000000000000000000000000000000000000000'],
-        },
-      ]);
-      vi.mocked(global.fetch).mockImplementation(async () =>
-        Response.json({
-          coins: { 'ethereum:0x5555555555555555555555555555555555555555': { price: 1.5 } },
-        }),
-      );
-
-      const rewards = await morphoPlugin.rewards!.fetchRewards(
-        '0x1234567890123456789012345678901234567890',
-        'ethereum',
-      );
-      expect(rewards.length).toBe(1);
-      expect(rewards[0].token).toBe('MORPHO');
-      expect(rewards[0].amountUsd).toBeCloseTo(3.0, 1);
-    });
-  });
-
-  describe('rewards.buildClaimTx', () => {
-    it('should build a Merkl claim tx for Morpho rewards', async () => {
-      vi.mocked(fetchMerklClaims).mockResolvedValue([
-        {
-          token: '0x6666666666666666666666666666666666666666',
-          symbol: 'MORPHO',
-          decimals: 18,
-          cumulativeAmount: '1000000000000000000',
-          claimableAmount: '1000000000000000000',
-          proof: ['0xaabb000000000000000000000000000000000000000000000000000000000000'],
-        },
-      ]);
-
-      const txs = await morphoPlugin.rewards!.buildClaimTx({
-        address: '0x1234567890123456789012345678901234567890',
-        chain: 'ethereum',
-      });
-      expect(txs.length).toBe(1);
-      expect(txs[0].to).toBe('0x3Ef3D8bA38EBe18DB133cEc108f4D14CE00Dd9Ae');
-      expect(txs[0].description).toContain('Morpho');
-      expect(txs[0].chainId).toBe(1);
-    });
-
-    it('should return empty array when no claims exist', async () => {
-      vi.mocked(fetchMerklClaims).mockResolvedValue([]);
-      const txs = await morphoPlugin.rewards!.buildClaimTx({
-        address: '0x1234567890123456789012345678901234567890',
-        chain: 'base',
-      });
-      expect(txs).toEqual([]);
     });
   });
 });

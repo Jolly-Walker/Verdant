@@ -54,7 +54,7 @@ export const DEMO_POSITIONS: Position[] = [
     liquidationPrice: 1855.59,
     borrowApy: 0.051,
     claimableRewards: [],
-    metadata: { borrowApy: 0.051, healthFactor: 1.82 },
+    metadata: { borrowApy: 0.051 },
   },
   {
     id: 'demo-morpho-usdc-base',
