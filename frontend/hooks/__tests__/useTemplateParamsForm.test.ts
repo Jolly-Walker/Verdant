@@ -62,10 +62,14 @@ afterEach(() => {
 it('fills the form from a link, and leaves the rest at its defaults', () => {
   const { result } = renderHook(() => useTemplateParams());
   act(() =>
-    result.current.hydrate(
-      { asset: 'ETH', chain: 'base', protocol: 'morpho', amount: '', cycles: '4', other: 'x' },
-      'crossChainRebalance',
-    ),
+    result.current.hydrate({
+      asset: 'ETH',
+      chain: 'base',
+      protocol: 'morpho',
+      amount: '',
+      cycles: '4',
+      other: 'x',
+    }),
   );
   expect(result.current.values).toEqual({
     asset: 'ETH',
@@ -84,20 +88,12 @@ it('fills the form from a link, and leaves the rest at its defaults', () => {
   });
 });
 
-it('sizes the unwind cycles from the loan a link names', () => {
+it('takes the cycles from a link, and keeps the default when they are not a number', () => {
   const { result } = renderHook(() => useTemplateParams());
-  const loan = { totalDebtUsd: '42000', totalCollateralUsd: '60000', healthFactor: '1.1' };
-  const cyclesFor = (...args: Parameters<typeof result.current.hydrate>) => {
-    act(() => result.current.hydrate(...args));
-    return result.current.values.cycles;
-  };
-  const sized = cyclesFor(loan, 'deleverageAave');
-  expect(sized).toBe(1);
-  expect(cyclesFor(loan, null)).toBe(sized);
-  expect(cyclesFor(loan, 'bridgeAndDeposit')).toBe(2);
-  expect(cyclesFor({ ...loan, cycles: '7' }, 'deleverageAave')).toBe(7);
-  expect(cyclesFor({ ...loan, cycles: 'many' }, 'deleverageAave')).toBe(2);
-  expect(cyclesFor({ ...loan, totalDebtUsd: '0' }, 'deleverageAave')).toBe(2);
+  act(() => result.current.hydrate({ cycles: '7' }));
+  expect(result.current.values.cycles).toBe(7);
+  act(() => result.current.hydrate({ cycles: 'many' }));
+  expect(result.current.values.cycles).toBe(2);
 });
 
 it('sends each template what it needs, in base units', () => {
@@ -152,7 +148,7 @@ it.each([
   ['USDC', 'PT-USDC', 'USDC', '100000000'],
 ])('exits a Pendle position linked as %s', (asset, ptAsset, underlyingAsset, amount) => {
   const { result } = renderHook(() => useTemplateParams());
-  act(() => result.current.hydrate({ asset, ptAddress: '0xpt' }, 'exitPendle'));
+  act(() => result.current.hydrate({ asset, ptAddress: '0xpt' }));
   expect(result.current.buildParams('exitPendle')).toEqual({
     ptAsset,
     ptAddress: '0xpt',

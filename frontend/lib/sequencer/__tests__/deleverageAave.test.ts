@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildDeleverageAavePlan, computeOptimalCycles } from '../templates/deleverageAave';
+import { buildDeleverageAavePlan } from '../templates/deleverageAave';
 
 describe('deleverageAave template', () => {
   describe('BigInt precision', () => {
@@ -22,35 +22,6 @@ describe('deleverageAave template', () => {
 
       expect(plan.steps[0].buildParams.amount).toBe(largeAmount);
       expect(plan.steps[1].buildParams.amount).toBe(largeAmount);
-    });
-  });
-
-  describe('computeOptimalCycles', () => {
-    it('returns 1 cycle for a safe position', () => {
-      const totalDebtUsd = 1000;
-      const totalCollateralUsd = 4000;
-      const initialHF = 3.2;
-      const lt = (initialHF * totalDebtUsd) / totalCollateralUsd;
-      const cycles = computeOptimalCycles(totalDebtUsd, totalCollateralUsd, lt);
-      expect(cycles).toBe(1);
-    });
-
-    it('returns 1 cycle for a low HF position', () => {
-      const totalDebtUsd = 3000;
-      const totalCollateralUsd = 3100;
-      const initialHF = 1.03;
-      const lt = (initialHF * totalDebtUsd) / totalCollateralUsd;
-      const cycles = computeOptimalCycles(totalDebtUsd, totalCollateralUsd, lt);
-      expect(cycles).toBe(1);
-    });
-
-    it('returns 1 cycle for an already-healthy position', () => {
-      const totalDebtUsd = 1000;
-      const totalCollateralUsd = 2000;
-      const initialHF = 1.8;
-      const lt = (initialHF * totalDebtUsd) / totalCollateralUsd;
-      const cycles = computeOptimalCycles(totalDebtUsd, totalCollateralUsd, lt);
-      expect(cycles).toBe(1);
     });
   });
 });

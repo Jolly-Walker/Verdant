@@ -26,7 +26,7 @@ export const TEMPLATE_REGISTRY: Record<
   deleverageAave: {
     id: 'deleverageAave',
     displayName: 'De-leverage Aave Loop',
-    description: 'Compute optimal repay/withdraw cycles to unwind a leveraged position.',
+    description: 'Repay and withdraw in cycles to unwind a leveraged position.',
   },
   exitPendle: {
     id: 'exitPendle',
