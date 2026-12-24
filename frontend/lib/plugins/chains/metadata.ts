@@ -48,3 +48,9 @@ export const CHAIN_DISPLAY_MAP: Record<ChainId, ChainDisplayMetadata> = {
     coingeckoId: 'solana',
   },
 };
+
+/** The EIP-155 chain id, or undefined for a chain that is not EVM. */
+export function evmChainId(chain: ChainId): number | undefined {
+  const { chainIdOrNetwork } = CHAIN_DISPLAY_MAP[chain];
+  return typeof chainIdOrNetwork === 'number' ? chainIdOrNetwork : undefined;
+}

@@ -5,8 +5,6 @@ import { basePlugin } from './base';
 import { ethereumPlugin } from './ethereum';
 import { solanaPlugin } from './solana';
 
-export * from './metadata';
-
 export const CHAIN_REGISTRY: Record<ChainId, ChainPlugin> = {
   ethereum: ethereumPlugin,
   arbitrum: arbitrumPlugin,

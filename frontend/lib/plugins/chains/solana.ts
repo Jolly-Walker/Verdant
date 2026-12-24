@@ -1,21 +1,10 @@
-import type { ChainId } from '@/types/shared';
 import type { ChainPlugin } from '../types/chain-plugin';
+import { CHAIN_DISPLAY_MAP } from './metadata';
+
+const TYPICAL_FEE_USD = 0.001;
 
 export const solanaPlugin: ChainPlugin = {
-  id: 'solana' as ChainId,
-  displayName: 'Solana',
+  ...CHAIN_DISPLAY_MAP.solana,
   defillamaChain: 'Solana',
-  chainIdOrNetwork: 'solana-mainnet',
-  family: 'solana',
-  explorerUrl: 'https://explorer.solana.com',
-  nativeCurrency: { symbol: 'SOL', decimals: 9 },
-  bridgeableTokens: ['SOL', 'USDC'],
-  async getRpcClient() {
-    const { Connection } = await import('@solana/web3.js');
-    const { getRpcUrl } = await import('@/lib/server/rpc');
-    return new Connection(getRpcUrl('solana'));
-  },
-  async estimateGasCostUsd() {
-    return 0.001; // Solana fees are negligible
-  },
+  estimateGasCostUsd: async () => TYPICAL_FEE_USD,
 };
