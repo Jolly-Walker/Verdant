@@ -802,6 +802,25 @@ describe('Morpho Protocol Plugin', () => {
       });
     });
 
+    it.each([null, 0])('passes on a rate of %s as it is', async (apy) => {
+      const { fetchMorphoVaultPositions } = await import('@/lib/data/morphoApi');
+      vi.mocked(fetchMorphoVaultPositions).mockResolvedValueOnce([
+        {
+          vaultAddress: '0xVault1',
+          vaultName: 'V',
+          assetAddress: '0xA',
+          assetSymbol: 'USDC',
+          assetDecimals: 6,
+          assets: '5000000',
+          assetPriceUsd: 1,
+          shares: '5',
+          apy,
+        },
+      ]);
+      const positions = await morphoPlugin.fetcher.fetchPositions('0x123', 'ethereum');
+      expect(positions[0].currentApy).toBe(apy);
+    });
+
     it('values a position at the spot price (never the token count)', async () => {
       const { fetchMorphoVaultPositions } = await import('@/lib/data/morphoApi');
       vi.mocked(fetchMorphoVaultPositions).mockResolvedValueOnce([

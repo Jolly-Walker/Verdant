@@ -34,18 +34,21 @@ export function RepayCard({
 
   return (
     <Options>
-      {matchingBorrows.map((pos) => (
-        <Option
-          key={pos.id}
-          chosen={pos.id === selectedPositionId}
-          onChoose={() => onSelect(pos.id)}
-          name={getProtocolDisplayName(pos.protocol)}
-          detail={`${pos.asset} debt`}
-          value={formatUsd(pos.amountUsd)}
-          valueDetail={`costs ${formatPercent(pos.currentApy || pos.borrowApy || 0)}`}
-          owed
-        />
-      ))}
+      {matchingBorrows.map((pos) => {
+        const rate = pos.currentApy ?? pos.borrowApy;
+        return (
+          <Option
+            key={pos.id}
+            chosen={pos.id === selectedPositionId}
+            onChoose={() => onSelect(pos.id)}
+            name={getProtocolDisplayName(pos.protocol)}
+            detail={`${pos.asset} debt`}
+            value={formatUsd(pos.amountUsd)}
+            valueDetail={rate === undefined ? 'rate not available' : `costs ${formatPercent(rate)}`}
+            owed
+          />
+        );
+      })}
     </Options>
   );
 }

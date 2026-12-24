@@ -181,7 +181,7 @@ export const morphoPlugin: ProtocolPlugin = {
           assetAddress: vp.assetAddress,
           amount,
           amountUsd: amount * (vp.assetPriceUsd ?? 0),
-          currentApy: vp.apy ?? 0,
+          currentApy: vp.apy,
           positionType: 'supply',
           claimableRewards: [],
           metadata: {

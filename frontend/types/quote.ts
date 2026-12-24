@@ -53,8 +53,9 @@ export interface CostPreviewResult {
   totalBridgeFeeUsd: number;
   totalSwapFeeUsd?: number;
   totalSlippageUsd: number;
-  currentApyDecimal: number;
-  targetApyDecimal: number;
+  /** Null when the rate is unknown. */
+  currentApyDecimal: number | null;
+  targetApyDecimal: number | null;
   netUpliftDecimal: number | null;
   dailyYieldGainUsd: number | null;
   breakEvenDays: number | null;

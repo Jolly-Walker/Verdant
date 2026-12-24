@@ -160,7 +160,7 @@ export function normaliseZerionPositions(raw: ZerionPosition[]): Position[] {
         assetAddress: address,
         amount: p.attributes.quantity?.float ?? 0,
         amountUsd: p.attributes.value ?? 0,
-        currentApy: p.attributes.apy ?? 0,
+        currentApy: p.attributes.apy ?? null,
         claimableRewards: [],
         positionType: mappedPosType,
         metadata: {},
