@@ -28,7 +28,6 @@ export async function POST(request: NextRequest) {
     pendleMaturityMs,
   } = parsed.data;
 
-  // No-op detection
   if (sourceProtocol === destProtocol && sourceChain === destChain) {
     return jsonError('Source and destination are the same — nothing to move');
   }
@@ -44,7 +43,6 @@ export async function POST(request: NextRequest) {
       pendleMaturityMs,
     });
 
-    // Serialize Date for JSON
     return NextResponse.json({
       ...result,
       quoteFetchedAt: result.quoteFetchedAt.toISOString(),
@@ -53,22 +51,22 @@ export async function POST(request: NextRequest) {
     console.error('Quote calculation error:', error);
 
     if (error instanceof SyntaxError) {
-      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+      return jsonError('Invalid JSON body');
     }
 
     if (error instanceof Error) {
       if (error.name === 'AbortError') {
-        return NextResponse.json({ error: 'Upstream service timeout' }, { status: 504 });
+        return jsonError('Upstream service timeout', 504);
       }
 
       if (error.message.includes('fetch') || error.message.includes('network')) {
-        return NextResponse.json({ error: 'Upstream network failure' }, { status: 502 });
+        return jsonError('Upstream network failure', 502);
       }
     }
 
     const errorMessage =
       error instanceof Error ? error.message : 'Internal calculation logic error';
 
-    return NextResponse.json({ error: errorMessage }, { status: 500 });
+    return jsonError(errorMessage, 500);
   }
 }

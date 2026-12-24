@@ -6,7 +6,7 @@ import { fetchZerionPositions } from '@/lib/data/zerion';
 import { PROTOCOL_REGISTRY } from '@/lib/plugins/protocols';
 import { enforceRateLimit, RATE_LIMITS } from '@/lib/server/rateLimit';
 import { isValidAddress } from '@/lib/utils/chains';
-import { parse } from '@/lib/validation/http';
+import { jsonError, parse } from '@/lib/validation/http';
 import { evmAddressSchema } from '@/lib/validation/primitives';
 import type { RawPosition } from '@/types/shared';
 
@@ -74,9 +74,6 @@ export async function GET(req: NextRequest) {
     );
   } catch (err) {
     console.error('[positions] fetch failed:', err);
-    return NextResponse.json(
-      { error: 'Could not load positions. Please try again.' },
-      { status: 502 },
-    );
+    return jsonError('Could not load positions. Please try again.', 502);
   }
 }

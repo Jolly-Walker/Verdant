@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { findPoolApyByIds } from '@/lib/data/poolApyLookup';
 import { CHAIN_REGISTRY } from '@/lib/plugins/chains';
 import { PROTOCOL_REGISTRY } from '@/lib/plugins/protocols';
+import { jsonError } from '@/lib/validation/http';
 import type { ChainId, ProtocolId } from '@/types/shared';
 
 export async function GET(request: NextRequest) {
@@ -12,25 +13,18 @@ export async function GET(request: NextRequest) {
   const asset = searchParams.get('asset');
 
   if (!protocol || !chain || !asset) {
-    return NextResponse.json(
-      { error: 'Missing required params: protocol, chain, asset' },
-      { status: 400 },
-    );
+    return jsonError('Missing required params: protocol, chain, asset');
   }
 
-  // Validate the untrusted query params up front (400, not a 404 "no data").
   if (!PROTOCOL_REGISTRY[protocol as ProtocolId] || !CHAIN_REGISTRY[chain as ChainId]) {
-    return NextResponse.json({ error: 'Unknown protocol or chain' }, { status: 400 });
+    return jsonError('Unknown protocol or chain');
   }
 
   try {
     const result = await findPoolApyByIds(protocol as ProtocolId, chain as ChainId, asset);
 
     if (!result) {
-      return NextResponse.json(
-        { error: `No APY data found for ${protocol}/${chain}/${asset}` },
-        { status: 404 },
-      );
+      return jsonError(`No APY data found for ${protocol}/${chain}/${asset}`, 404);
     }
 
     return NextResponse.json(result, {
@@ -40,6 +34,6 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     console.error('APY fetch error:', error);
-    return NextResponse.json({ error: 'Failed to fetch APY data' }, { status: 500 });
+    return jsonError('Failed to fetch APY data', 500);
   }
 }

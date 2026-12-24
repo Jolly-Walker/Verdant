@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { calculateCostPreview } from '@/lib/costPreview/calculator';
-import { getSequencePlan } from '@/lib/data/sequencePlans';
-import { parseJson } from '@/lib/validation/http';
+import { getOwnedPlan } from '@/lib/server/ownedPlan';
+import { jsonError, parseJson } from '@/lib/validation/http';
 
 const CostRequestSchema = z.object({
   planId: z.uuid(),
@@ -22,18 +22,11 @@ export async function POST(req: Request) {
     parsed.data;
 
   try {
-    const plan = await getSequencePlan(planId);
-    if (!plan) {
-      return NextResponse.json({ error: 'Plan not found' }, { status: 404 });
-    }
-
-    // Auth check
-    if (plan.walletAddress.toLowerCase() !== walletAddress.toLowerCase()) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    const owned = await getOwnedPlan(planId, walletAddress);
+    if (!owned.ok) return owned.response;
 
     const costResult = await calculateCostPreview({
-      plan,
+      plan: owned.data,
       currentApy,
       targetApy,
       borrowApy,
@@ -47,6 +40,6 @@ export async function POST(req: Request) {
     });
   } catch (error) {
     console.error('Error in /api/sequencer/cost:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+    return jsonError('Internal server error', 500);
   }
 }

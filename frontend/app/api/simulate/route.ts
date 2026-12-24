@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { enforceRateLimit, RATE_LIMITS } from '@/lib/server/rateLimit';
 import { simulateTransaction } from '@/lib/simulation/simulate';
-import { parseJson } from '@/lib/validation/http';
+import { jsonError, parseJson } from '@/lib/validation/http';
 import { chainSchema } from '@/lib/validation/primitives';
 
 const SimulateSchema = z.object({
@@ -40,6 +40,6 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error('Simulation error:', error);
-    return NextResponse.json({ error: 'Failed to simulate transaction' }, { status: 500 });
+    return jsonError('Failed to simulate transaction', 500);
   }
 }
