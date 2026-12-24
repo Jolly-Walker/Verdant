@@ -129,15 +129,14 @@ export function estimateGasUsd(steps: BuilderStep[]): number {
 
 /**
  * What a move adds in a day and what it costs, or `null` when the rates before and
- * after do not settle that: it does not end in a deposit, it repays debt, a rate is
- * unknown, or it swaps, after which the price of the new asset matters more.
- * Positions and markets report an unknown rate as 0, and reading that as "earns
- * nothing" would flatter the move.
+ * after do not settle that: it does not end in a deposit, it repays debt, the market
+ * has no rate, or it swaps, after which the price of the new asset matters more. The
+ * gain alone is `null` when the position's own rate is unknown.
  */
 export function movePayback(
   steps: BuilderStep[],
   positions: Position[],
-): { dailyGainUsd: number; costUsd: number } | null {
+): { dailyGainUsd: number | null; costUsd: number } | null {
   const source = steps[0];
   const last = steps[steps.length - 1];
   if (source?.kind !== 'source' || last.kind !== 'deposit') return null;
@@ -149,11 +148,14 @@ export function movePayback(
     ? positions.find((p) => p.id === sourcePositionId)?.currentApy
     : 0;
   const targetApy = last.destination.apy;
-  if (currentApy === undefined || (sourcePositionId && currentApy <= 0)) return null;
+  if (currentApy === undefined) return null;
   if (!(targetApy > 0) || !(amountUsd > 0)) return null;
 
   const costUsd = computeTokenDelta(steps).totalFeeUsd + estimateGasUsd(steps);
-  return { dailyGainUsd: dailyGain(amountUsd, currentApy, targetApy), costUsd };
+  return {
+    dailyGainUsd: currentApy === null ? null : dailyGain(amountUsd, currentApy, targetApy),
+    costUsd,
+  };
 }
 
 /** Names a custom plan after what it does, e.g. "Withdraw, bridge, and deposit USDC". */

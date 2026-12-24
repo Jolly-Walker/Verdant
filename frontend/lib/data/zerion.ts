@@ -111,7 +111,7 @@ export function normaliseZerionPositions(raw: ZerionPosition[]): Position[] {
           token?.implementations?.find((impl) => impl.chain_id === zerionChain)?.address || '',
         amount: quantity?.float ?? 0,
         amountUsd: value ?? 0,
-        currentApy: attributes.apy ?? 0,
+        currentApy: attributes.apy ?? null,
         claimableRewards: [],
         positionType: POSITION_TYPES[position_type] ?? 'supply',
         metadata: {},

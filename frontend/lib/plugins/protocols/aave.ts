@@ -182,7 +182,7 @@ function toPosition(
   chain: ChainId,
   units: bigint,
   price: number,
-  currentApy: number,
+  currentApy: number | null,
   metadata: Record<string, unknown>,
 ): RawPosition {
   const amount = Number(units) / 10 ** token.decimals;
@@ -227,7 +227,7 @@ async function fetchFromSubgraph(
       asset,
     ).catch((e) => {
       console.error(`Failed to get Aave rates for ${token.symbol} on ${chain}:`, e);
-      return { supplyApy: 0, borrowApy: 0, aToken: '', variableDebtToken: '' };
+      return { supplyApy: null, borrowApy: null, aToken: '', variableDebtToken: '' };
     });
     const price = prices[priceId(token)] ?? 0;
     const supplied = BigInt(held.currentATokenBalance);

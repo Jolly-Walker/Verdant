@@ -47,7 +47,7 @@ async function fetchPositions(address: string, chain: ChainId): Promise<RawPosit
       const add = (
         positionType: 'supply' | 'borrow',
         units: bigint,
-        currentApy: number,
+        currentApy: number | null,
         metadata: Record<string, unknown>,
       ) => {
         const amount = Number(units) / 10 ** token.decimals;
@@ -78,7 +78,7 @@ async function fetchPositions(address: string, chain: ChainId): Promise<RawPosit
             functionName: 'convertToAssets',
             args: [shares],
           });
-          add('supply', assets, rates?.apy ?? 0, { shares: shares.toString() });
+          add('supply', assets, rates?.apy ?? null, { shares: shares.toString() });
         }
         const debt = await client.readContract({
           address: vault.address,
@@ -86,7 +86,7 @@ async function fetchPositions(address: string, chain: ChainId): Promise<RawPosit
           functionName: 'debtOf',
           args: [user],
         });
-        if (debt > 0n) add('borrow', debt, rates?.borrowApyDecimal ?? 0, {});
+        if (debt > 0n) add('borrow', debt, rates?.borrowApyDecimal ?? null, {});
       } catch (e) {
         console.error(`Failed to fetch Euler details for ${token.symbol}:`, e);
       }

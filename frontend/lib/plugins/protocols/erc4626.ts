@@ -73,7 +73,6 @@ async function fetchPositions(address: string, chain: ChainId): Promise<RawPosit
 
   const priceId = (v: ListedVault) => `coingecko:${SUPPORTED_TOKENS[v.asset].coingeckoId}`;
   const [prices, pools] = await Promise.all([
-    // Without its price or rate a holding must still show, or it could not be withdrawn.
     fetchTokenPrices([...new Set(holdings.map((h) => priceId(h.vault)))]).catch(
       (err): Record<string, number> => {
         console.error('[vaults] the prices did not load:', err);
@@ -87,6 +86,7 @@ async function fetchPositions(address: string, chain: ChainId): Promise<RawPosit
   ]);
 
   return holdings.map(({ vault, shares, assets }) => {
+    const pool = pools.find((p) => p.pool === vault.poolId);
     const token = SUPPORTED_TOKENS[vault.asset];
     const amount = Number(assets) / 10 ** token.decimals;
     return {
@@ -97,7 +97,7 @@ async function fetchPositions(address: string, chain: ChainId): Promise<RawPosit
       assetAddress: token.addresses[chain] ?? '',
       amount,
       amountUsd: amount * (prices[priceId(vault)] ?? 0),
-      currentApy: (pools.find((p) => p.pool === vault.poolId)?.apy ?? 0) / 100,
+      currentApy: pool ? pool.apy / 100 : null,
       positionType: 'supply',
       claimableRewards: [],
       metadata: {

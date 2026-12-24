@@ -173,8 +173,7 @@ describe('positions', () => {
     expect(positions[0].amountUsd).toBeCloseTo(1198.8);
     expect(positions[0].currentApy).toBeCloseTo(0.048);
     expect(new Set(positions.map((p) => p.id)).size).toBe(positions.length);
-    // Unknown is 0 across the app, and callers read it that way.
-    expect(positions[1].currentApy).toBe(0);
+    expect(positions[1].currentApy).toBeNull();
   });
 
   it('still shows what is held when the rate feed is down', async () => {

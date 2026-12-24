@@ -1,5 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  eslint: { dirs: ['app', 'components', 'constants', 'hooks', 'lib', 'types'] },
   webpack: (config) => {
     config.resolve.fallback = {
       ...config.resolve.fallback,

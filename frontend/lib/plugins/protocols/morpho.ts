@@ -40,14 +40,13 @@ async function fetchPositions(address: string, chain: ChainId): Promise<RawPosit
 
   const held = await fetchMorphoVaultPositions(address, chainId);
   return held.flatMap((position) => {
-    const { vaultAddress, vaultName, assetAddress, assetSymbol, shares } = position;
+    const { vaultAddress, vaultName, assetAddress, assetSymbol, assetPriceUsd, shares } = position;
     const amount = Number(position.assets) / 10 ** position.assetDecimals;
     if (amount <= 0) return [];
 
-    const amountUsd = position.assetsUsd ?? amount * (position.assetPriceUsd ?? 0);
-    if (position.assetsUsd === null && amountUsd === 0) {
+    if (assetPriceUsd === null) {
       console.warn(
-        `[morpho] no USD valuation for ${assetSymbol} in vault ${vaultAddress}; reporting $0`,
+        `[morpho] no USD price for ${assetSymbol} in vault ${vaultAddress}; reporting $0`,
       );
     }
     return {
@@ -57,8 +56,8 @@ async function fetchPositions(address: string, chain: ChainId): Promise<RawPosit
       asset: assetSymbol,
       assetAddress,
       amount,
-      amountUsd,
-      currentApy: position.netApy ?? 0,
+      amountUsd: amount * (assetPriceUsd ?? 0),
+      currentApy: position.apy,
       positionType: 'supply',
       claimableRewards: [],
       metadata: { vaultAddress, vaultName, shares },

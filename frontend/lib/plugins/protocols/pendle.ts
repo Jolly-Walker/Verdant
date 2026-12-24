@@ -82,7 +82,7 @@ async function fetchPositions(address: string, chain: ChainId): Promise<RawPosit
       assetAddress: h.yt,
       amount: h.ytBalance,
       amountUsd: h.yieldUsd,
-      currentApy: 0,
+      currentApy: null,
       positionType: 'pendle-yt',
       claimableRewards: [],
       metadata: { marketAddress: h.market, ytAddress: h.yt },

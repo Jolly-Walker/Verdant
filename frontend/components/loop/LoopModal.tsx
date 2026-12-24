@@ -50,6 +50,7 @@ export function LoopModal({ isOpen, onClose, position, collateralPosition }: Loo
 
   const debtUsd = position.amountUsd;
   const collateralUsd = collateralPosition?.amountUsd ?? 0;
+  const debtRate = position.borrowApy ?? position.currentApy;
   const healthFactor = position.healthFactor;
 
   // Invert Aave's aggregate health-factor formula to recover the position's real
@@ -203,12 +204,14 @@ export function LoopModal({ isOpen, onClose, position, collateralPosition }: Loo
             )}
           </dl>
           <p className="mt-4 text-[15px] text-lichen-soft">
-            The debt costs {formatPercent(position.borrowApy ?? position.currentApy)} a year
+            {debtRate === null
+              ? 'The rate on this debt is not available'
+              : `The debt costs ${formatPercent(debtRate)} a year`}
             {collateralPosition && (
               <>
-                {' '}
-                and is backed by {formatToken(collateralPosition.amount)} {collateralPosition.asset}
-                , worth {money(collateralPosition.amountUsd)}. What you keep is the difference,{' '}
+                {debtRate === null ? '. It' : ' and'} is backed by{' '}
+                {formatToken(collateralPosition.amount)} {collateralPosition.asset}, worth{' '}
+                {money(collateralPosition.amountUsd)}. What you keep is the difference,{' '}
                 {money(freedCollateralUsd)} at today&apos;s prices
               </>
             )}
