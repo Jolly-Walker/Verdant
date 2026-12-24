@@ -16,6 +16,7 @@ function dialog(onClose: () => void, isOpen = true) {
         isOpen={isOpen}
         onClose={onClose}
         title="Title"
+        size="md"
         footer={<button type="button">Last</button>}
       >
         <input aria-label="Amount" />

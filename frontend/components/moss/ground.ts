@@ -25,8 +25,8 @@ export type Place =
 /** Put a place on the ground. Returns how to take it away again. */
 export type PlaceOnGround = (key: string, place: Place) => () => void;
 
-/** `null` where there is no ground: outside MossGround, and inside any dialog. */
-export const GroundContext = createContext<PlaceOnGround | null>(null);
+export const NO_GROUND = null;
+export const GroundContext = createContext<PlaceOnGround | null>(NO_GROUND);
 
 /** Where `el` settles inside `host`. Offsets ignore the transforms an entrance animation uses. */
 function boxWithin(el: HTMLElement, host: HTMLElement): Box | null {

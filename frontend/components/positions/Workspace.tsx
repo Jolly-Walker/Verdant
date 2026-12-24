@@ -43,7 +43,7 @@ interface WorkspaceProps {
   error: string | null;
   onRefresh: () => void;
   onOpenBuilder: (positionId?: string) => void;
-  onOpenLoop: (position: Position, collateral?: Position) => void;
+  onOpenLoop: (debt: Position, collateral?: Position) => void;
 }
 
 export function Workspace({

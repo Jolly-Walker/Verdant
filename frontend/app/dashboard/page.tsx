@@ -1,30 +1,29 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { Suspense, useEffect } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { LoopModal } from '@/components/loop/LoopModal';
 import { PositionsProvider } from '@/components/positions/PositionsProvider';
 import { Workspace } from '@/components/positions/Workspace';
 import { SequenceBuilderModal } from '@/components/sequenceBuilder/SequenceBuilderModal';
-import { useLoopModal } from '@/hooks/useLoopModal';
 import { usePositions } from '@/hooks/usePositions';
 import { useSequenceBuilderModal } from '@/hooks/useSequenceBuilderModal';
 import { useWallet } from '@/hooks/useWallet';
+import type { Position } from '@/types/position';
 
-/**
- * Owns the single `/api/positions` fetch for the whole dashboard subtree.
- * Every `usePositions()` consumer below — the page body and SequenceBuilderModal —
- * reads that one result instead of fetching its own.
- */
 export default function Dashboard() {
   return (
     <PositionsProvider>
-      {/* Workspace reads the URL, which a prerendered page does not have yet. */}
       <Suspense>
         <DashboardView />
       </Suspense>
     </PositionsProvider>
   );
+}
+
+interface Loan {
+  debt: Position;
+  collateral?: Position;
 }
 
 function DashboardView() {
@@ -37,7 +36,7 @@ function DashboardView() {
     openBuilder,
     closeBuilder,
   } = useSequenceBuilderModal();
-  const { isOpen: isLoopOpen, loopPosition, loopCollateral, openLoop, closeLoop } = useLoopModal();
+  const [loan, setLoan] = useState<Loan | null>(null);
 
   useEffect(() => {
     if (isMounted && !isConnected) {
@@ -57,8 +56,8 @@ function DashboardView() {
         isRefreshing={isLoading}
         error={error}
         onRefresh={refetch}
-        onOpenBuilder={(positionId) => openBuilder(positionId ? { positionId } : undefined)}
-        onOpenLoop={openLoop}
+        onOpenBuilder={openBuilder}
+        onOpenLoop={(debt, collateral) => setLoan({ debt, collateral })}
       />
 
       <SequenceBuilderModal
@@ -67,14 +66,7 @@ function DashboardView() {
         initialPositionId={builderPositionId}
       />
 
-      {loopPosition && (
-        <LoopModal
-          isOpen={isLoopOpen}
-          onClose={closeLoop}
-          position={loopPosition}
-          collateralPosition={loopCollateral}
-        />
-      )}
+      {loan && <LoopModal {...loan} onClose={() => setLoan(null)} />}
     </div>
   );
 }

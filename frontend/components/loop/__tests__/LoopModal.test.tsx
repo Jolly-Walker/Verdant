@@ -37,7 +37,7 @@ const COLLATERAL = position({ asset: 'WETH', amount: 20, amountUsd: 60000 });
 
 const onClose = vi.fn();
 const show = (debt: Position, collateral?: Position) =>
-  render(<LoopModal isOpen onClose={onClose} position={debt} collateralPosition={collateral} />);
+  render(<LoopModal onClose={onClose} debt={debt} collateral={collateral} />);
 const submit = () => screen.getByRole('button', { name: 'Review unwind plan' });
 
 beforeEach(() => {
