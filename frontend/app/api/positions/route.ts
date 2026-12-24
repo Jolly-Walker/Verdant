@@ -34,7 +34,6 @@ export async function GET(req: NextRequest) {
   const { address, solana } = parsed.data;
 
   try {
-    // Said to the user, because a venue that was not read looks like an empty one.
     const unread: string[] = [];
     const protocolPositionsPromises: Promise<RawPosition[]>[] = [];
     if (address) {

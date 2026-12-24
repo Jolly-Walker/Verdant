@@ -5,14 +5,8 @@ import type { ChainId, Reward } from '@/types/shared';
 import { DEMO_POSITIONS } from './positions';
 import { readSession, writeSession } from './session';
 
-/**
- * The one record of what the demo user has claimed. The dashboard and /harvest
- * both derive their rewards from it, so they cannot disagree after a claim.
- */
 export interface DemoHarvestState {
-  /** Claims made in this session, newest first. */
   claims: HarvestRecord[];
-  /** Auto-compound switches the user has moved, keyed by position id. */
   autoCompound: Record<string, boolean>;
 }
 
@@ -20,7 +14,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const STORAGE_KEY = 'verdant:demo-harvest';
 export const INITIAL_DEMO_HARVEST: DemoHarvestState = { claims: [], autoCompound: {} };
 
-/** Sample claims that predate the session, so the history has something to show. */
 const PAST_CLAIMS: HarvestRecord[] = [
   { token: 'EULER', protocol: 'euler', usd: 64.15, daysAgo: 16 },
   { token: 'MORPHO', protocol: 'morpho', usd: 112.4, daysAgo: 31 },
@@ -66,7 +59,6 @@ export function demoAutoCompoundSettings({
   }));
 }
 
-/** Claims everything a protocol owes on a chain. Claiming again changes nothing. */
 export function claimDemoRewards(
   state: DemoHarvestState,
   protocol: string,
@@ -102,10 +94,6 @@ export function setDemoAutoCompound(
   if (!position) return state;
   return { ...state, autoCompound: { ...state.autoCompound, [position.id]: enabled } };
 }
-
-// ---------------------------------------------------------------------------
-// Store (React reads it through `useSyncExternalStore`)
-// ---------------------------------------------------------------------------
 
 let current: DemoHarvestState | null = null;
 const listeners = new Set<() => void>();

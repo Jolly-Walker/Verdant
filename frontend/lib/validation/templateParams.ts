@@ -9,12 +9,10 @@ import type { TemplateId } from '@/types/sequencer';
 import type { ChainId, ProtocolId } from '@/types/shared';
 import { positiveAmountSchema } from './primitives';
 
-/** Blocks the form like an error does, but it is a wait and passes by itself. */
 const READING_POSITIONS = 'Reading your positions';
 
 const LOADING_VAULTS = 'Loading the Morpho vaults';
 
-/** Problems that pass by themselves, so they are not shown as errors. */
 export const isWait = (message?: string) =>
   message === READING_POSITIONS || message === LOADING_VAULTS;
 
@@ -23,23 +21,18 @@ interface VaultChoice {
   name: string;
 }
 
-/** The Morpho vaults the form can use. `null` while they load. */
+/** `null` while they load. */
 export interface VaultChoices {
-  /** Those the user has the asset in, on the source chain. */
   from: VaultChoice[] | null;
-  /** Those that take the asset on the destination chain. */
   to: VaultChoice[] | null;
-  /** The destination vaults did not load. */
   toFailed: boolean;
 }
 
-/** The chosen vault, or the only one there is. */
 export function pickVault(chosen: string, choices: VaultChoice[] | null): string | undefined {
   if (choices?.length === 1) return choices[0].address;
   return choices?.find((v) => v.address === chosen)?.address;
 }
 
-/** Every field the shared template-parameter form can edit. */
 export interface TemplateParamValues {
   asset: string;
   borrowAsset: string;
@@ -52,36 +45,45 @@ export interface TemplateParamValues {
   fromProtocol: ProtocolId;
   toProtocol: ProtocolId;
   ptAddress: string;
-  /** Morpho vault addresses, or blank until one is chosen. */
   fromVault: string;
   toVault: string;
 }
 
 export type TemplateParamErrors = Partial<Record<keyof TemplateParamValues, string>>;
 
-/** What the form offers. Deep links can carry anything, so the values are checked against these. */
+const VAULT_SIDES = {
+  from: {
+    protocol: 'fromProtocol',
+    vault: 'fromVault',
+    chain: 'fromChain',
+    waiting: READING_POSITIONS,
+    none: (asset: string, chain: string) => `You have no ${asset} in a Morpho vault on ${chain}.`,
+  },
+  to: {
+    protocol: 'toProtocol',
+    vault: 'toVault',
+    chain: 'toChain',
+    waiting: LOADING_VAULTS,
+    none: (asset: string, chain: string) =>
+      `Verdant found no Morpho vault for ${asset} on ${chain}.`,
+  },
+} as const;
+
 export const FORM_CHAINS: ChainId[] = ['ethereum', 'arbitrum', 'base'];
 export const FORM_PROTOCOLS: ProtocolId[] = ['aave', 'morpho', 'euler'];
 
-/** The most cycles `computeOptimalCycles` plans. */
 export const MAX_CYCLES = 20;
 
-/** Protocols whose plugin can build a repay, per template that needs one. */
 const REPAY_PROTOCOLS: Partial<Record<TemplateId, ProtocolId[]>> = {
   repayAndWithdraw: ['aave', 'euler'],
   deleverageAave: ['aave'],
 };
 
-/** Whether `templateId` repays a loan, and so needs to know the one the user holds. */
 export function isDebtTemplate(templateId: TemplateId): boolean {
   return templateId in REPAY_PROTOCOLS;
 }
 
-/**
- * Problems with the fields `templateId` uses, keyed by field. Empty when the form can submit.
- * `loan` is the held loan the values name, which debt templates are checked against;
- * `null` while the positions load. `vaults` is left out in the demo, which needs none.
- */
+/** `loan` is `null` while the positions load. The demo needs no vaults, so it leaves them out. */
 export function validateTemplateParams(
   templateId: TemplateId,
   values: TemplateParamValues,
@@ -114,20 +116,15 @@ export function validateTemplateParams(
     if (reason) errors[field] ??= `Not available yet. ${reason}`;
   };
   const checkVault = (side: 'from' | 'to') => {
-    const protocol = side === 'from' ? 'fromProtocol' : 'toProtocol';
-    const vault = side === 'from' ? 'fromVault' : 'toVault';
+    const { protocol, vault, chain, waiting, none } = VAULT_SIDES[side];
     if (!vaults || values[protocol] !== 'morpho' || errors[protocol]) return;
     const choices = vaults[side];
-    const market = getChainDisplayName(side === 'from' ? values.fromChain : values.toChain);
     if (side === 'to' && vaults.toFailed) {
       errors.toVault = 'The Morpho vaults did not load. Try again, or choose another protocol.';
     } else if (!choices) {
-      errors[vault] = side === 'from' ? READING_POSITIONS : LOADING_VAULTS;
+      errors[vault] = waiting;
     } else if (choices.length === 0) {
-      errors[protocol] =
-        side === 'from'
-          ? `You have no ${values.asset} in a Morpho vault on ${market}.`
-          : `Verdant found no Morpho vault for ${values.asset} on ${market}.`;
+      errors[protocol] = none(values.asset, getChainDisplayName(values[chain]));
     } else if (!pickVault(values[vault], choices)) {
       errors[vault] = 'Choose a vault.';
     }
@@ -173,7 +170,6 @@ export function validateTemplateParams(
   return errors;
 }
 
-/** Keeps a repay-and-withdraw inside what the user holds and above the liquidation floor. */
 function checkLoan(
   templateId: TemplateId,
   values: TemplateParamValues,

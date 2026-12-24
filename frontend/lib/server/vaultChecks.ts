@@ -18,27 +18,21 @@ import type { ChainId } from '@/types/shared';
 import { getPublicClient } from './rpc';
 
 const MIN_DEPOSITS_USD = 5_000_000;
-/** The most deposits may fall in 30 days: `-0.25` is a quarter. */
-const MAX_DEPOSIT_FALL = -0.25;
+const LOWEST_30_DAY_DEPOSIT_CHANGE = -0.25;
 const DAY_S = 86_400;
-/** How the past year is sampled. A fall that is made good between two samples is not seen. */
 const SAMPLE_DAYS = [30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330, 360];
 
-/** Enough shares that rounding hides nothing, whether a share has 6 decimals or 18. */
-const SAMPLE_SHARES = 10n ** 24n;
+const MOST_SHARE_DECIMALS = 18n;
+const SAMPLE_SHARES = 1_000_000n * 10n ** MOST_SHARE_DECIMALS;
 
 const TRIAL_DEPOSIT_USD = 10_000;
-/** The withdrawal tried for each holder: all they have, up to the larger amount. */
 const TRIAL_EXIT_USD = { min: 10_000, max: 100_000 };
-/** The share of a holding's worth that must arrive, which leaves room for rounding only. */
-const MIN_PAID = 0.999;
+const PAID_IN_FULL_WITHIN_ROUNDING = 0.999;
 
-/** Holds USDC on every chain it is on, so a deposit can be tried from it. This is Morpho's core contract. */
+/** Morpho's core contract, which holds USDC on every chain it is on. */
 const TRIAL_DEPOSITOR: Hex = '0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb';
-/** The same contract on every chain. */
-const MULTICALL = mainnet.contracts.multicall3.address;
+const MULTICALL_ON_EVERY_CHAIN = mainnet.contracts.multicall3.address;
 
-/** The list of markets waits for these checks, so a slow node must not hold it up for long. */
 const TIME_LIMIT_MS = 15_000;
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
@@ -46,32 +40,30 @@ type VaultCheck =
   | {
       ok: true;
       depositsUsd: number;
-      /** Decimals: 0.004 is up 0.4%. */
+      /** As a fraction: 0.004 is up 0.4%. */
       shareValueChange30d: number;
       depositsChange90d: number;
     }
   | { ok: false; problem: string };
 
 interface Sample {
-  /** What a fixed number of shares is worth, in the token's base units. */
+  /** What `SAMPLE_SHARES` are worth, in the token's base units. */
   shareValue: bigint;
   deposits: bigint;
 }
 
 const checks = new Map<string, { check: Promise<VaultCheck>; startedAt: number }>();
-/** By chain and day: for each date, one sample per listed vault. */
-const histories = new Map<string, Promise<(Sample | null)[][]>>();
-const blocks = new Map<string, Promise<bigint>>();
+type SamplesByVault = (Sample | null)[];
+const historiesByChainAndDay = new Map<string, Promise<SamplesByVault[]>>();
+const blocksByChainAndTime = new Map<string, Promise<bigint>>();
 
-/** Clears everything remembered, for tests. */
 export function resetVaultChecks(): void {
   checks.clear();
-  histories.clear();
-  blocks.clear();
+  historiesByChainAndDay.clear();
+  blocksByChainAndTime.clear();
 }
 
-/** Remembers what `load` gives, unless it fails: then the next caller tries again. */
-function remember<T>(cache: Map<string, Promise<T>>, key: string, load: () => Promise<T>) {
+function rememberSuccess<T>(cache: Map<string, Promise<T>>, key: string, load: () => Promise<T>) {
   const known = cache.get(key);
   if (known) return known;
   const loading = load();
@@ -80,11 +72,6 @@ function remember<T>(cache: Map<string, Promise<T>>, key: string, load: () => Pr
   return loading;
 }
 
-/**
- * Whether a vault may be offered for deposits right now. It never throws: what
- * could not be checked has not passed. `fresh` reads today's state again, for use
- * just before a deposit is signed.
- */
 export async function checkVault(vault: ListedVault, { fresh = false } = {}): Promise<VaultCheck> {
   const key = `${vault.chain}:${vault.address}`;
   const known = checks.get(key);
@@ -128,7 +115,7 @@ async function runChecks(vault: ListedVault): Promise<VaultCheck> {
     readSamples(client, [vault]).then(only),
     readHistory(client, vault),
     tryDeposit(client, vault, tokenAddress, units(TRIAL_DEPOSIT_USD)),
-    tryWithdrawal(client, vault, tokenAddress, {
+    tryWithdrawalByExistingHolders(client, vault, tokenAddress, {
       min: units(TRIAL_EXIT_USD.min),
       max: units(TRIAL_EXIT_USD.max),
     }),
@@ -145,7 +132,7 @@ async function runChecks(vault: ListedVault): Promise<VaultCheck> {
     return fail(`${vault.name} has not been running for a full year.`);
   }
   const change30d = change(history[0].deposits, now.deposits);
-  if (change30d < MAX_DEPOSIT_FALL) {
+  if (change30d < LOWEST_30_DAY_DEPOSIT_CHANGE) {
     return fail(`More than a quarter of the deposits in ${vault.name} left in the past 30 days.`);
   }
   const newestFirst = [now, ...history];
@@ -163,37 +150,36 @@ async function runChecks(vault: ListedVault): Promise<VaultCheck> {
 
 const change = (from: bigint, to: bigint) => Number(to) / Number(from) - 1;
 
-/**
- * The past does not change, so it is read once a day, and for every listed vault on
- * the chain together: one call per date however many vaults there are.
- */
 async function readHistory(client: PublicClient, vault: ListedVault): Promise<Sample[]> {
   const today = Math.floor(Date.now() / 1000 / DAY_S) * DAY_S;
   const vaults = LISTED_VAULTS.filter((v) => v.chain === vault.chain);
-  const dates = await remember(histories, `${vault.chain}:${today}`, () =>
+  const dates = await rememberSuccess(historiesByChainAndDay, `${vault.chain}:${today}`, () =>
     Promise.all(SAMPLE_DAYS.map((days) => readSamples(client, vaults, today - days * DAY_S))),
   );
   const index = vaults.findIndex((v) => v.address === vault.address);
   return dates.map((samples) => found(samples[index]));
 }
 
-const only = ([sample]: (Sample | null)[]) => found(sample);
+const only = ([sample]: SamplesByVault) => found(sample);
 
 function found(sample: Sample | null | undefined): Sample {
   if (!sample) throw new Error('The vault did not answer');
   return sample;
 }
 
-/** One sample per vault, or `null` where the vault itself did not answer. */
 async function readSamples(
   client: PublicClient,
   vaults: ListedVault[],
   timestamp?: number,
-): Promise<(Sample | null)[]> {
+): Promise<SamplesByVault> {
   const blockNumber =
     timestamp === undefined ? undefined : await blockAt(vaults[0].chain, timestamp);
   const contracts: ContractFunctionParameters[] = [
-    { address: MULTICALL, abi: multicall3Abi, functionName: 'getCurrentBlockTimestamp' },
+    {
+      address: MULTICALL_ON_EVERY_CHAIN,
+      abi: multicall3Abi,
+      functionName: 'getCurrentBlockTimestamp',
+    },
     ...vaults.flatMap(({ address }) => {
       const contract = { address: address as Hex, abi: erc4626Abi };
       return [
@@ -202,8 +188,8 @@ async function readSamples(
       ];
     }),
   ];
-  // All in one request, so that the date read belongs to every answer.
-  const [readAt, ...answers] = await client.multicall({ blockNumber, batchSize: 0, contracts });
+  const inOneRequest = { batchSize: 0 };
+  const [readAt, ...answers] = await client.multicall({ blockNumber, contracts, ...inOneRequest });
   // Some nodes ignore the block asked for and answer with today's state.
   const asked = timestamp ?? Date.now() / 1000;
   if (readAt.status !== 'success' || Math.abs(Number(readAt.result) - asked) > DAY_S) {
@@ -216,9 +202,8 @@ async function readSamples(
   });
 }
 
-/** Found by date, because the time between blocks changes over a chain's life. */
 function blockAt(chain: ChainId, timestamp: number): Promise<bigint> {
-  return remember(blocks, `${chain}:${timestamp}`, async () => {
+  return rememberSuccess(blocksByChainAndTime, `${chain}:${timestamp}`, async () => {
     const res = await fetchWithTimeout(`https://coins.llama.fi/block/${chain}/${timestamp}`, {
       timeout: 10_000,
     });
@@ -229,7 +214,7 @@ function blockAt(chain: ChainId, timestamp: number): Promise<bigint> {
   });
 }
 
-/** Limits such as a deposit cap are not all reported by the vault, so a deposit is tried. */
+/** Vaults do not report every limit, such as a deposit cap, so a deposit is tried. */
 async function tryDeposit(
   client: PublicClient,
   vault: ListedVault,
@@ -266,11 +251,7 @@ async function tryDeposit(
   return block.calls.length === 2 && block.calls.every((call) => call.status === 'success');
 }
 
-/**
- * Whether someone already in the vault can take money out and receive it. Trying it
- * right after a deposit would prove nothing, because that deposit would pay for it.
- */
-async function tryWithdrawal(
+async function tryWithdrawalByExistingHolders(
   client: PublicClient,
   vault: ListedVault,
   token: Hex,
@@ -319,11 +300,11 @@ async function tryWithdrawal(
   return exits.some(({ holder, shares }, i) => {
     const call = block.calls[i];
     if (call?.status !== 'success') return false;
-    // A call can succeed and only queue the request, so count what arrived.
+    // Some vaults accept a call and only queue the withdrawal, so count what arrived.
     const paid = parseEventLogs({ abi: erc20Abi, eventName: 'Transfer', logs: call.logs ?? [] })
       .filter((log) => isAddressEqual(log.address, token) && isAddressEqual(log.args.to, holder))
       .reduce((sum, log) => sum + log.args.value, 0n);
     const owed = (Number(shares) / Number(maxShares)) * Number(max);
-    return Number(paid) >= owed * MIN_PAID;
+    return Number(paid) >= owed * PAID_IN_FULL_WITHIN_ROUNDING;
   });
 }

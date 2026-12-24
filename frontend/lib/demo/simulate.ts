@@ -2,7 +2,8 @@ export function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** Not valid hex on purpose, so a demo hash can never name a real transaction. */
+const NOT_HEX_PREFIX = '0xdemo';
+
 export function demoTxHash(label: string): string {
-  return `0xdemo${label.replace(/-/g, '')}${Date.now().toString(16)}`;
+  return `${NOT_HEX_PREFIX}${label.replace(/-/g, '')}${Date.now().toString(16)}`;
 }

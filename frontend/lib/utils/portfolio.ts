@@ -2,9 +2,7 @@ import type { Position } from '@/types/position';
 
 export interface PortfolioTotals {
   assetsUsd: number;
-  /** Outstanding debt as a positive number. */
   debtUsd: number;
-  /** Assets minus debt; negative when debt exceeds assets. */
   netUsd: number;
   rewardsUsd: number;
 }

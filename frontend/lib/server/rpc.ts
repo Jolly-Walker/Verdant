@@ -1,11 +1,3 @@
-/**
- * Server-only RPC utilities.
- *
- * This module MUST only be imported within /app/api/ server routes or other
- * server-only modules (lib/costPreview/, lib/data/). It accesses non-public
- * environment variables that would be undefined in the client bundle.
- */
-
 import 'server-only';
 import { createPublicClient, http, type PublicClient, type Chain as ViemChain } from 'viem';
 import { arbitrum, base, mainnet } from 'viem/chains';
@@ -26,11 +18,14 @@ const ALCHEMY_KEY_VARS: Record<ChainId, keyof ServerEnv> = {
   solana: 'ALCHEMY_API_KEY_SOLANA',
 };
 
-/**
- * Get the Alchemy RPC URL for a given chain.
- * Server-side only — if the chain's API key env var is missing, a one-time
- * warning is logged and the returned URL will fail with 401 when used.
- */
+const VIEM_CHAINS: Partial<Record<ChainId, ViemChain>> = { ethereum: mainnet, arbitrum, base };
+
+const FALLBACK_GAS_PRICE_GWEI: Record<Exclude<ChainId, 'solana'>, number> = {
+  ethereum: 25,
+  arbitrum: 0.1,
+  base: 0.1,
+};
+
 export function getRpcUrl(chain: ChainId): string {
   const key = getServerEnvOrWarn(
     ALCHEMY_KEY_VARS[chain],
@@ -39,49 +34,21 @@ export function getRpcUrl(chain: ChainId): string {
   return `${ALCHEMY_HOSTS[chain]}${key ?? ''}`;
 }
 
-/**
- * Get a viem PublicClient for a given EVM chain.
- */
 export function getPublicClient(chain: ChainId): PublicClient {
-  const rpcUrl = getRpcUrl(chain);
-
-  const chainMap: Record<string, ViemChain> = {
-    ethereum: mainnet,
-    arbitrum: arbitrum,
-    base: base,
-  };
-
-  const viemChain = chainMap[chain];
-  if (!viemChain) {
-    throw new Error(`Unsupported EVM chain: ${chain}`);
-  }
-
-  return createPublicClient({
-    chain: viemChain,
-    transport: http(rpcUrl),
-  });
+  const viemChain = VIEM_CHAINS[chain];
+  if (!viemChain) throw new Error(`Unsupported EVM chain: ${chain}`);
+  return createPublicClient({ chain: viemChain, transport: http(getRpcUrl(chain)) });
 }
 
-/**
- * Fetch the current gas price from Alchemy for a given chain.
- * Returns gas price in Gwei. Falls back to hardcoded estimates on failure.
- */
+/** In gwei. */
 export async function fetchGasPrice(chain: ChainId): Promise<number> {
-  const FALLBACK_GWEI: Record<ChainId, number> = {
-    ethereum: 25,
-    arbitrum: 0.1,
-    base: 0.1,
-    solana: 0,
-  };
-
   if (chain === 'solana') return 0;
 
   try {
-    const client = getPublicClient(chain);
-    const gasPrice = await client.getGasPrice();
-    return Number(gasPrice) / 1e9; // Convert wei to gwei
+    const gasPriceWei = await getPublicClient(chain).getGasPrice();
+    return Number(gasPriceWei) / 1e9;
   } catch (err) {
     console.warn(`Gas price fetch failed for ${chain}, using fallback:`, err);
-    return FALLBACK_GWEI[chain];
+    return FALLBACK_GAS_PRICE_GWEI[chain];
   }
 }
