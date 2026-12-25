@@ -25,6 +25,11 @@ export function formatAtomicToken(amount: string, symbol: string): string {
   return formatToken(Number(formatUnits(BigInt(amount), decimals)), 6);
 }
 
+export function formatCompactToken(value: number, symbol: string): string {
+  const digits = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 });
+  return `${digits.format(value)} ${symbol}`;
+}
+
 export function formatPercent(decimal: number): string {
   return `${(decimal * 100).toFixed(2)}%`;
 }

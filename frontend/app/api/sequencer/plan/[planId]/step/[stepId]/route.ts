@@ -17,9 +17,9 @@ import {
   serializeSequencePlan,
 } from '@/lib/sequencer/engine';
 import { UNLISTED_VAULT } from '@/lib/sequencer/stepSupport';
+import { checkDeposit } from '@/lib/server/listedVaults';
 import { getOwnedPlan } from '@/lib/server/ownedPlan';
 import { getPublicClient } from '@/lib/server/rpc';
-import { checkVault } from '@/lib/server/vaultChecks';
 import { jsonError, parseJson } from '@/lib/validation/http';
 import type { SequenceStep, StepTransaction } from '@/types/sequencer';
 import type { ChainId } from '@/types/shared';
@@ -89,16 +89,16 @@ async function startSigning(
   if (isRouteExpired(step)) {
     throw new Refusal('The bridge quote has expired. Get a new one before signing.');
   }
-  await assertVaultStillPasses(step);
+  await assertVaultTakesDeposits(step);
   return beginSigning(step, await readNonceBeforeSigning(step, walletAddress));
 }
 
-async function assertVaultStillPasses({ pluginId, buildParams }: SequenceStep): Promise<void> {
+async function assertVaultTakesDeposits({ pluginId, buildParams }: SequenceStep): Promise<void> {
   if (pluginId !== 'erc4626' || isBridgeParams(buildParams)) return;
   if (buildParams.action !== 'supply') return;
   const vault = findListedVault(buildParams.chain, buildParams.extraParams?.vaultAddress);
   if (!vault) throw new Refusal(UNLISTED_VAULT);
-  const check = await checkVault(vault, { fresh: true });
+  const check = await checkDeposit(vault, { fresh: true });
   if (!check.ok) throw new Refusal(check.problem);
 }
 

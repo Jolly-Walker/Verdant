@@ -38,28 +38,27 @@ The dashboard shows wallet tokens, supplies, borrows, Pendle PT and Pendle YT. L
 | Morpho | Ethereum, Arbitrum, Base | supply |
 | Pendle | Ethereum, Arbitrum | PT, YT |
 | Euler | Ethereum | supply, borrow. Withheld in live mode until its vaults can be verified |
-| Checked vaults | Ethereum, Base | supply |
+| Listed vaults | Ethereum, Base | supply |
 
-## Checked vaults
+## Vaults
 
-Verdant can deposit into a third-party ERC-4626 vault only if it is on the fixed list in
-`constants/vaults.ts`. A person checks a vault's address, token and history before adding it. A listed
-vault is offered only while all of these hold (`lib/server/vaultChecks.ts`):
+Verdant does not judge vaults. It does not score, rank, recommend or hide one for risk, and it never says
+that a vault is safe or checked. It makes the user's own research easy instead.
 
-- its `asset()` is the token Verdant expects
-- a simulated deposit of $10K succeeds, which covers deposit caps and pauses
-- a simulated withdrawal by a large existing holder pays out in full. A call that succeeds but sends
-  nothing, as with a queue, does not count
-- it holds at least $5M and has a full year of history
-- its deposits have not fallen by more than 25% in 30 days
-- its share value has not fallen between any two of the past year's 30-day samples
+Wherever a vault is chosen for a deposit, Verdant shows:
 
-A check that cannot run counts as failed. The checks run again when a deposit is simulated and
-once more just before the wallet is asked. They never hold up a withdrawal. To stop offering a vault,
-mark it `closed` rather than remove it, so people in it can still withdraw.
+- how its share value moved in the past year and the past 30 days, and its worst fall
+- what it holds, and how that changed in 90 days
+- how much can be withdrawn right now, or whether a simulated withdrawal by a large holder is paid
+- for Morpho vaults, what it lends against, who runs it, the fee and when it opened
+- links to its page on Morpho, its rate history and its contract
 
-Vaults are listed by name after the lending markets, never ranked or recommended. Each shows how its
-share value (30 days) and deposits (90 days) moved, beside its rate.
+A loss is told as plainly as a gain. Facts that do not load are never shown in part.
+
+Two kinds of vault can be deposited into: Morpho V1 vaults that Morpho lists, and the ERC-4626 vaults on
+the fixed list in `constants/vaults.ts`. Verdant refuses a deposit to a listed vault only when it would not
+go through: the vault takes another token, a simulated $10K deposit fails or cannot be run, or the vault is
+marked `closed`. A closed vault stays on the list, so people in it can still withdraw.
 
 ## Sequences
 
@@ -132,7 +131,7 @@ Every error says what happened and what to do next, and never blocks the rest of
 The following are explicitly out of scope for this phase:
 
 - Vault smart contracts of Verdant's own, or LP deposit infrastructure
-- Deposits into ERC-4626 vaults that are not on the checked list (see Checked vaults)
+- Deposits into ERC-4626 vaults that are not on the fixed list (see Vaults)
 - Autonomous rebalancing without user confirmation
 - Social features or copy trading
 - Token launch or governance

@@ -16,6 +16,10 @@ export function getExplorerTxUrl(chain: ChainId, txHash: string): string {
   return `${CHAIN_DISPLAY_MAP[chain].explorerUrl}/tx/${txHash}`;
 }
 
+export function getExplorerAddressUrl(chain: ChainId, address: string): string {
+  return `${CHAIN_DISPLAY_MAP[chain].explorerUrl}/address/${address}`;
+}
+
 export function getChainDisplayName(chain: ChainId): string {
   return CHAIN_DISPLAY_MAP[chain].displayName;
 }

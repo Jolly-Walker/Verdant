@@ -6,8 +6,8 @@ import { fetchPoolApys } from '@/lib/data/defillama';
 import { fetchTokenPrices } from '@/lib/data/prices';
 import { BuildRefusal } from '@/lib/plugins/errors';
 import { UNLISTED_VAULT } from '@/lib/sequencer/stepSupport';
+import { checkDeposit } from '@/lib/server/listedVaults';
 import { getPublicClient } from '@/lib/server/rpc';
-import { checkVault } from '@/lib/server/vaultChecks';
 import { getChainId } from '@/lib/utils/chains';
 import { readableAmount } from '@/lib/utils/units';
 import type { ChainId, RawPosition, TxBuildParams, UnsignedTx } from '@/types/shared';
@@ -129,7 +129,7 @@ async function buildTx(params: TxBuildParams): Promise<UnsignedTx[]> {
   switch (action) {
     case 'supply': {
       if (isMax) throw new BuildRefusal('A vault deposit needs an exact amount.');
-      const check = await checkVault(vault, { fresh: true });
+      const check = await checkDeposit(vault, { fresh: true });
       if (!check.ok) throw new BuildRefusal(check.problem);
       return [
         approveTx({

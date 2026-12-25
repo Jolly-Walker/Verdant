@@ -5,7 +5,7 @@ import { PROTOCOL_REGISTRY } from '@/lib/plugins/protocols';
 import type { ChainPlugin } from '@/lib/plugins/types/chain-plugin';
 import type { DepositTarget, ProtocolPlugin } from '@/lib/plugins/types/protocol-plugin';
 import type { DepositDestination } from '@/lib/sequenceBuilder/types';
-import { checkVault } from '@/lib/server/vaultChecks';
+import { checkDeposit } from '@/lib/server/listedVaults';
 import type { ChainId } from '@/types/shared';
 import { type DefillamaPool, fetchPoolApys } from './defillama';
 
@@ -93,7 +93,7 @@ async function fetchVaultDestinations(
     wanted.map(async (vault): Promise<DepositDestination[]> => {
       const pool = pools.find((p) => p.pool === vault.poolId);
       if (!pool) return [];
-      const check = await checkVault(vault);
+      const check = await checkDeposit(vault);
       if (!check.ok) {
         console.warn(`[vaults] not offered on ${vault.chain}: ${check.problem}`);
         return [];
@@ -106,12 +106,8 @@ async function fetchVaultDestinations(
           token: vault.asset,
           displayName: vault.name,
           outputTokenSymbol: `${vault.name} shares`,
-          tvlUsd: check.depositsUsd,
+          tvlUsd: pool.tvlUsd,
           vaultAddress: vault.address,
-          vaultHistory: {
-            shareValueChange30d: check.shareValueChange30d,
-            depositsChange90d: check.depositsChange90d,
-          },
         },
       ];
     }),
@@ -120,7 +116,7 @@ async function fetchVaultDestinations(
 }
 
 /**
- * Everywhere a deposit can go: protocol pools by rate, then the checked vaults by name,
+ * Everywhere a deposit can go: protocol pools by rate, then the listed vaults by name,
  * because Verdant does not rank those.
  */
 export async function fetchDepositDestinations(

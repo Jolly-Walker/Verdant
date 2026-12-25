@@ -3,13 +3,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
 import { LISTED_VAULTS } from '@/constants/vaults';
-import { checkVault } from '@/lib/server/vaultChecks';
+import { checkDeposit } from '@/lib/server/listedVaults';
 import { type DefillamaPool, fetchPoolApys } from '../defillama';
 import { fetchDepositDestinations } from '../destinationsFetcher';
-import { fetchListedMorphoVaults } from '../morphoApi';
+import { fetchListedMorphoV2Vaults, fetchListedMorphoVaults } from '../morphoApi';
 
-vi.mock('../morphoApi', () => ({ fetchListedMorphoVaults: vi.fn() }));
-vi.mock('@/lib/server/vaultChecks', () => ({ checkVault: vi.fn() }));
+vi.mock('../morphoApi', () => ({
+  fetchListedMorphoVaults: vi.fn(),
+  fetchListedMorphoV2Vaults: vi.fn(),
+}));
+vi.mock('@/lib/server/listedVaults', () => ({ checkDeposit: vi.fn() }));
 
 vi.mock('../defillama', () => ({ fetchPoolApys: vi.fn() }));
 
@@ -40,7 +43,8 @@ function given(pools: Partial<DefillamaPool>[]) {
 describe('fetchDepositDestinations', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(checkVault).mockResolvedValue({ ok: false, problem: 'not under test' });
+    vi.mocked(checkDeposit).mockResolvedValue({ ok: false, problem: 'not under test' });
+    vi.mocked(fetchListedMorphoV2Vaults).mockResolvedValue([]);
   });
 
   const offered = async () =>
@@ -150,9 +154,23 @@ describe('fetchDepositDestinations', () => {
       const found = await fetchDepositDestinations('USDC', 'ethereum');
       expect(found.map((d) => d.protocol)).toEqual(['aave']);
     });
+
+    it('leaves a pool out when a V2 vault shares the symbol, since the rate may be its own', async () => {
+      given([pool]);
+      vi.mocked(fetchListedMorphoVaults).mockResolvedValue([vault]);
+      vi.mocked(fetchListedMorphoV2Vaults).mockResolvedValue([{ ...vault, address: '0x2' }]);
+      expect(await fetchDepositDestinations('USDC', 'ethereum')).toEqual([]);
+    });
+
+    it('does not offer a V2 vault', async () => {
+      given([pool]);
+      vi.mocked(fetchListedMorphoVaults).mockResolvedValue([]);
+      vi.mocked(fetchListedMorphoV2Vaults).mockResolvedValue([vault]);
+      expect(await fetchDepositDestinations('USDC', 'ethereum')).toEqual([]);
+    });
   });
 
-  describe('checked vaults', () => {
+  describe('listed vaults', () => {
     const onEthereum = LISTED_VAULTS.filter((v) => v.chain === 'ethereum');
     const ratesAgainstNameOrder = (i: number) => 3 + i;
     const pools = onEthereum.map((v, i) => ({
@@ -160,16 +178,11 @@ describe('fetchDepositDestinations', () => {
       project: 'any',
       apy: ratesAgainstNameOrder(i),
     }));
-    const passed = {
-      ok: true,
-      depositsUsd: 132_000_000,
-      shareValueChange30d: 0.004,
-      depositsChange90d: -0.72,
-    } as const;
+    const passed = { ok: true } as const;
 
-    it('offers those that pass, by name and after the other markets', async () => {
+    it('offers those that take deposits, by name and after the other markets', async () => {
       given([...pools, { apy: 1 }]);
-      vi.mocked(checkVault).mockResolvedValue(passed);
+      vi.mocked(checkDeposit).mockResolvedValue(passed);
       const found = await fetchDepositDestinations('USDC', 'ethereum');
       expect(found.map((d) => d.displayName)).toEqual([
         'Aave V3 — USDC',
@@ -180,16 +193,14 @@ describe('fetchDepositDestinations', () => {
         protocol: 'erc4626',
         token: 'USDC',
         apy: 0.03,
-        tvlUsd: 132_000_000,
         vaultAddress: onEthereum[0].address,
-        vaultHistory: { shareValueChange30d: 0.004, depositsChange90d: -0.72 },
       });
     });
 
-    it('leaves out a vault that fails its checks or has no rate', async () => {
+    it('leaves out a vault that takes no deposits or has no rate', async () => {
       given(pools.slice(0, 2));
-      vi.mocked(checkVault).mockImplementation(async (v) =>
-        v.name === onEthereum[0].name ? { ok: false, problem: 'It shrank.' } : passed,
+      vi.mocked(checkDeposit).mockImplementation(async (v) =>
+        v.name === onEthereum[0].name ? { ok: false, problem: 'It is full.' } : passed,
       );
       const found = await fetchDepositDestinations('USDC', 'ethereum');
       expect(found.map((d) => d.displayName)).toEqual([onEthereum[1].name]);
@@ -197,7 +208,7 @@ describe('fetchDepositDestinations', () => {
 
     it('leaves out a vault that is closed to new deposits', async () => {
       given(pools);
-      vi.mocked(checkVault).mockResolvedValue(passed);
+      vi.mocked(checkDeposit).mockResolvedValue(passed);
       onEthereum[0].closed = true;
       try {
         const found = await fetchDepositDestinations('USDC', 'ethereum');
@@ -207,11 +218,11 @@ describe('fetchDepositDestinations', () => {
       }
     });
 
-    it('checks only the vaults that were asked for', async () => {
+    it('tries only the vaults that were asked for', async () => {
       given(pools);
       await fetchDepositDestinations('WETH', 'ethereum');
       await fetchDepositDestinations('USDC', 'arbitrum');
-      expect(checkVault).not.toHaveBeenCalled();
+      expect(checkDeposit).not.toHaveBeenCalled();
     });
   });
 });

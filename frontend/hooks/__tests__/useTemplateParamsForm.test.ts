@@ -181,7 +181,7 @@ it('offers only the vaults that take the chosen token on the chosen chain', asyn
   act(() => result.current.setValue('toProtocol', 'morpho'));
   await waitFor(() =>
     expect(result.current.vaults?.to).toEqual([
-      { address: '0xUSDCarbitrum', name: 'Steakhouse USDC' },
+      { address: '0xUSDCarbitrum', name: 'Steakhouse USDC', poolId: 'USDC-arbitrum' },
     ]),
   );
   expect(result.current.buildParams('bridgeAndDeposit')).toMatchObject({
