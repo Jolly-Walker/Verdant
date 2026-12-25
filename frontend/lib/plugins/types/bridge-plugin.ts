@@ -10,11 +10,13 @@ import type {
 
 /**
  * Optional context for status polling. Some bridges (e.g. NEAR Intents) track
- * delivery by a deposit address rather than the source tx hash. Callers pass
+ * delivery by a deposit address or an order id rather than the source tx hash. Callers pass
  * what they have; plugins that don't need it ignore it.
  */
 export interface BridgeStatusContext {
   depositAddress?: string;
+  /** Across. */
+  orderId?: string;
 }
 
 export interface BridgePlugin {

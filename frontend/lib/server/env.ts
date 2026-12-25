@@ -32,6 +32,7 @@ const serverEnvSchema = z.object({
   ALCHEMY_API_KEY_SOLANA: optionalVar,
   ZERION_API_KEY: optionalVar,
   NEAR_INTENTS_API_KEY: optionalVar,
+  ACROSS_API_KEY: optionalVar,
   PENDLE_HOSTED_SDK_API_KEY: optionalVar,
   ONEINCH_API_KEY: optionalVar,
   SUPABASE_SERVICE_ROLE_KEY: optionalVar,

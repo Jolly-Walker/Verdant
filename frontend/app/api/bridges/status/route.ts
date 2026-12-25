@@ -9,8 +9,9 @@ const BridgeStatusQuerySchema = z.object({
   txHash: z.string(),
   fromChain: chainSchema,
   bridgeId: z.enum(ALL_BRIDGES),
-  // Optional — some bridges (NEAR Intents) track delivery by deposit address.
+  // Optional: NEAR Intents tracks delivery by deposit address, Across by order id.
   depositAddress: z.string().optional(),
+  orderId: z.string().optional(),
 });
 
 export async function GET(req: NextRequest) {
@@ -20,11 +21,12 @@ export async function GET(req: NextRequest) {
     fromChain: searchParams.get('fromChain'),
     bridgeId: searchParams.get('bridgeId'),
     depositAddress: searchParams.get('depositAddress') ?? undefined,
+    orderId: searchParams.get('orderId') ?? undefined,
   });
 
   if (!parsed.ok) return parsed.response;
 
-  const { txHash, fromChain, bridgeId, depositAddress } = parsed.data;
+  const { txHash, fromChain, bridgeId, depositAddress, orderId } = parsed.data;
 
   try {
     const bridge = BRIDGE_REGISTRY[bridgeId];
@@ -32,7 +34,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid bridge ID' }, { status: 400 });
     }
 
-    const status = await bridge.pollStatus(txHash, fromChain, { depositAddress });
+    const status = await bridge.pollStatus(txHash, fromChain, { depositAddress, orderId });
     return NextResponse.json(status);
   } catch (err) {
     console.error('[bridges/status] Failed to poll status:', err);

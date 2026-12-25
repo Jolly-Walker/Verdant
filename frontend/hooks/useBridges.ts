@@ -26,6 +26,7 @@ export interface UseBridgesReturn {
     fromChain: ChainId;
     bridgeId: BridgeId;
     depositAddress?: string;
+    orderId?: string;
   }) => Promise<BridgeStatus>;
 }
 
@@ -66,6 +67,8 @@ function useRealBridges(): UseBridgesReturn {
       bridgeId: BridgeId;
       /** Required for NEAR Intents, which tracks delivery by deposit address. */
       depositAddress?: string;
+      /** The same for Across. */
+      orderId?: string;
     }): Promise<BridgeStatus> => {
       try {
         const searchParams = new URLSearchParams({
@@ -74,6 +77,7 @@ function useRealBridges(): UseBridgesReturn {
           bridgeId: params.bridgeId,
         });
         if (params.depositAddress) searchParams.set('depositAddress', params.depositAddress);
+        if (params.orderId) searchParams.set('orderId', params.orderId);
 
         const res = await fetchWithTimeout(`/api/bridges/status?${searchParams.toString()}`, {
           timeout: 12000,

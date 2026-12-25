@@ -25,9 +25,8 @@ export const chainSchema = z.enum(ALL_CHAINS);
 
 /**
  * Slippage tolerance as a percentage (e.g. `0.5` = 0.5%), bounded to a sane
- * executable range. Rejects NaN/Infinity, negatives, and absurd values — any of
- * which would otherwise produce a negative or inflated (unfillable) bridge
- * `outputAmount` once fed through `applySlippageFloor`.
+ * executable range. Rejects NaN/Infinity, negatives, and absurd values, which
+ * would otherwise size a bridge's guaranteed amount wrongly.
  */
 export const slippagePercentSchema = z.number().finite().min(0).max(50);
 

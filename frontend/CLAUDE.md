@@ -29,6 +29,7 @@ bun run test path/to/file.test.ts       # one file. Never `bun test`: it skips t
 
 **Plugins** (`lib/plugins/`). Each chain, protocol, bridge and swap aggregator implements an interface in `types/` and has one line in its registry.
 - A protocol or bridge that cannot finish the job sets `unavailableReason` and is not offered.
+- Across returns the deposit's calldata. Use it only if it is byte for byte the deposit Verdant expects.
 - Throw `BuildRefusal` for a reason the user should read. Other errors stay on the server.
 - Verdant never vouches for a vault. `vault/VaultFacts` shows its record and links wherever a vault is chosen, and only a deposit that would not go through is refused. Never call a vault safe or checked, and never score or hide one for risk.
 - Listed vaults share `protocols/erc4626.ts`. To offer another, add it to `constants/vaults.ts`. Nothing may block a withdrawal.
