@@ -1,4 +1,5 @@
 import type { ChainId } from '@/types/shared';
+import type { VaultFacts } from '@/types/vaultFacts';
 import type { DepositDestination } from './types';
 
 export const DEPOSIT_DESTINATIONS: DepositDestination[] = [
@@ -56,6 +57,7 @@ export const DEPOSIT_DESTINATIONS: DepositDestination[] = [
   {
     id: 'morpho-gauntlet-usdc-eth',
     protocol: 'morpho',
+    vaultAddress: '0x0000000000000000000000000000000000000001',
     chain: 'ethereum',
     token: 'USDC',
     apy: 0.071,
@@ -73,6 +75,7 @@ export const DEPOSIT_DESTINATIONS: DepositDestination[] = [
   {
     id: 'morpho-steakhouse-usdc-eth',
     protocol: 'morpho',
+    vaultAddress: '0x0000000000000000000000000000000000000002',
     chain: 'ethereum',
     token: 'USDC',
     apy: 0.065,
@@ -90,6 +93,7 @@ export const DEPOSIT_DESTINATIONS: DepositDestination[] = [
   {
     id: 'morpho-re7-weth-eth',
     protocol: 'morpho',
+    vaultAddress: '0x0000000000000000000000000000000000000003',
     chain: 'ethereum',
     token: 'WETH',
     apy: 0.034,
@@ -176,6 +180,7 @@ export const DEPOSIT_DESTINATIONS: DepositDestination[] = [
   {
     id: 'morpho-gauntlet-usdc-arb',
     protocol: 'morpho',
+    vaultAddress: '0x0000000000000000000000000000000000000004',
     chain: 'arbitrum',
     token: 'USDC',
     apy: 0.068,
@@ -228,6 +233,7 @@ export const DEPOSIT_DESTINATIONS: DepositDestination[] = [
   {
     id: 'morpho-gauntlet-usdc-base',
     protocol: 'morpho',
+    vaultAddress: '0x0000000000000000000000000000000000000005',
     chain: 'base',
     token: 'USDC',
     apy: 0.068,
@@ -245,6 +251,7 @@ export const DEPOSIT_DESTINATIONS: DepositDestination[] = [
   {
     id: 'morpho-usdc-base',
     protocol: 'morpho',
+    vaultAddress: '0x0000000000000000000000000000000000000006',
     chain: 'base',
     token: 'USDC',
     apy: 0.062,
@@ -299,4 +306,35 @@ export function getDepositDestinations(token: string, chain: ChainId): DepositDe
   return DEPOSIT_DESTINATIONS.filter((d) => d.token === token && d.chain === chain).sort(
     (a, b) => b.apy - a.apy,
   );
+}
+
+const DAY_S = 86_400;
+
+export function getSampleVaultFacts(address: string): VaultFacts {
+  const vault = DEPOSIT_DESTINATIONS.find((d) => d.vaultAddress === address);
+  if (!vault) throw new Error('No sample facts for this vault');
+  const deposits = vault.token === 'USDC' ? vault.tvlUsd : vault.tvlUsd / 3_500;
+  const yearOfInterest = vault.apyMean30d ?? vault.apy;
+  return {
+    source: 'sample data',
+    token: vault.token,
+    deposits,
+    history: {
+      days: 365,
+      shareValueChange: yearOfInterest,
+      shareValueChange30d: yearOfInterest / 12,
+      worstFall: 0,
+      depositsChange90d: 0.12,
+    },
+    withdrawals: { kind: 'available', amount: deposits * 0.18 },
+    lentAgainst: [
+      { collateral: 'wstETH', share: 0.44 },
+      { collateral: 'cbBTC', share: 0.31 },
+      { collateral: 'WBTC', share: 0.17 },
+      { collateral: null, share: 0.08 },
+    ],
+    runBy: vault.displayName.replace(/^Morpho — (\S+).*/, '$1'),
+    fee: 0.1,
+    openedAt: Math.floor(Date.now() / 1000) - 620 * DAY_S,
+  };
 }

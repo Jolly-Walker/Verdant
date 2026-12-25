@@ -2,8 +2,8 @@ import { encodeAbiParameters, encodeEventTopics, erc20Abi, type Hex } from 'viem
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
 import { LISTED_VAULTS } from '@/constants/vaults';
+import { checkDeposit, readListedVaultFacts, resetListedVaults } from '../listedVaults';
 import { getPublicClient } from '../rpc';
-import { checkVault, resetVaultChecks } from '../vaultChecks';
 
 vi.mock('server-only', () => ({}));
 vi.mock('../rpc', () => ({ getPublicClient: vi.fn() }));
@@ -35,7 +35,7 @@ const fetchMock = vi.fn();
 vi.stubGlobal('fetch', fetchMock);
 
 beforeEach(() => {
-  resetVaultChecks();
+  resetListedVaults();
   vi.clearAllMocks();
   world = {
     asset: USDC,
@@ -125,113 +125,108 @@ beforeEach(() => {
   } as unknown as ReturnType<typeof getPublicClient>);
 });
 
-describe('checkVault', () => {
-  it('passes a healthy vault and says how its share value and deposits moved', async () => {
-    world.depositsUsd = (daysAgo) => (daysAgo >= 90 ? 200_000_000 : 50_000_000);
-    const result = await checkVault(vault);
-    expect(result).toMatchObject({ ok: true, depositsUsd: 50_000_000, depositsChange90d: -0.75 });
-    expect(result.ok && result.shareValueChange30d).toBeCloseTo(0.0027, 3);
+const problemOf = async (...args: Parameters<typeof checkDeposit>) => {
+  const result = await checkDeposit(...args);
+  return result.ok ? null : result.problem;
+};
+
+describe('checkDeposit', () => {
+  it.each<[string, () => void]>([
+    ['is small', () => (world.depositsUsd = () => 10_000)],
+    ['is new', () => (world.depositsUsd = (d) => (d > 20 ? 0 : 50_000_000))],
+    ['is losing deposits', () => (world.depositsUsd = (d) => (d >= 30 ? 90_000_000 : 50_000_000))],
+    ['lost share value', () => (world.share = (d) => (d >= 30 ? 1.1 : 0.8))],
+  ])('leaves it to the user whether to deposit in a vault that %s', async (_, change) => {
+    change();
+    expect(await problemOf(vault)).toBeNull();
   });
 
   it.each<[string, () => void, RegExp]>([
     ['takes another token', () => (world.asset = vault.address), /takes a different token/],
     ['refuses a deposit', () => (world.depositWorks = false), /does not accept deposits/],
-    ['pays nobody', () => (world.exit = () => ({ works: false, paidShare: 0 })), /withdrawals/],
     [
-      'queues a withdrawal and sends nothing',
-      () => (world.exit = () => ({ works: true, paidShare: 0 })),
-      /withdrawals/,
+      'cannot be reached',
+      () => simulateBlocks.mockRejectedValue(new Error('down')),
+      /could not test a deposit/,
     ],
-    [
-      'pays a withdrawal short',
-      () => (world.exit = () => ({ works: true, paidShare: 0.99 })),
-      /withdrawals/,
-    ],
-    ['has no large holder left to try', () => (world.holdings = 5), /withdrawals/],
-    ['is small', () => (world.depositsUsd = () => 4_900_000), /\$5M/],
-    [
-      'was not there a year ago',
-      () => (world.depositsUsd = (d) => (d > 200 ? 0 : 50_000_000)),
-      /full year/,
-    ],
-    [
-      'lost over a quarter of its deposits in 30 days',
-      () => (world.depositsUsd = (d) => (d >= 30 ? 70_000_000 : 50_000_000)),
-      /deposits/,
-    ],
-    [
-      'lost share value months ago, even if it has recovered since',
-      () => (world.share = (d) => (d === 180 ? 0.9 : 1.1 - d * 0.0001)),
-      /worth less/,
-    ],
-  ])('fails a vault that %s', async (_, change, reason) => {
+  ])('refuses a deposit that would not go through, when a vault %s', async (_, change, reason) => {
     change();
-    const result = await checkVault(vault);
-    expect(result.ok).toBe(false);
-    expect(!result.ok && result.problem).toMatch(reason);
+    expect(await problemOf(vault)).toMatch(reason);
   });
 
-  it("judges each vault on its own past, although a chain's vaults are read together", async () => {
-    const [first, second] = LISTED_VAULTS.filter((v) => v.chain === 'ethereum');
-    world.share = (d, address) => (address === second.address && d === 180 ? 2 : 1.1 - d * 0.0001);
-    world.exit = () => ({ works: true, paidShare: 1 });
-    expect((await checkVault(first)).ok).toBe(true);
-    const result = await checkVault({ ...second, holders: first.holders });
-    expect(!result.ok && result.problem).toMatch(/Spark Savings USDC became worth less/);
+  it('refuses a vault that is closed to new deposits', async () => {
+    expect(await problemOf({ ...vault, closed: true })).toMatch(/no longer takes deposits/);
   });
 
-  it('fails a vault that is closed to new deposits', async () => {
-    const result = await checkVault({ ...vault, closed: true });
-    expect(!result.ok && result.problem).toMatch(/no longer takes deposits/);
-  });
-
-  it('is satisfied by one holder who is paid, since another may be locked for its own reasons', async () => {
-    world.exit = (i) => ({ works: i === 2, paidShare: 1 });
-    expect((await checkVault(vault)).ok).toBe(true);
-  });
-
-  it('allows a fall in deposits of up to a quarter', async () => {
-    world.depositsUsd = (d) => (d >= 30 ? 60_000_000 : 50_000_000);
-    expect((await checkVault(vault)).ok).toBe(true);
-  });
-
-  it.each<[string, () => void]>([
-    ['a node answers for another date', () => (world.daysOffAsked = 5)],
-    ['a read fails', () => multicall.mockRejectedValue(new Error('429'))],
-    ['the simulation fails', () => simulateBlocks.mockRejectedValue(new Error('down'))],
-    ['a past block cannot be found', () => fetchMock.mockResolvedValue({ ok: false, status: 500 })],
-  ])('does not pass a vault when %s', async (_, change) => {
-    change();
-    const result = await checkVault(vault);
-    expect(!result.ok && result.problem).toMatch(/could not check/);
-  });
-
-  it('keeps an answer for a while, but reads today again when asked to', async () => {
-    await checkVault(vault);
-    const [reads, simulations] = [multicall.mock.calls.length, simulateBlocks.mock.calls.length];
-    await checkVault(vault);
-    expect(simulateBlocks).toHaveBeenCalledTimes(simulations);
+  it('keeps an answer for a while, but tries again when asked to', async () => {
+    await checkDeposit(vault);
+    await checkDeposit(vault);
+    expect(simulateBlocks).toHaveBeenCalledTimes(1);
 
     world.depositWorks = false;
-    expect((await checkVault(vault, { fresh: true })).ok).toBe(false);
-    expect(multicall.mock.calls.length - reads).toBeLessThan(5);
+    expect(await problemOf(vault, { fresh: true })).toMatch(/does not accept deposits/);
   });
 
   it('gives up on a node that does not answer, so the other markets still load', async () => {
     vi.useFakeTimers();
     try {
       simulateBlocks.mockReturnValue(new Promise(() => {}));
-      const result = checkVault(vault);
+      const problem = problemOf(vault);
       await vi.advanceTimersByTimeAsync(20_000);
-      expect(await result).toMatchObject({ ok: false });
+      expect(await problem).toMatch(/could not test/);
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('tries again after a check that could not run', async () => {
+  it('tries again after a deposit that could not be tried', async () => {
     simulateBlocks.mockRejectedValueOnce(new Error('down'));
-    expect((await checkVault(vault)).ok).toBe(false);
-    expect((await checkVault(vault)).ok).toBe(true);
+    expect(await problemOf(vault)).not.toBeNull();
+    expect(await problemOf(vault)).toBeNull();
+  });
+});
+
+describe('readListedVaultFacts', () => {
+  it('tells what the vault holds and how it has moved, losses included', async () => {
+    world.depositsUsd = (d) => (d >= 90 ? 200_000_000 : 50_000_000);
+    world.share = (d) => (d > 180 ? 1 : 0.8);
+    const facts = await readListedVaultFacts(vault);
+    expect(facts).toMatchObject({ token: 'USDC', deposits: 50_000_000 });
+    expect(facts.history).toMatchObject({ days: 360, depositsChange90d: -0.75 });
+    expect(facts.history?.worstFall).toBeCloseTo(0.2);
+    expect(facts.history?.shareValueChange30d).toBeCloseTo(0);
+  });
+
+  it.each<[string, () => void, boolean]>([
+    ['pays', () => {}, true],
+    [
+      'pays one holder, since another may be locked for its own reasons',
+      () => (world.exit = (i) => ({ works: i === 2, paidShare: 1 })),
+      true,
+    ],
+    ['pays nobody', () => (world.exit = () => ({ works: false, paidShare: 0 })), false],
+    ['only queues a withdrawal', () => (world.exit = () => ({ works: true, paidShare: 0 })), false],
+    ['pays short', () => (world.exit = () => ({ works: true, paidShare: 0.99 })), false],
+    ['has no large holder left to try', () => (world.holdings = 5), false],
+  ])('says whether a withdrawal works, when a vault %s', async (_, change, worked) => {
+    change();
+    expect((await readListedVaultFacts(vault)).withdrawals).toEqual({ kind: 'trial', worked });
+  });
+
+  it("gives each vault its own past, although a chain's vaults are read together", async () => {
+    const [first, second] = LISTED_VAULTS.filter((v) => v.chain === 'ethereum');
+    world.share = (d, address) => (address === second.address && d === 180 ? 2 : 1);
+    expect((await readListedVaultFacts(first)).history?.worstFall).toBe(0);
+    const facts = await readListedVaultFacts({ ...second, holders: first.holders });
+    expect(facts.history?.worstFall).toBeCloseTo(0.5);
+  });
+
+  it.each<[string, () => void]>([
+    ['a node answers for another date', () => (world.daysOffAsked = 5)],
+    ['a read fails', () => multicall.mockRejectedValue(new Error('429'))],
+    ['a past block cannot be found', () => fetchMock.mockResolvedValue({ ok: false, status: 500 })],
+  ])('gives no facts rather than wrong ones when %s', async (_, change) => {
+    change();
+    await expect(readListedVaultFacts(vault)).rejects.toThrow();
   });
 });

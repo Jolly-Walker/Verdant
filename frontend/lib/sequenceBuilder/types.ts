@@ -27,7 +27,6 @@ export interface DepositDestination {
   apyType: 'variable' | 'fixed';
   tvlUsd: number;
   vaultAddress?: string;
-  vaultHistory?: { shareValueChange30d: number; depositsChange90d: number };
   rewardTokens: string[];
   lockPeriodDays: number | null;
   lockDescription: string | null;

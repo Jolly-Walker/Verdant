@@ -1,6 +1,7 @@
 'use client';
 
 import { FieldError } from '@/components/ui/FieldError';
+import { VaultFacts } from '@/components/vault/VaultFacts';
 import type { SetTemplateParam } from '@/hooks/useTemplateParams';
 import { getProtocolDisplayName } from '@/lib/plugins/protocols/metadata';
 import type { HeldLoan } from '@/lib/sequencer/loanSafety';
@@ -61,6 +62,9 @@ export function TemplateParamsForm({
     templateId === 'exitPendle';
   const showFromProtocol = templateId === 'crossChainRebalance' || isDebt;
   const showToProtocol = !isDebt && templateId !== 'exitPendle';
+
+  const toVault = pickVault(values.toVault, vaults?.to ?? null);
+  const vaultToDepositInto = vaults?.to?.find((v) => v.address === toVault);
 
   const vaultSelect = (field: 'fromVault' | 'toVault', label: string) => {
     const choices = vaults?.[field === 'fromVault' ? 'from' : 'to'];
@@ -320,6 +324,15 @@ export function TemplateParamsForm({
         showToProtocol &&
         values.toProtocol === 'morpho' &&
         vaultSelect('toVault', 'Vault to deposit into')}
+      {showToProtocol && values.toProtocol === 'morpho' && vaultToDepositInto && (
+        <div className="sm:col-span-2">
+          <VaultFacts
+            chain={values.toChain}
+            address={vaultToDepositInto.address}
+            poolId={vaultToDepositInto.poolId}
+          />
+        </div>
+      )}
     </div>
   );
 }

@@ -19,6 +19,8 @@ export const isWait = (message?: string) =>
 interface VaultChoice {
   address: string;
   name: string;
+  /** DefiLlama's id for its pool. */
+  poolId?: string;
 }
 
 /** `null` while they load. */

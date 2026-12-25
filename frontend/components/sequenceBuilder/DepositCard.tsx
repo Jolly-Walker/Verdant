@@ -1,6 +1,7 @@
 'use client';
 
 import { FieldError } from '@/components/ui/FieldError';
+import { VaultFacts } from '@/components/vault/VaultFacts';
 import { useDestinations } from '@/hooks/useDestinations';
 import type { DepositDestination, TokenState } from '@/lib/sequenceBuilder/types';
 import { getChainDisplayName } from '@/lib/utils/chains';
@@ -13,17 +14,10 @@ interface DepositCardProps {
   onSelect: (dest: DepositDestination) => void;
 }
 
-function describeChange(change: number, digits: number): string {
-  const size = Math.abs(change * 100).toFixed(digits);
-  if (Number(size) === 0) return 'unchanged';
-  return `${change > 0 ? 'up' : 'down'} ${size}%`;
-}
-
 function terms(dest: DepositDestination) {
   const isLocked = dest.lockPeriodDays != null || dest.lockDescription;
   const rewards = dest.rewardTokens.length;
-  const { vaultHistory } = dest;
-  if (!isLocked && rewards === 0 && !vaultHistory) return null;
+  if (!isLocked && rewards === 0) return null;
   return (
     <>
       {isLocked && (
@@ -32,16 +26,6 @@ function terms(dest: DepositDestination) {
             ? `Locked for ${dest.lockPeriodDays} days`
             : dest.lockDescription}
         </span>
-      )}
-      {vaultHistory && (
-        <>
-          <span className="block text-lichen-soft">
-            {`Share value ${describeChange(vaultHistory.shareValueChange30d, 2)} in 30 days`}
-          </span>
-          <span className="block text-lichen-soft">
-            {`Deposits ${describeChange(vaultHistory.depositsChange90d, 0)} in 90 days`}
-          </span>
-        </>
       )}
       {rewards > 0 && (
         <span className="block text-lichen-soft">
@@ -89,7 +73,13 @@ export function DepositCard({ tokenIn, selectedDestination, onSelect }: DepositC
           value={`earns ${formatPercent(dest.apy)}`}
           valueDetail={dest.apyMean30d != null && `${formatPercent(dest.apyMean30d)} over 30 days`}
           note={terms(dest)}
-        />
+        >
+          {dest.id === selectedDestination?.id && dest.vaultAddress && (
+            <div className="px-3 pb-3 pt-2">
+              <VaultFacts chain={dest.chain} address={dest.vaultAddress} poolId={dest.id} />
+            </div>
+          )}
+        </Option>
       ))}
     </Options>
   );

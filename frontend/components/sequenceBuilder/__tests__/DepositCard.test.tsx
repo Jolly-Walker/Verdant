@@ -1,15 +1,20 @@
 /**
  * @vitest-environment jsdom
  */
-import { render, screen } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
 import { useDestinations } from '@/hooks/useDestinations';
 import type { DepositDestination } from '@/lib/sequenceBuilder/types';
 import { DepositCard } from '../DepositCard';
 
 vi.mock('@/hooks/useDestinations', () => ({ useDestinations: vi.fn() }));
 
-const vault = (vaultHistory: DepositDestination['vaultHistory']): DepositDestination => ({
+vi.mock('@/components/vault/VaultFacts', () => ({
+  VaultFacts: ({ address }: { address: string }) => <p>Facts about {address}</p>,
+}));
+afterEach(cleanup);
+
+const vault: DepositDestination = {
   id: 'pool',
   protocol: 'erc4626',
   chain: 'base',
@@ -25,29 +30,32 @@ const vault = (vaultHistory: DepositDestination['vaultHistory']): DepositDestina
   rewardTokens: [],
   lockPeriodDays: null,
   lockDescription: null,
-  vaultHistory,
-});
+  vaultAddress: '0xF1',
+};
 
-function show(destination: DepositDestination) {
+function show(selectedDestination?: DepositDestination) {
   vi.mocked(useDestinations).mockReturnValue({
-    destinations: [destination],
+    destinations: [vault],
     isLoading: false,
     error: null,
     refetch: vi.fn(),
   });
   const token = { token: 'USDC', chain: 'base', amount: 1, amountUsd: 1 } as const;
-  return render(<DepositCard tokenIn={token} onSelect={vi.fn()} />);
+  return render(
+    <DepositCard tokenIn={token} selectedDestination={selectedDestination} onSelect={vi.fn()} />,
+  );
 }
 
-it("says how a vault's share value and deposits moved, beside its rate", () => {
-  show(vault({ shareValueChange30d: 0.004, depositsChange90d: -0.719 }));
+it('opens the facts about a vault once it is chosen', () => {
+  show();
   expect(screen.getByText('earns 5.00%')).toBeTruthy();
-  expect(screen.getByText('Share value up 0.40% in 30 days')).toBeTruthy();
-  expect(screen.getByText('Deposits down 72% in 90 days')).toBeTruthy();
+  expect(screen.queryByText('Facts about 0xF1')).toBeNull();
+  cleanup();
+  show(vault);
+  expect(screen.getByText('Facts about 0xF1')).toBeTruthy();
 });
 
-it('says so plainly when nothing moved', () => {
-  show(vault({ shareValueChange30d: 0, depositsChange90d: 0.002 }));
-  expect(screen.getByText('Share value unchanged in 30 days')).toBeTruthy();
-  expect(screen.getByText('Deposits unchanged in 90 days')).toBeTruthy();
+it('keeps the links in those facts out of the button that chooses the vault', () => {
+  show(vault);
+  expect(screen.getByText('Facts about 0xF1').closest('button')).toBeNull();
 });

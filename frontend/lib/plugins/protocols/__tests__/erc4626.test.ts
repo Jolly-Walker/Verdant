@@ -4,14 +4,14 @@ import { SUPPORTED_TOKENS } from '@/constants/tokens';
 import { LISTED_VAULTS } from '@/constants/vaults';
 import { fetchPoolApys } from '@/lib/data/defillama';
 import { fetchTokenPrices } from '@/lib/data/prices';
+import { checkDeposit } from '@/lib/server/listedVaults';
 import { getPublicClient } from '@/lib/server/rpc';
-import { checkVault } from '@/lib/server/vaultChecks';
 import type { TxBuildParams } from '@/types/shared';
 import { PROTOCOL_REGISTRY } from '..';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/server/rpc', () => ({ getPublicClient: vi.fn() }));
-vi.mock('@/lib/server/vaultChecks', () => ({ checkVault: vi.fn() }));
+vi.mock('@/lib/server/listedVaults', () => ({ checkDeposit: vi.fn() }));
 vi.mock('@/lib/data/prices', () => ({ fetchTokenPrices: vi.fn() }));
 vi.mock('@/lib/data/defillama', async (original) => ({
   ...(await original<typeof import('@/lib/data/defillama')>()),
@@ -46,7 +46,7 @@ const build = (fields: Partial<TxBuildParams> = {}) =>
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(getPublicClient, { partial: true }).mockReturnValue({ multicall });
-  vi.mocked(checkVault).mockResolvedValue(healthy);
+  vi.mocked(checkDeposit).mockResolvedValue(healthy);
 });
 
 describe('deposit', () => {
@@ -68,12 +68,12 @@ describe('deposit', () => {
 
   it('checks the vault again, not from memory', async () => {
     await build();
-    expect(checkVault).toHaveBeenCalledWith(vault, { fresh: true });
+    expect(checkDeposit).toHaveBeenCalledWith(vault, { fresh: true });
   });
 
   it('refuses when a check fails, and says which', async () => {
-    vi.mocked(checkVault).mockResolvedValue({ ok: false, problem: 'It shrank.' });
-    await expect(build()).rejects.toThrow('It shrank.');
+    vi.mocked(checkDeposit).mockResolvedValue({ ok: false, problem: 'It is full.' });
+    await expect(build()).rejects.toThrow('It is full.');
   });
 
   it.each<[string, Partial<TxBuildParams>]>([
@@ -83,7 +83,7 @@ describe('deposit', () => {
     ['no vault at all', { extraParams: { vaultAddress: undefined } }],
   ])('refuses %s', async (_, fields) => {
     await expect(build(fields)).rejects.toThrow(/not on Verdant's list/);
-    expect(checkVault).not.toHaveBeenCalled();
+    expect(checkDeposit).not.toHaveBeenCalled();
   });
 
   it('refuses an open-ended amount', async () => {
@@ -123,9 +123,9 @@ describe('withdraw', () => {
 
   it('is never held up by the checks that guard deposits', async () => {
     holds(1_000_000_000n, 1_200_000_000n);
-    vi.mocked(checkVault).mockResolvedValue({ ok: false, problem: 'It shrank.' });
+    vi.mocked(checkDeposit).mockResolvedValue({ ok: false, problem: 'It is full.' });
     expect(await build({ action: 'withdraw' })).toHaveLength(1);
-    expect(checkVault).not.toHaveBeenCalled();
+    expect(checkDeposit).not.toHaveBeenCalled();
   });
 
   it('refuses more than is held, since later steps would count on it arriving', async () => {

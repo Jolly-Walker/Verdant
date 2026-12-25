@@ -58,7 +58,7 @@ function heldVaults(positions: Position[], asset: string, chain: ChainId): Vault
 function morphoVaults(destinations: DepositDestination[]): VaultChoice[] {
   return destinations.flatMap((d) =>
     d.protocol === 'morpho' && d.vaultAddress
-      ? [{ address: d.vaultAddress, name: d.displayName.replace(/^Morpho — /, '') }]
+      ? [{ address: d.vaultAddress, name: d.displayName.replace(/^Morpho — /, ''), poolId: d.id }]
       : [],
   );
 }

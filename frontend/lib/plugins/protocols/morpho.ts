@@ -3,6 +3,7 @@ import type { Hex } from 'viem';
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
 import type { DefillamaPool } from '@/lib/data/defillama';
 import {
+  fetchListedMorphoV2Vaults,
   fetchListedMorphoVaults,
   fetchMorphoVaultPositions,
   type ListedMorphoVault,
@@ -140,7 +141,8 @@ function tokenAt(address: string, chain: ChainId): string | undefined {
 
 /**
  * DefiLlama gives a pool its vault's symbol and token, but not the vault's address. A pool
- * is offered only when exactly one listed vault fits it and no other pool fits that vault.
+ * is offered only when exactly one listed vault fits it, V2 vaults included, and no other pool
+ * fits that vault. Otherwise one vault would be shown with the rate of another.
  */
 async function findDepositTargets(
   pools: DefillamaPool[],
@@ -149,16 +151,24 @@ async function findDepositTargets(
   const chainId = evmChainId(chain);
   if (pools.length === 0 || !chainId) return [];
 
-  const vaults = await fetchListedMorphoVaults(chainId).catch((err): ListedMorphoVault[] => {
+  const [vaults, v2Vaults] = await Promise.all([
+    fetchListedMorphoVaults(chainId),
+    fetchListedMorphoV2Vaults(chainId),
+  ]).catch((err): ListedMorphoVault[][] => {
     console.error('Morpho vaults are left out, because their list did not load:', err);
-    return [];
+    return [[], []];
   });
-  const vaultByKey = indexUnique(vaults, (v) => matchKey(v.symbol, v.asset));
+  const vaultByKey = indexUnique(
+    [...vaults, ...v2Vaults].map((vault) => ({ vault, isV2: v2Vaults.includes(vault) })),
+    ({ vault }) => matchKey(vault.symbol, vault.asset),
+  );
   const poolByKey = indexUnique(pools, (p) => matchKey(p.symbol, p.underlyingTokens?.[0]));
 
   return [...poolByKey].flatMap(([key, pool]) => {
-    const vault = vaultByKey.get(key);
-    const token = vault && tokenAt(vault.asset, chain);
+    const match = vaultByKey.get(key);
+    if (!match || match.isV2) return [];
+    const { vault } = match;
+    const token = tokenAt(vault.asset, chain);
     if (!token) return [];
     return {
       pool,

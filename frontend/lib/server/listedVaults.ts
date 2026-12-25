@@ -14,11 +14,11 @@ import { mainnet } from 'viem/chains';
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
 import { LISTED_VAULTS, type ListedVault } from '@/constants/vaults';
 import { fetchWithTimeout, withTimeout } from '@/lib/utils/fetch';
+import { summarizeHistory, type VaultSample } from '@/lib/vaults/history';
 import type { ChainId } from '@/types/shared';
+import type { VaultFacts } from '@/types/vaultFacts';
 import { getPublicClient } from './rpc';
 
-const MIN_DEPOSITS_USD = 5_000_000;
-const LOWEST_30_DAY_DEPOSIT_CHANGE = -0.25;
 const DAY_S = 86_400;
 const SAMPLE_DAYS = [30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330, 360];
 
@@ -36,28 +36,14 @@ const MULTICALL_ON_EVERY_CHAIN = mainnet.contracts.multicall3.address;
 const TIME_LIMIT_MS = 15_000;
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
-type VaultCheck =
-  | {
-      ok: true;
-      depositsUsd: number;
-      /** As a fraction: 0.004 is up 0.4%. */
-      shareValueChange30d: number;
-      depositsChange90d: number;
-    }
-  | { ok: false; problem: string };
+type DepositCheck = { ok: true } | { ok: false; problem: string };
 
-interface Sample {
-  /** What `SAMPLE_SHARES` are worth, in the token's base units. */
-  shareValue: bigint;
-  deposits: bigint;
-}
-
-const checks = new Map<string, { check: Promise<VaultCheck>; startedAt: number }>();
-type SamplesByVault = (Sample | null)[];
+const checks = new Map<string, { check: Promise<DepositCheck>; startedAt: number }>();
+type SamplesByVault = (VaultSample | null)[];
 const historiesByChainAndDay = new Map<string, Promise<SamplesByVault[]>>();
 const blocksByChainAndTime = new Map<string, Promise<bigint>>();
 
-export function resetVaultChecks(): void {
+export function resetListedVaults(): void {
   checks.clear();
   historiesByChainAndDay.clear();
   blocksByChainAndTime.clear();
@@ -72,91 +58,68 @@ function rememberSuccess<T>(cache: Map<string, Promise<T>>, key: string, load: (
   return loading;
 }
 
-export async function checkVault(vault: ListedVault, { fresh = false } = {}): Promise<VaultCheck> {
+/** Whether a deposit would go through now. It says nothing about how the vault is doing. */
+export async function checkDeposit(
+  vault: ListedVault,
+  { fresh = false } = {},
+): Promise<DepositCheck> {
   const key = `${vault.chain}:${vault.address}`;
   const known = checks.get(key);
   if (!fresh && known && Date.now() - known.startedAt < CACHE_TTL_MS) return known.check;
 
-  const check = withTimeout(runChecks(vault), TIME_LIMIT_MS).catch((err): VaultCheck => {
-    console.error(`[vaults] could not check ${vault.name} on ${vault.chain}:`, err);
+  const check = withTimeout(tryDeposit(vault), TIME_LIMIT_MS).catch((err): DepositCheck => {
+    console.error(`[vaults] could not try a deposit to ${vault.name} on ${vault.chain}:`, err);
     if (checks.get(key)?.check === check) checks.delete(key);
     return {
       ok: false,
-      problem: `Verdant could not check ${vault.name}, so it will not deposit there now. Nothing was sent. Please try again.`,
+      problem: `Verdant could not test a deposit to ${vault.name}. Nothing was sent. Please try again.`,
     };
   });
   checks.set(key, { check, startedAt: Date.now() });
   return check;
 }
 
-async function runChecks(vault: ListedVault): Promise<VaultCheck> {
-  if (vault.closed) return { ok: false, problem: `${vault.name} no longer takes deposits here.` };
-  const client = getPublicClient(vault.chain);
-  const token = SUPPORTED_TOKENS[vault.asset];
-  const tokenAddress = token.addresses[vault.chain] as Hex;
-  const contract = { address: vault.address as Hex, abi: erc4626Abi } as const;
-  const units = (usd: number) => BigInt(usd) * 10n ** BigInt(token.decimals);
-  const fail = (problem: string): VaultCheck => ({ ok: false, problem });
-
-  const asset = await client.readContract({ ...contract, functionName: 'asset' });
-  if (!isAddressEqual(asset, tokenAddress)) {
-    return fail(`${vault.name} takes a different token than Verdant expects.`);
-  }
-
-  const [now, history, canDeposit, canWithdraw] = await Promise.all([
-    readSamples(client, [vault]).then(only),
-    readHistory(client, vault),
-    tryDeposit(client, vault, tokenAddress, units(TRIAL_DEPOSIT_USD)),
-    tryWithdrawalByExistingHolders(client, vault, tokenAddress, {
-      min: units(TRIAL_EXIT_USD.min),
-      max: units(TRIAL_EXIT_USD.max),
-    }),
-  ]);
-
-  if (!canDeposit) return fail(`${vault.name} does not accept deposits right now.`);
-  if (!canWithdraw) {
-    return fail(`Verdant could not confirm that ${vault.name} is paying withdrawals right now.`);
-  }
-  if (now.deposits < units(MIN_DEPOSITS_USD)) {
-    return fail(`${vault.name} holds less than $5M, which is the least Verdant accepts.`);
-  }
-  if (history.some((s) => s.deposits === 0n || s.shareValue === 0n)) {
-    return fail(`${vault.name} has not been running for a full year.`);
-  }
-  const change30d = change(history[0].deposits, now.deposits);
-  if (change30d < LOWEST_30_DAY_DEPOSIT_CHANGE) {
-    return fail(`More than a quarter of the deposits in ${vault.name} left in the past 30 days.`);
-  }
-  const newestFirst = [now, ...history];
-  if (newestFirst.some((s, i) => i > 0 && newestFirst[i - 1].shareValue < s.shareValue)) {
-    return fail(`Shares in ${vault.name} became worth less at some point in the past year.`);
-  }
-
+function tokenOf(vault: ListedVault) {
+  const { addresses, decimals } = SUPPORTED_TOKENS[vault.asset];
   return {
-    ok: true,
-    depositsUsd: Number(now.deposits) / 10 ** token.decimals,
-    shareValueChange30d: change(history[0].shareValue, now.shareValue),
-    depositsChange90d: change(history[SAMPLE_DAYS.indexOf(90)].deposits, now.deposits),
+    address: addresses[vault.chain] as Hex,
+    decimals,
+    units: (amount: number) => BigInt(amount) * 10n ** BigInt(decimals),
   };
 }
 
-const change = (from: bigint, to: bigint) => Number(to) / Number(from) - 1;
+export async function readListedVaultFacts(vault: ListedVault): Promise<VaultFacts> {
+  const client = getPublicClient(vault.chain);
+  const token = tokenOf(vault);
+  const [now, past, worked] = await withTimeout(
+    Promise.all([
+      readSamples(client, [vault]).then(([sample]) => sample),
+      readHistory(client, vault),
+      tryWithdrawalByExistingHolders(client, vault, token.address, {
+        min: token.units(TRIAL_EXIT_USD.min),
+        max: token.units(TRIAL_EXIT_USD.max),
+      }),
+    ]),
+    TIME_LIMIT_MS,
+  );
+  if (!now) throw new Error(`${vault.name} did not answer`);
+  return {
+    source: 'the blockchain',
+    token: vault.asset,
+    deposits: now.deposits / 10 ** token.decimals,
+    history: summarizeHistory([...past, now]),
+    withdrawals: { kind: 'trial', worked },
+  };
+}
 
-async function readHistory(client: PublicClient, vault: ListedVault): Promise<Sample[]> {
+async function readHistory(client: PublicClient, vault: ListedVault): Promise<VaultSample[]> {
   const today = Math.floor(Date.now() / 1000 / DAY_S) * DAY_S;
   const vaults = LISTED_VAULTS.filter((v) => v.chain === vault.chain);
   const dates = await rememberSuccess(historiesByChainAndDay, `${vault.chain}:${today}`, () =>
     Promise.all(SAMPLE_DAYS.map((days) => readSamples(client, vaults, today - days * DAY_S))),
   );
   const index = vaults.findIndex((v) => v.address === vault.address);
-  return dates.map((samples) => found(samples[index]));
-}
-
-const only = ([sample]: SamplesByVault) => found(sample);
-
-function found(sample: Sample | null | undefined): Sample {
-  if (!sample) throw new Error('The vault did not answer');
-  return sample;
+  return dates.flatMap((samples) => samples[index] ?? []);
 }
 
 async function readSamples(
@@ -190,7 +153,11 @@ async function readSamples(
   return vaults.map((_, i) => {
     const [shareValue, deposits] = [answers[i * 2], answers[i * 2 + 1]];
     if (shareValue.status !== 'success' || deposits.status !== 'success') return null;
-    return { shareValue: shareValue.result as bigint, deposits: deposits.result as bigint };
+    return {
+      at: Number(readAt.result),
+      shareValue: Number(shareValue.result),
+      deposits: Number(deposits.result),
+    };
   });
 }
 
@@ -207,20 +174,30 @@ function blockAt(chain: ChainId, timestamp: number): Promise<bigint> {
 }
 
 /** Vaults do not report every limit, such as a deposit cap, so a deposit is tried. */
-async function tryDeposit(
-  client: PublicClient,
-  vault: ListedVault,
-  token: Hex,
-  amount: bigint,
-): Promise<boolean> {
+async function tryDeposit(vault: ListedVault): Promise<DepositCheck> {
+  const fail = (problem: string): DepositCheck => ({ ok: false, problem });
+  if (vault.closed) return fail(`${vault.name} no longer takes deposits here.`);
+  const client = getPublicClient(vault.chain);
+  const token = tokenOf(vault);
   const spender = vault.address as Hex;
+  const amount = token.units(TRIAL_DEPOSIT_USD);
+
+  const asset = await client.readContract({
+    address: spender,
+    abi: erc4626Abi,
+    functionName: 'asset',
+  });
+  if (!isAddressEqual(asset, token.address)) {
+    return fail(`${vault.name} takes a different token than Verdant expects.`);
+  }
+
   const [block] = await client.simulateBlocks({
     blocks: [
       {
         calls: [
           {
             account: TRIAL_DEPOSITOR,
-            to: token,
+            to: token.address,
             data: encodeFunctionData({
               abi: erc20Abi,
               functionName: 'approve',
@@ -240,7 +217,8 @@ async function tryDeposit(
       },
     ],
   });
-  return block.calls.length === 2 && block.calls.every((call) => call.status === 'success');
+  const worked = block.calls.length === 2 && block.calls.every((c) => c.status === 'success');
+  return worked ? { ok: true } : fail(`${vault.name} does not accept deposits right now.`);
 }
 
 async function tryWithdrawalByExistingHolders(

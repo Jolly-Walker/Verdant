@@ -10,6 +10,8 @@ interface OptionProps {
   owed?: boolean;
   note?: ReactNode;
   disabled?: boolean;
+  /** Shown under the option, outside its button. */
+  children?: ReactNode;
 }
 
 export function Option({
@@ -22,6 +24,7 @@ export function Option({
   owed = false,
   note,
   disabled = false,
+  children,
 }: OptionProps) {
   return (
     <li>
@@ -49,6 +52,7 @@ export function Option({
           {note && <span className="mt-0.5 block text-sm">{note}</span>}
         </span>
       </button>
+      {children}
     </li>
   );
 }
