@@ -1,5 +1,5 @@
 import { encodeAbiParameters, encodeEventTopics, erc20Abi, type Hex } from 'viem';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SUPPORTED_TOKENS } from '@/constants/tokens';
 import { LISTED_VAULTS } from '@/constants/vaults';
 import { checkDeposit, readListedVaultFacts, resetListedVaults } from '../listedVaults';
@@ -34,7 +34,12 @@ const simulateBlocks = vi.fn();
 const fetchMock = vi.fn();
 vi.stubGlobal('fetch', fetchMock);
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 beforeEach(() => {
+  vi.setSystemTime('2026-01-01T00:00:00Z');
   resetListedVaults();
   vi.clearAllMocks();
   world = {
@@ -169,14 +174,10 @@ describe('checkDeposit', () => {
 
   it('gives up on a node that does not answer, so the other markets still load', async () => {
     vi.useFakeTimers();
-    try {
-      simulateBlocks.mockReturnValue(new Promise(() => {}));
-      const problem = problemOf(vault);
-      await vi.advanceTimersByTimeAsync(20_000);
-      expect(await problem).toMatch(/could not test/);
-    } finally {
-      vi.useRealTimers();
-    }
+    simulateBlocks.mockReturnValue(new Promise(() => {}));
+    const problem = problemOf(vault);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await problem).toMatch(/could not test/);
   });
 
   it('tries again after a deposit that could not be tried', async () => {
