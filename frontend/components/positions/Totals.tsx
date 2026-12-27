@@ -71,11 +71,11 @@ export function Totals({
   return (
     <div className="flex flex-col gap-x-3 gap-y-4 px-3 lg:flex-row lg:items-end">
       <div className="min-w-0 flex-1">
-        <h1 className="text-[15px] font-medium text-lichen-soft">Net value</h1>
+        <h1 className="text-[16px] font-medium text-lichen-soft">Net value</h1>
         {state === 'known' ? (
           <>
-            <BigFigure maxPx={60}>{money(totals.netUsd)}</BigFigure>
-            <p className="mt-1 text-[15px] text-lichen-soft">
+            <BigFigure maxPx={96}>{money(totals.netUsd)}</BigFigure>
+            <p className="mt-2 text-[18px] text-lichen-soft">
               <Amount>{totals.assetsUsd}</Amount> in assets
               {totals.debtUsd > 0 && (
                 <>
@@ -92,7 +92,7 @@ export function Totals({
         ) : (
           <div
             role="status"
-            className={`flex items-start gap-3 pt-3 text-[19px] font-semibold ${state === 'loading' ? 'min-h-[160px] lg:min-h-[109px] min-[1440px]:min-h-[87px]' : ''}`}
+            className={`flex items-start gap-3 pt-3 text-[19px] font-semibold ${state === 'loading' ? 'min-h-[190px] lg:min-h-[136px]' : ''}`}
           >
             {state === 'loading' && <Spinner size="sm" />}
             {state === 'loading' ? 'Loading your positions' : 'Not known'}

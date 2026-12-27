@@ -66,7 +66,7 @@ The page is a forest floor. Content sits on calm ground, some of it pressed in a
 - Green never means "good". A gain is `lichen` with a word: "earns 4.20%".
 - `foxglove-pale` and `rowan-pale` fail 4.5:1 on `floor-step`. Use `lichen` there. Plain `foxglove` is a fill, never text.
 
-**Type.** `font-display` (Red Hat Display, 700 to 900) for headings and key figures, `font-sans` (Red Hat Text) for the rest. Figures are tabular everywhere. Nothing under 14px. Prefer a sentence to a label and value. Never print a figure that has not loaded: say it is loading or did not load, and keep $0 for a real zero.
+**Type.** `font-display` (Red Hat Display, 700 to 900) for headings and key figures, `font-sans` (Red Hat Text) for the rest. Figures are tabular everywhere. Nothing under 14px. A page's total is its largest figure, and a figure for one item on it is smaller. Prefer a sentence to a label and value. Never print a figure that has not loaded: say it is loading or did not load, and keep $0 for a real zero.
 
 **Not used.** Serif, monospace, small caps labels, 01/02/03 numerals, hairline rules, accent bars, glow, gradients on text, boxes inside boxes, emoji.
 

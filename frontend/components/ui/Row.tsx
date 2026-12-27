@@ -26,7 +26,7 @@ export function Row({
   return (
     <li
       id={id}
-      className={`relative flex min-h-[58px] items-center gap-3 rounded-2xl px-3 py-1.5 transition-colors ${hover}`}
+      className={`relative flex min-h-[60px] items-center gap-3 rounded-2xl px-3 py-1.5 transition-colors [container-type:inline-size] ${hover}`}
     >
       {select && (
         <button
@@ -38,16 +38,20 @@ export function Row({
         />
       )}
       <div className="pointer-events-none relative min-w-0 flex-1 leading-tight">
-        <span className="block truncate text-[16px] font-semibold">{title}</span>
-        {detail && <span className="block text-[14px] font-medium text-lichen-soft">{detail}</span>}
+        <span className="block truncate text-[18px] font-semibold">{title}</span>
+        {detail && <span className="block text-[15px] font-medium text-lichen-soft">{detail}</span>}
       </div>
       {value !== undefined && (
-        <div className="pointer-events-none relative text-right leading-tight">
-          <span className={`block text-[17px] font-semibold ${owed ? 'text-primrose' : ''}`}>
+        <div className="pointer-events-none relative flex flex-col items-end text-right leading-tight [@container(min-width:680px)]:flex-row-reverse [@container(min-width:680px)]:items-baseline [@container(min-width:680px)]:gap-5">
+          <span
+            className={`block font-display text-[20px] font-bold [@container(min-width:680px)]:w-[132px] ${owed ? 'text-primrose' : ''}`}
+          >
             {value}
           </span>
           {valueDetail && (
-            <span className="block text-[14px] font-medium text-lichen-soft">{valueDetail}</span>
+            <span className="block text-[15px] font-medium text-lichen-soft [@container(min-width:680px)]:w-[150px] [@container(min-width:680px)]:text-[17px] [@container(min-width:680px)]:text-lichen">
+              {valueDetail}
+            </span>
           )}
         </div>
       )}
