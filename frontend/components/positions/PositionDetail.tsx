@@ -61,20 +61,20 @@ export function PositionDetail({
   const showPrice = !owed && p.priceUsd > 0 && p.priceUsd !== 1 && !isPriceShownBelow;
 
   return (
-    <article className="px-5 pb-[172px] pt-9 sm:px-10 lg:pb-[110px] lg:pt-10 xl:px-14">
-      <h2 className="font-display text-2xl font-bold sm:text-[28px]">
+    <article className="px-5 pb-[172px] pt-9 sm:px-10 lg:pb-[150px] lg:pt-10">
+      <h2 className="font-display text-[22px] font-bold">
         {p.asset}{' '}
         <span className="font-medium text-lichen-soft">
           {about.charAt(0).toLowerCase() + about.slice(1)}, {chainName}
         </span>
       </h2>
       <div className="mt-2">
-        <BigFigure maxPx={152} owed={owed}>
+        <BigFigure maxPx={64} owed={owed}>
           {worth(p)}
         </BigFigure>
       </div>
 
-      <dl className="mt-7 flex flex-wrap gap-x-8 gap-y-5 text-[16px] lg:mt-9 min-[1440px]:gap-x-14">
+      <dl className="mt-6 flex flex-wrap gap-x-7 gap-y-4 text-[16px]">
         <Figure
           label={
             owed ? 'You owe' : showPrice ? `You hold, at ${money(p.priceUsd)} each` : 'You hold'
@@ -114,7 +114,7 @@ export function PositionDetail({
         />
       )}
 
-      <div className="mt-9 flex flex-wrap gap-3 lg:mt-12">
+      <div className="mt-8 flex flex-wrap gap-3">
         {harvestable && (
           <button
             type="button"
@@ -189,47 +189,43 @@ function Health({
 }) {
   const inDebt = Number.isFinite(value);
   return (
-    <div className="mt-8 flex max-w-[800px] flex-col gap-x-9 gap-y-3 sm:flex-row sm:items-center lg:mt-11">
-      <div className="shrink-0">
-        <p className="text-[15px] text-lichen-soft">Health factor</p>
-        <p
-          className={`font-display text-[56px] font-black leading-none tracking-[-0.01em] sm:text-[68px] ${value < CAUTION_BELOW ? 'text-primrose' : ''}`}
-        >
-          {inDebt ? value.toFixed(2) : 'No debt'}
-        </p>
+    <div className="mt-7 max-w-[560px]">
+      <p className="text-[15px] text-lichen-soft">Health factor</p>
+      <p
+        className={`font-display text-[40px] font-black leading-[1.1] ${value < CAUTION_BELOW ? 'text-primrose' : ''}`}
+      >
+        {inDebt ? value.toFixed(2) : 'No debt'}
+      </p>
+      <HealthMeter value={value} className="mt-2 h-4" />
+      <div aria-hidden="true" className="mt-2 flex justify-between text-[15px] text-lichen-soft">
+        <span>1.00, liquidated</span>
+        <span>3.00 or more</span>
       </div>
-      <div className="min-w-0 flex-1">
-        <HealthMeter value={value} />
-        <div aria-hidden="true" className="mt-2 flex justify-between text-[15px] text-lichen-soft">
-          <span>1.00, liquidated</span>
-          <span>3.00 or more</span>
-        </div>
-        {value < DANGER_BELOW && (
-          <p className="mt-2 flex items-center gap-1.5 text-[15px] font-semibold text-primrose">
-            <AlertIcon kind="warning" />
-            Close to liquidation
-          </p>
+      {value < DANGER_BELOW && (
+        <p className="mt-2 flex items-center gap-1.5 text-[15px] font-semibold text-primrose">
+          <AlertIcon kind="warning" />
+          Close to liquidation
+        </p>
+      )}
+      <p className="mt-2 text-[15px] text-lichen-soft">
+        {liquidation && asset && price ? (
+          <>
+            Liquidated if {asset} falls to{' '}
+            <span className="font-semibold text-lichen">{money(liquidation)}</span>. It is{' '}
+            {money(price)} now.
+          </>
+        ) : inDebt && value > 1 ? (
+          <>
+            Liquidated if the collateral loses{' '}
+            <span className="font-semibold text-lichen">
+              {formatPercent(lossToLiquidation(value))}
+            </span>{' '}
+            of its value.
+          </>
+        ) : (
+          'Liquidated at 1.00.'
         )}
-        <p className="mt-2 text-[15px] text-lichen-soft">
-          {liquidation && asset && price ? (
-            <>
-              Liquidated if {asset} falls to{' '}
-              <span className="font-semibold text-lichen">{money(liquidation)}</span>. It is{' '}
-              {money(price)} now.
-            </>
-          ) : inDebt && value > 1 ? (
-            <>
-              Liquidated if the collateral loses{' '}
-              <span className="font-semibold text-lichen">
-                {formatPercent(lossToLiquidation(value))}
-              </span>{' '}
-              of its value.
-            </>
-          ) : (
-            'Liquidated at 1.00.'
-          )}
-        </p>
-      </div>
+      </p>
     </div>
   );
 }

@@ -109,7 +109,7 @@ export function Workspace({
 
       <main className="lg:flex lg:min-h-[calc(100dvh-80px)]">
         <div
-          className={`flex flex-col lg:mb-10 lg:w-[clamp(452px,39.3vw,566px)] lg:shrink-0 ${opened ? 'max-lg:hidden' : ''} ${none && !isLoading ? '' : 'max-lg:min-h-[calc(100dvh-80px)] max-lg:pb-[76px] sm:max-lg:pb-[130px]'}`}
+          className={`flex flex-col lg:mb-10 lg:w-[clamp(600px,60vw,920px)] lg:shrink-0 ${opened ? 'max-lg:hidden' : ''} ${none && !isLoading ? '' : 'max-lg:min-h-[calc(100dvh-80px)] max-lg:pb-[76px] sm:max-lg:pb-[130px]'}`}
         >
           <Clearing
             tone="fern"
@@ -183,7 +183,7 @@ export function Workspace({
         </div>
 
         <div
-          className={`flex min-w-0 flex-1 flex-col pb-[84px] max-lg:min-h-[calc(100dvh-80px)] lg:pb-[140px] lg:pl-[64px] xl:pl-[86px] ${opened || (none && !isLoading) ? '' : 'max-lg:hidden'}`}
+          className={`flex min-w-0 flex-1 flex-col pb-[84px] max-lg:min-h-[calc(100dvh-80px)] lg:pb-[140px] lg:pl-8 xl:pl-12 ${opened || (none && !isLoading) ? '' : 'max-lg:hidden'}`}
         >
           {opened && (
             <Clearing tone="fern" bleed="top left right" flush className="px-5 sm:px-10 lg:hidden">
@@ -202,7 +202,7 @@ export function Workspace({
           <Clearing
             id={DETAIL}
             bleed={sideBySide ? 'top right' : 'left right'}
-            bank={sideBySide ? { 'bottom right': 230 } : { top: 110, 'bottom right': 210 }}
+            bank={sideBySide ? { 'bottom right': 140 } : { top: 110, 'bottom right': 210 }}
             flush
             aria-live="polite"
             className={`relative flex-1 ${ROOM_FOR_MOSS_ABOVE}`}

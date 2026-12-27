@@ -71,12 +71,14 @@ export function PositionIndex({ positions, chosen, onChoose, action }: PositionI
   })).filter((chain) => chain.held.length > 0);
 
   return (
-    <div className="space-y-[18px]">
+    <div className="space-y-5">
       {chains.map((chain) => (
         <section key={chain.id} aria-label={chain.name}>
           <div className="flex items-baseline gap-3 px-3 pb-1">
-            <h2 className="flex-1 font-display text-[17px] font-bold">{chain.name}</h2>
-            <span className="text-[15px] text-lichen-soft">
+            <h2 className="flex-1 font-display text-[16px] font-bold text-lichen-soft">
+              {chain.name}
+            </h2>
+            <span className="text-[16px] font-medium text-lichen-soft">
               {money(computePortfolioTotals(chain.held).netUsd)}
             </span>
             <span aria-hidden="true" className={action ? 'w-[108px]' : 'w-[9px]'} />
